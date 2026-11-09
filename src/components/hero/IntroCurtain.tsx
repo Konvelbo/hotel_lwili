@@ -59,6 +59,13 @@ export function IntroCurtain({ onOpened }: IntroCurtainProps) {
   }
 
   useEffect(() => {
+    if (typeof window !== "undefined" && window.location.search.includes("opened=1")) {
+      setIsRevealed(true)
+      if (onOpened) onOpened()
+    }
+  }, [onOpened])
+
+  useEffect(() => {
     const handleWheel = (e: WheelEvent) => {
       if (e.deltaY > 15) {
         triggerReveal()
