@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hôtel Lwili — Galerie Photos 4K Fullscreen</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700&family=Playfair+Display:ital,wght@0,600;1,400&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --card-bg: #131c2e;
+            --accent: #d97706;
+            --accent-light: #fbbf24;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border: #1e293b;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            padding: 2rem;
+            line-height: 1.5;
+        }
+        header {
+            text-align: center;
+            max-width: 900px;
+            margin: 0 auto 3rem;
+            padding-bottom: 2rem;
+            border-bottom: 1px solid var(--border);
+        }
+        h1 {
+            font-family: 'Playfair Display', serif;
+            font-size: 2.8rem;
+            color: var(--accent-light);
+            margin-bottom: 0.5rem;
+            letter-spacing: -0.5px;
+        }
+        p.subtitle {
+            color: var(--text-muted);
+            font-size: 1.15rem;
+            margin-bottom: 1.5rem;
+        }
+        .stats-badge {
+            display: inline-flex;
+            gap: 1.5rem;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            padding: 0.75rem 1.75rem;
+            border-radius: 9999px;
+            font-size: 0.95rem;
+        }
+        .stats-badge span strong {
+            color: var(--accent-light);
+        }
+        .section-title {
+            font-family: 'Playfair Display', serif;
+            font-size: 1.8rem;
+            color: #fff;
+            margin: 3rem 0 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .section-title::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: linear-gradient(90deg, var(--border), transparent);
+        }
+        .gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+            transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+            display: flex;
+            flex-direction: column;
+        }
+        .card:hover {
+            transform: translateY(-4px);
+            border-color: var(--accent);
+            box-shadow: 0 12px 30px rgba(217, 119, 6, 0.15);
+        }
+        .thumb-wrapper {
+            position: relative;
+            width: 100%;
+            height: 230px;
+            background: #000;
+            overflow: hidden;
+        }
+        .thumb-wrapper img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transition: transform 0.5s ease;
+        }
+        .card:hover .thumb-wrapper img {
+            transform: scale(1.05);
+        }
+        .badge-4k {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(4px);
+            color: var(--accent-light);
+            font-weight: 700;
+            font-size: 0.75rem;
+            padding: 4px 8px;
+            border-radius: 6px;
+            border: 1px solid rgba(251, 191, 36, 0.3);
+        }
+        .card-body {
+            padding: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+        .card-title {
+            font-weight: 600;
+            font-size: 1.05rem;
+            color: #fff;
+            margin-bottom: 0.35rem;
+        }
+        .card-desc {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            flex: 1;
+            margin-bottom: 1rem;
+        }
+        .card-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.75rem;
+            color: #64748b;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            padding-top: 0.75rem;
+        }
+        a.view-btn {
+            display: inline-block;
+            text-align: center;
+            background: rgba(217, 119, 6, 0.15);
+            color: var(--accent-light);
+            border: 1px solid rgba(217, 119, 6, 0.3);
+            text-decoration: none;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin-top: 0.5rem;
+            transition: all 0.2s;
+        }
+        a.view-btn:hover {
+            background: var(--accent);
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Hôtel Lwili — Galerie 4K</h1>
+        <p class="subtitle">Sélection photographique d'exception remasterisée en 4K Fullscreen pour le site officiel</p>
+        <div class="stats-badge">
+            <span><strong>50</strong> Photos Remasterisées</span>
+            <span>Résolution : <strong>3840 px</strong> (4K UHD)</span>
+            <span>Qualité : <strong>95% JPEG 4:4:4</strong></span>
+        </div>
+    </header>
+    <main>
+<h2 class="section-title">01 Hero Et Architecture</h2>
+<div class="gallery-grid">
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="01-hero-et-architecture/01_hero_huttes_traditionnelles_nuit_4k.jpg" alt="Hero huttes traditionnelles nuit" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Hero huttes traditionnelles nuit</div>
+                    <div class="card-desc">Huttes traditionnelles rondes illuminées sous le ciel nocturne (Parfait pour le Hero header)</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.19 Mo</span>
+                    </div>
+                    <a href="01-hero-et-architecture/01_hero_huttes_traditionnelles_nuit_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="01-hero-et-architecture/02_facade_nocturne_eclairage_dore_4k.jpg" alt="Facade nocturne eclairage dore" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Facade nocturne eclairage dore</div>
+                    <div class="card-desc">Façade extérieure aux teintes dorées et toits de chaume de nuit</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.24 Mo</span>
+                    </div>
+                    <a href="01-hero-et-architecture/02_facade_nocturne_eclairage_dore_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="01-hero-et-architecture/03_huttes_chaume_lumiere_doree_4k.jpg" alt="Huttes chaume lumiere doree" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Huttes chaume lumiere doree</div>
+                    <div class="card-desc">Bungalows en briques de terre et toiture conique en paille au coucher du soleil</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.33 Mo</span>
+                    </div>
+                    <a href="01-hero-et-architecture/03_huttes_chaume_lumiere_doree_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="01-hero-et-architecture/04_trois_huttes_terrasse_panoramique_4k.jpg" alt="Trois huttes terrasse panoramique" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Trois huttes terrasse panoramique</div>
+                    <div class="card-desc">Perspective de trois huttes traditionnelles alignées avec terrasse</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.50 Mo</span>
+                    </div>
+                    <a href="01-hero-et-architecture/04_trois_huttes_terrasse_panoramique_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="01-hero-et-architecture/05_huttes_terrasse_ciel_ouaga_4k.jpg" alt="Huttes terrasse ciel ouaga" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Huttes terrasse ciel ouaga</div>
+                    <div class="card-desc">Huttes et coursives extérieures sous le ciel d'Ouagadougou</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.13 Mo</span>
+                    </div>
+                    <a href="01-hero-et-architecture/05_huttes_terrasse_ciel_ouaga_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="01-hero-et-architecture/06_cour_interieure_parasols_verdure_4k.jpg" alt="Cour interieure parasols verdure" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Cour interieure parasols verdure</div>
+                    <div class="card-desc">Cour intérieure intimiste et pavillons sous les parasols</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>3.24 Mo</span>
+                    </div>
+                    <a href="01-hero-et-architecture/06_cour_interieure_parasols_verdure_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="01-hero-et-architecture/07_bungalow_rond_briques_palmier_4k.jpg" alt="Bungalow rond briques palmier" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Bungalow rond briques palmier</div>
+                    <div class="card-desc">Bungalow circulaire en briques de terre cuite encadré de palmiers</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.83 Mo</span>
+                    </div>
+                    <a href="01-hero-et-architecture/07_bungalow_rond_briques_palmier_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="01-hero-et-architecture/08_allee_bungalows_porte_sculptee_4k.jpg" alt="Allee bungalows porte sculptee" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Allee bungalows porte sculptee</div>
+                    <div class="card-desc">Allée pavée menant aux bungalows avec porte d'entrée sculptée</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.61 Mo</span>
+                    </div>
+                    <a href="01-hero-et-architecture/08_allee_bungalows_porte_sculptee_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="01-hero-et-architecture/09_entree_principale_hotel_lwili_4k.jpg" alt="Entree principale hotel lwili" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Entree principale hotel lwili</div>
+                    <div class="card-desc">Entrée d'honneur de la Résidence Hôtel Lwili avec portail traditionnel</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.48 Mo</span>
+                    </div>
+                    <a href="01-hero-et-architecture/09_entree_principale_hotel_lwili_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="01-hero-et-architecture/10_architecture_soudano_sahelienne_4k.jpg" alt="Architecture soudano sahelienne" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Architecture soudano sahelienne</div>
+                    <div class="card-desc">Vue d'ensemble de l'architecture traditionnelle soudano-sahélienne</div>
+                    <div class="card-meta">
+                        <span>3840x2880</span>
+                        <span>4.65 Mo</span>
+                    </div>
+                    <a href="01-hero-et-architecture/10_architecture_soudano_sahelienne_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+</div>
+<h2 class="section-title">02 Chambres Et Suites</h2>
+<div class="gallery-grid">
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="02-chambres-et-suites/01_suite_luxe_chambre_violette_4k.jpg" alt="Suite luxe chambre violette" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Suite luxe chambre violette</div>
+                    <div class="card-desc">Suite parentale lumineuse, grand lit double avec voilages et textiles artisanaux</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>1.67 Mo</span>
+                    </div>
+                    <a href="02-chambres-et-suites/01_suite_luxe_chambre_violette_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="02-chambres-et-suites/02_chambre_briques_rouges_lit_double_4k.jpg" alt="Chambre briques rouges lit double" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Chambre briques rouges lit double</div>
+                    <div class="card-desc">Chambre aux murs en briques apparentes et lit double chaleureux</div>
+                    <div class="card-meta">
+                        <span>3840x2552</span>
+                        <span>2.14 Mo</span>
+                    </div>
+                    <a href="02-chambres-et-suites/02_chambre_briques_rouges_lit_double_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="02-chambres-et-suites/03_chambre_moustiquaire_design_4k.jpg" alt="Chambre moustiquaire design" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Chambre moustiquaire design</div>
+                    <div class="card-desc">Chambre spacieuse avec grand ciel de lit moustiquaire moderne et coin bureau</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.27 Mo</span>
+                    </div>
+                    <a href="02-chambres-et-suites/03_chambre_moustiquaire_design_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="02-chambres-et-suites/04_chambre_tissus_faso_dan_fani_4k.jpg" alt="Chambre tissus faso dan fani" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Chambre tissus faso dan fani</div>
+                    <div class="card-desc">Lit double habillé d'un couvre-lit traditionnel burkinabé tissé main</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.57 Mo</span>
+                    </div>
+                    <a href="02-chambres-et-suites/04_chambre_tissus_faso_dan_fani_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="02-chambres-et-suites/05_chambre_brique_damier_artisanat_4k.jpg" alt="Chambre brique damier artisanat" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Chambre brique damier artisanat</div>
+                    <div class="card-desc">Chambre d'inspiration contemporaine avec mobilier local en fer forgé et bois</div>
+                    <div class="card-meta">
+                        <span>3840x2770</span>
+                        <span>2.39 Mo</span>
+                    </div>
+                    <a href="02-chambres-et-suites/05_chambre_brique_damier_artisanat_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="02-chambres-et-suites/06_chambre_porte_bois_sculptee_4k.jpg" alt="Chambre porte bois sculptee" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Chambre porte bois sculptee</div>
+                    <div class="card-desc">Chambre élégante donnant sur une porte monumentale sculptée Dogon</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.07 Mo</span>
+                    </div>
+                    <a href="02-chambres-et-suites/06_chambre_porte_bois_sculptee_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="02-chambres-et-suites/07_chambre_charme_linge_brode_4k.jpg" alt="Chambre charme linge brode" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Chambre charme linge brode</div>
+                    <div class="card-desc">Chambre intime aux teintes chaudes avec linge de lit haut de gamme</div>
+                    <div class="card-meta">
+                        <span>3840x3130</span>
+                        <span>1.97 Mo</span>
+                    </div>
+                    <a href="02-chambres-et-suites/07_chambre_charme_linge_brode_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="02-chambres-et-suites/08_chambre_twin_deux_lits_4k.jpg" alt="Chambre twin deux lits" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Chambre twin deux lits</div>
+                    <div class="card-desc">Chambre twin à deux lits simples avec têtes de lit artisanales</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.04 Mo</span>
+                    </div>
+                    <a href="02-chambres-et-suites/08_chambre_twin_deux_lits_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="02-chambres-et-suites/09_salle_de_bain_douche_italienne_4k.jpg" alt="Salle de bain douche italienne" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Salle de bain douche italienne</div>
+                    <div class="card-desc">Salle de bain moderne et propre avec douche à l'italienne carrelée et vasque</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>1.34 Mo</span>
+                    </div>
+                    <a href="02-chambres-et-suites/09_salle_de_bain_douche_italienne_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="02-chambres-et-suites/10_chambre_confort_patrimoine_4k.jpg" alt="Chambre confort patrimoine" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Chambre confort patrimoine</div>
+                    <div class="card-desc">Intérieur de chambre mettant en valeur la fraîcheur des briques de terre</div>
+                    <div class="card-meta">
+                        <span>3840x2829</span>
+                        <span>3.59 Mo</span>
+                    </div>
+                    <a href="02-chambres-et-suites/10_chambre_confort_patrimoine_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+</div>
+<h2 class="section-title">03 Jardins Et Cours</h2>
+<div class="gallery-grid">
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="03-jardins-et-cours/01_patio_cour_bougainvilliers_fuchsia_4k.jpg" alt="Patio cour bougainvilliers fuchsia" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Patio cour bougainvilliers fuchsia</div>
+                    <div class="card-desc">Vue plongeante sur le patio verdoyant et ses cascades de bougainvilliers fuchsia</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>4.15 Mo</span>
+                    </div>
+                    <a href="03-jardins-et-cours/01_patio_cour_bougainvilliers_fuchsia_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="03-jardins-et-cours/02_cour_interieure_toit_parasols_4k.jpg" alt="Cour interieure toit parasols" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Cour interieure toit parasols</div>
+                    <div class="card-desc">Perspective aérienne sur la cour arborée, tables de jardin et parasols</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>3.09 Mo</span>
+                    </div>
+                    <a href="03-jardins-et-cours/02_cour_interieure_toit_parasols_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="03-jardins-et-cours/03_jardin_tropical_arbre_ombre_4k.jpg" alt="Jardin tropical arbre ombre" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Jardin tropical arbre ombre</div>
+                    <div class="card-desc">Arbre majestueux apportant une ombre bienfaisante dans le jardin</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>3.48 Mo</span>
+                    </div>
+                    <a href="03-jardins-et-cours/03_jardin_tropical_arbre_ombre_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="03-jardins-et-cours/04_allee_jardin_velo_balade_4k.jpg" alt="Allee jardin velo balade" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Allee jardin velo balade</div>
+                    <div class="card-desc">Allée pavée fleurie traversant le domaine arboré</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>3.52 Mo</span>
+                    </div>
+                    <a href="03-jardins-et-cours/04_allee_jardin_velo_balade_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="03-jardins-et-cours/05_facade_vegetalisee_fleurs_roses_4k.jpg" alt="Facade vegetalisee fleurs roses" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Facade vegetalisee fleurs roses</div>
+                    <div class="card-desc">Façade de la résidence habillée d'une généreuse végétation tropicale</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>3.02 Mo</span>
+                    </div>
+                    <a href="03-jardins-et-cours/05_facade_vegetalisee_fleurs_roses_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="03-jardins-et-cours/06_parcours_flaneur_jardin_fleuri_4k.jpg" alt="Parcours flaneur jardin fleuri" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Parcours flaneur jardin fleuri</div>
+                    <div class="card-desc">Sentier de promenade à travers les espaces verts impeccablement entretenus</div>
+                    <div class="card-meta">
+                        <span>2160x3840</span>
+                        <span>4.85 Mo</span>
+                    </div>
+                    <a href="03-jardins-et-cours/06_parcours_flaneur_jardin_fleuri_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="03-jardins-et-cours/07_oasis_verdure_jardin_zen_4k.jpg" alt="Oasis verdure jardin zen" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Oasis verdure jardin zen</div>
+                    <div class="card-desc">Oasis de tranquillité et fraîcheur en plein cœur d'Ouagadougou</div>
+                    <div class="card-meta">
+                        <span>2880x3840</span>
+                        <span>9.93 Mo</span>
+                    </div>
+                    <a href="03-jardins-et-cours/07_oasis_verdure_jardin_zen_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="03-jardins-et-cours/08_vue_panoramique_domaine_lwili_4k.jpg" alt="Vue panoramique domaine lwili" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Vue panoramique domaine lwili</div>
+                    <div class="card-desc">Vue panoramique d'ensemble sur le domaine et ses toitures de paille</div>
+                    <div class="card-meta">
+                        <span>3840x2880</span>
+                        <span>4.10 Mo</span>
+                    </div>
+                    <a href="03-jardins-et-cours/08_vue_panoramique_domaine_lwili_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+</div>
+<h2 class="section-title">04 Restaurant Bar Et Ambiance</h2>
+<div class="gallery-grid">
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="04-restaurant-bar-et-ambiance/01_petit_dejeuner_gourmand_complet_4k.jpg" alt="Petit dejeuner gourmand complet" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Petit dejeuner gourmand complet</div>
+                    <div class="card-desc">Table du petit-déjeuner continental et local : croissants, pain frais, jus de fruits naturels</div>
+                    <div class="card-meta">
+                        <span>3840x2544</span>
+                        <span>2.02 Mo</span>
+                    </div>
+                    <a href="04-restaurant-bar-et-ambiance/01_petit_dejeuner_gourmand_complet_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="04-restaurant-bar-et-ambiance/02_bar_exterieur_terrasse_jardin_4k.jpg" alt="Bar exterieur terrasse jardin" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Bar exterieur terrasse jardin</div>
+                    <div class="card-desc">Bar extérieur convivial sous les arbres pour déguster un cocktail au frais</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>3.15 Mo</span>
+                    </div>
+                    <a href="04-restaurant-bar-et-ambiance/02_bar_exterieur_terrasse_jardin_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="04-restaurant-bar-et-ambiance/03_bar_lounge_ambiance_soiree_4k.jpg" alt="Bar lounge ambiance soiree" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Bar lounge ambiance soiree</div>
+                    <div class="card-desc">Atmosphère chaleureuse au bar en soirée entre voyageurs et résidents</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.92 Mo</span>
+                    </div>
+                    <a href="04-restaurant-bar-et-ambiance/03_bar_lounge_ambiance_soiree_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="04-restaurant-bar-et-ambiance/04_restaurant_paillote_convives_4k.jpg" alt="Restaurant paillote convives" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Restaurant paillote convives</div>
+                    <div class="card-desc">Dîner sous la grande paillote traditionnelle ventilée</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.84 Mo</span>
+                    </div>
+                    <a href="04-restaurant-bar-et-ambiance/04_restaurant_paillote_convives_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="04-restaurant-bar-et-ambiance/05_salon_detente_paillote_lounge_4k.jpg" alt="Salon detente paillote lounge" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Salon detente paillote lounge</div>
+                    <div class="card-desc">Espace salon lounge sous toit de chaume avec banquettes confortables</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.95 Mo</span>
+                    </div>
+                    <a href="04-restaurant-bar-et-ambiance/05_salon_detente_paillote_lounge_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="04-restaurant-bar-et-ambiance/06_soiree_musique_live_cour_4k.jpg" alt="Soiree musique live cour" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Soiree musique live cour</div>
+                    <div class="card-desc">Concert intimiste en plein air dans la cour intérieure</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>3.19 Mo</span>
+                    </div>
+                    <a href="04-restaurant-bar-et-ambiance/06_soiree_musique_live_cour_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="04-restaurant-bar-et-ambiance/07_dejeuner_paisible_en_terrasse_4k.jpg" alt="Dejeuner paisible en terrasse" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Dejeuner paisible en terrasse</div>
+                    <div class="card-desc">Moment de détente et restauration au calme dans le jardin</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.26 Mo</span>
+                    </div>
+                    <a href="04-restaurant-bar-et-ambiance/07_dejeuner_paisible_en_terrasse_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="04-restaurant-bar-et-ambiance/08_guitariste_musique_acoustique_4k.jpg" alt="Guitariste musique acoustique" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Guitariste musique acoustique</div>
+                    <div class="card-desc">Musicien traditionnel jouant de la guitare lors d'une soirée culturelle</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.35 Mo</span>
+                    </div>
+                    <a href="04-restaurant-bar-et-ambiance/08_guitariste_musique_acoustique_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="04-restaurant-bar-et-ambiance/09_terrasse_degustation_plein_air_4k.jpg" alt="Terrasse degustation plein air" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Terrasse degustation plein air</div>
+                    <div class="card-desc">Terrasse extérieure ombragée dédiée à la restauration et aux rafraîchissements</div>
+                    <div class="card-meta">
+                        <span>3840x3162</span>
+                        <span>4.08 Mo</span>
+                    </div>
+                    <a href="04-restaurant-bar-et-ambiance/09_terrasse_degustation_plein_air_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+</div>
+<h2 class="section-title">05 Art Et Artisanat Lwili</h2>
+<div class="gallery-grid">
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="05-art-et-artisanat-lwili/01_galerie_art_sculptures_bronze_4k.jpg" alt="Galerie art sculptures bronze" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Galerie art sculptures bronze</div>
+                    <div class="card-desc">Exposition permanente de statues et bronzes d'art du Burkina Faso</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>1.77 Mo</span>
+                    </div>
+                    <a href="05-art-et-artisanat-lwili/01_galerie_art_sculptures_bronze_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="05-art-et-artisanat-lwili/02_galerie_peintures_art_contemporain_4k.jpg" alt="Galerie peintures art contemporain" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Galerie peintures art contemporain</div>
+                    <div class="card-desc">Galerie d'art de l'hôtel exposant toiles d'artistes locaux et artisanat</div>
+                    <div class="card-meta">
+                        <span>3840x2470</span>
+                        <span>1.76 Mo</span>
+                    </div>
+                    <a href="05-art-et-artisanat-lwili/02_galerie_peintures_art_contemporain_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="05-art-et-artisanat-lwili/03_porte_dogon_sculptures_bas_relief_4k.jpg" alt="Porte dogon sculptures bas relief" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Porte dogon sculptures bas relief</div>
+                    <div class="card-desc">Détail de bas-reliefs sculptés sur une porte ancestrale en bois massif</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.15 Mo</span>
+                    </div>
+                    <a href="05-art-et-artisanat-lwili/03_porte_dogon_sculptures_bas_relief_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="05-art-et-artisanat-lwili/04_sculptures_bronze_eclairage_musee_4k.jpg" alt="Sculptures bronze eclairage musee" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Sculptures bronze eclairage musee</div>
+                    <div class="card-desc">Mise en lumière soignée des sculptures en bronze burkinabé</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>1.81 Mo</span>
+                    </div>
+                    <a href="05-art-et-artisanat-lwili/04_sculptures_bronze_eclairage_musee_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="05-art-et-artisanat-lwili/05_sculpture_buste_bronze_africain_4k.jpg" alt="Sculpture buste bronze africain" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Sculpture buste bronze africain</div>
+                    <div class="card-desc">Pièce maîtresse : buste traditionnel en bronze coulé à la cire perdue</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>1.49 Mo</span>
+                    </div>
+                    <a href="05-art-et-artisanat-lwili/05_sculpture_buste_bronze_africain_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="05-art-et-artisanat-lwili/06_calebasse_pyrogravee_traditionnelle_4k.jpg" alt="Calebasse pyrogravee traditionnelle" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Calebasse pyrogravee traditionnelle</div>
+                    <div class="card-desc">Artisanat d'art : grande calebasse peinte et gravée ornant les espaces communs</div>
+                    <div class="card-meta">
+                        <span>3840x3366</span>
+                        <span>2.69 Mo</span>
+                    </div>
+                    <a href="05-art-et-artisanat-lwili/06_calebasse_pyrogravee_traditionnelle_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="05-art-et-artisanat-lwili/07_mobylette_vintage_afrique_ouest_4k.jpg" alt="Mobylette vintage afrique ouest" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Mobylette vintage afrique ouest</div>
+                    <div class="card-desc">Mobylette vintage décorative, symbole iconique et nostalgique d'Ouagadougou</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>3.05 Mo</span>
+                    </div>
+                    <a href="05-art-et-artisanat-lwili/07_mobylette_vintage_afrique_ouest_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="05-art-et-artisanat-lwili/08_porte_monumentale_art_ancestral_4k.jpg" alt="Porte monumentale art ancestral" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Porte monumentale art ancestral</div>
+                    <div class="card-desc">Grande porte monumentale en bois noble ouvrant sur les appartements</div>
+                    <div class="card-meta">
+                        <span>2091x3840</span>
+                        <span>2.20 Mo</span>
+                    </div>
+                    <a href="05-art-et-artisanat-lwili/08_porte_monumentale_art_ancestral_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="05-art-et-artisanat-lwili/09_mobilier_artisanal_bois_noble_4k.jpg" alt="Mobilier artisanal bois noble" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Mobilier artisanal bois noble</div>
+                    <div class="card-desc">Mobilier exclusif sculpté main illustrant le savoir-faire local</div>
+                    <div class="card-meta">
+                        <span>2880x3840</span>
+                        <span>3.93 Mo</span>
+                    </div>
+                    <a href="05-art-et-artisanat-lwili/09_mobilier_artisanal_bois_noble_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="05-art-et-artisanat-lwili/10_mobilier_terrasse_design_local_4k.jpg" alt="Mobilier terrasse design local" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Mobilier terrasse design local</div>
+                    <div class="card-desc">Fauteuils et tables de terrasse artisanaux en fer forgé créatif</div>
+                    <div class="card-meta">
+                        <span>2880x3840</span>
+                        <span>3.68 Mo</span>
+                    </div>
+                    <a href="05-art-et-artisanat-lwili/10_mobilier_terrasse_design_local_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+</div>
+<h2 class="section-title">06 Toits Et Vues Panoramiques</h2>
+<div class="gallery-grid">
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="06-toits-et-vues-panoramiques/01_rooftop_terrasse_vue_sur_ouaga_4k.jpg" alt="Rooftop terrasse vue sur ouaga" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Rooftop terrasse vue sur ouaga</div>
+                    <div class="card-desc">Terrasse panoramique sur le toit surplombant la ville</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.65 Mo</span>
+                    </div>
+                    <a href="06-toits-et-vues-panoramiques/01_rooftop_terrasse_vue_sur_ouaga_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="06-toits-et-vues-panoramiques/02_panorama_coucher_de_soleil_ouagadougou_4k.jpg" alt="Panorama coucher de soleil ouagadougou" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Panorama coucher de soleil ouagadougou</div>
+                    <div class="card-desc">Splendide coucher de soleil sahélien embrasant le ciel depuis le toit</div>
+                    <div class="card-meta">
+                        <span>3840x2560</span>
+                        <span>2.74 Mo</span>
+                    </div>
+                    <a href="06-toits-et-vues-panoramiques/02_panorama_coucher_de_soleil_ouagadougou_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="thumb-wrapper">
+                    <img src="06-toits-et-vues-panoramiques/03_solarium_toit_espace_detente_4k.jpg" alt="Solarium toit espace detente" loading="lazy">
+                    <div class="badge-4k">4K UHD</div>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">Solarium toit espace detente</div>
+                    <div class="card-desc">Espace solarium et détente avec vue dégagée sur le quartier résidentiel</div>
+                    <div class="card-meta">
+                        <span>3840x3160</span>
+                        <span>2.39 Mo</span>
+                    </div>
+                    <a href="06-toits-et-vues-panoramiques/03_solarium_toit_espace_detente_4k.jpg" target="_blank" class="view-btn">Ouvrir en plein écran 4K ↗</a>
+                </div>
+            </div>
+
+            
+
+        </div>
+    </main>
+</body>
+</html>
