@@ -76,13 +76,18 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
   const routerState = useRouterState()
   const currentPath = routerState.location.pathname
 
-  // Scroll listener standard pour fond sombre
+  // La navbar est 100% transparente au sommet de la hero section, et prend sa couleur immédiatement au scroll
   useEffect(() => {
     const handleScroll = () => {
-      setIsScrolled(window.scrollY > 30)
+      setIsScrolled(window.scrollY > 20)
     }
+
+    handleScroll()
     window.addEventListener("scroll", handleScroll, { passive: true })
-    return () => window.removeEventListener("scroll", handleScroll)
+
+    return () => {
+      window.removeEventListener("scroll", handleScroll)
+    }
   }, [])
 
   const handleMouseEnter = (key: DropdownKey) => {
@@ -105,10 +110,12 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     <header
       ref={navRef}
       onMouseLeave={handleMouseLeave}
-      className={`fixed top-0 inset-x-0 z-40 transition-colors duration-400 font-sans ${
-        isScrolled || activeDropdown
-          ? "bg-black/90 backdrop-blur-md"
-          : "bg-transparent"
+      className={`fixed top-0 inset-x-0 z-40 transition-all duration-500 font-sans ${
+        activeDropdown
+          ? "bg-black/95 backdrop-blur-2xl border-b border-white/10"
+          : isScrolled
+          ? "bg-stone-950/90 backdrop-blur-md border-b border-white/10 shadow-xl"
+          : "bg-transparent border-b border-transparent shadow-none"
       }`}
       style={{ opacity: isVisible ? 1 : 0 }}
     >

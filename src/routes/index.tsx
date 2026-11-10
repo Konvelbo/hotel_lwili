@@ -15,6 +15,7 @@ function HomePage() {
       duration: 1.2,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
     })
+    ;(window as unknown as { __lenis?: Lenis }).__lenis = lenis
 
     let rafId: number
     function raf(time: number) {
@@ -26,6 +27,7 @@ function HomePage() {
     return () => {
       cancelAnimationFrame(rafId)
       lenis.destroy()
+      delete (window as unknown as { __lenis?: Lenis }).__lenis
     }
   }, [])
 

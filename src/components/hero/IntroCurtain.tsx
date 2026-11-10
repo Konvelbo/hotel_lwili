@@ -1,136 +1,271 @@
-import { useRef, useImperativeHandle, forwardRef } from "react"
-
-export interface IntroCurtainHandle {
-  setProgress: (progress: number) => void
-}
+import { useEffect, useRef, useState, useCallback } from "react"
 
 interface IntroCurtainProps {
-  onEnterClick?: () => void
+  onFinished: () => void
 }
 
-export const IntroCurtain = forwardRef<IntroCurtainHandle, IntroCurtainProps>(
-  function IntroCurtain({ onEnterClick }, ref) {
-    const containerRef = useRef<HTMLDivElement>(null)
-    const leftPanelRef = useRef<HTMLDivElement>(null)
-    const rightPanelRef = useRef<HTMLDivElement>(null)
-    const centerContentRef = useRef<HTMLDivElement>(null)
-    const scrollIndicatorRef = useRef<HTMLDivElement>(null)
+const TARGET_SCROLL_DELTA = 380 // Distance de geste pour ouvrir le rideau en douceur
 
-    // Contrôle direct haute performance sans re-render React (60 FPS GPU Compositor)
-    useImperativeHandle(
-      ref,
-      () => ({
-        setProgress: (progress: number) => {
-          const clamped = Math.min(1, Math.max(0, progress))
+export function IntroCurtain({ onFinished }: IntroCurtainProps) {
+  const [isDeactivated, setIsDeactivated] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const leftPanelRef = useRef<HTMLDivElement>(null)
+  const rightPanelRef = useRef<HTMLDivElement>(null)
+  const centerContentRef = useRef<HTMLDivElement>(null)
+  const scrollIndicatorRef = useRef<HTMLDivElement>(null)
 
-          // 1. Déplacement cinématique des deux panneaux du rideau Lwili
-          if (leftPanelRef.current) {
-            leftPanelRef.current.style.transform = `translate3d(${-clamped * 101}%, 0, 0)`
-          }
-          if (rightPanelRef.current) {
-            rightPanelRef.current.style.transform = `translate3d(${clamped * 101}%, 0, 0)`
-          }
+  const accumulatedDelta = useRef(0)
+  const animatingRef = useRef(false)
+  const isFinishedRef = useRef(false)
+  const touchStartY = useRef(0)
 
-          // 2. Disparition fluide et douce du titre imposant au fur et à mesure du scroll
-          if (centerContentRef.current) {
-            const textOpacity = Math.max(0, 1 - clamped * 2.6)
-            centerContentRef.current.style.opacity = textOpacity.toString()
-            centerContentRef.current.style.transform = `translate3d(0, ${-clamped * 45}px, 0)`
-            centerContentRef.current.style.pointerEvents = clamped > 0.35 ? "none" : "auto"
-          }
+  // Mise à jour directe sur le GPU Compositor (60 FPS constants, sans lag)
+  const applyStyles = useCallback((progress: number) => {
+    const clamped = Math.min(1, Math.max(0, progress))
 
-          // 3. Disparition rapide de l'indicateur de défilement
-          if (scrollIndicatorRef.current) {
-            const indOpacity = Math.max(0, 1 - clamped * 3.8)
-            scrollIndicatorRef.current.style.opacity = indOpacity.toString()
-          }
+    if (leftPanelRef.current) {
+      leftPanelRef.current.style.transform = `translate3d(${-clamped * 101}%, 0, 0)`
+    }
+    if (rightPanelRef.current) {
+      rightPanelRef.current.style.transform = `translate3d(${clamped * 101}%, 0, 0)`
+    }
+    if (centerContentRef.current) {
+      const textOpacity = Math.max(0, 1 - clamped * 2.5)
+      centerContentRef.current.style.opacity = textOpacity.toString()
+      centerContentRef.current.style.transform = `translate3d(0, ${-clamped * 45}px, 0)`
+    }
+    if (scrollIndicatorRef.current) {
+      const indOpacity = Math.max(0, 1 - clamped * 3.5)
+      scrollIndicatorRef.current.style.opacity = indOpacity.toString()
+    }
+  }, [])
 
-          // 4. Désactivation des clics sur le rideau dès qu'il est ouvert à plus de 95%
-          if (containerRef.current) {
-            containerRef.current.style.pointerEvents = clamped >= 0.95 ? "none" : "auto"
-          }
-        },
-      }),
-      []
-    )
+  // Désactivation totale de l'animation une fois ouverte
+  const completeAnimation = useCallback(() => {
+    if (isFinishedRef.current) return
+    isFinishedRef.current = true
 
-    return (
+    // Déverrouiller et synchroniser le défilement fluide Lenis
+    const win = window as unknown as { __lenis?: { scrollTo: (t: number, o?: { immediate: boolean }) => void; start: () => void } }
+    if (win.__lenis) {
+      win.__lenis.scrollTo(0, { immediate: true })
+      win.__lenis.start()
+    }
+
+    document.documentElement.style.overflow = ""
+    document.body.style.overflow = ""
+    window.scrollTo(0, 0)
+
+    // Disparition et démontage définitif du rideau
+    setIsDeactivated(true)
+    onFinished()
+  }, [onFinished])
+
+  // Clic ou déclenchement assisté : ouverture fluide jusqu'à la fin
+  const triggerSmoothOpen = useCallback(() => {
+    if (animatingRef.current || isFinishedRef.current) return
+    animatingRef.current = true
+
+    const startProgress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
+    const startTime = performance.now()
+    const duration = 750 // 750ms cinématique
+
+    const animate = (currentTime: number) => {
+      const elapsed = currentTime - startTime
+      const t = Math.min(1, elapsed / duration)
+      // Ease-in-out cubic
+      const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+      const currentP = startProgress + (1 - startProgress) * ease
+
+      applyStyles(currentP)
+
+      if (t < 1) {
+        requestAnimationFrame(animate)
+      } else {
+        applyStyles(1)
+        completeAnimation()
+      }
+    }
+
+    requestAnimationFrame(animate)
+  }, [applyStyles, completeAnimation])
+
+  // Support direct de prévisualisation (?opened=1)
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.search.includes("opened=1")) {
+      completeAnimation()
+    }
+  }, [completeAnimation])
+
+  // Gestion des gestes de défilement (Wheel, Touch, Key)
+  useEffect(() => {
+    if (isDeactivated) return
+
+    // Mettre en pause Lenis tant que le rideau est actif
+    const win = window as unknown as { __lenis?: { stop: () => void; scrollTo: (t: number, o?: { immediate: boolean }) => void; start: () => void } }
+    if (win.__lenis) {
+      win.__lenis.stop()
+      win.__lenis.scrollTo(0, { immediate: true })
+    }
+
+    const origHtmlOverflow = document.documentElement.style.overflow
+    const origBodyOverflow = document.body.style.overflow
+    document.documentElement.style.overflow = "hidden"
+    document.body.style.overflow = "hidden"
+    window.scrollTo(0, 0)
+
+    const handleWheel = (e: WheelEvent) => {
+      if (animatingRef.current || isFinishedRef.current) return
+      e.preventDefault()
+
+      accumulatedDelta.current += e.deltaY
+      if (accumulatedDelta.current < 0) accumulatedDelta.current = 0
+
+      const progress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
+      applyStyles(progress)
+
+      if (progress >= 1) {
+        completeAnimation()
+      }
+    }
+
+    const handleTouchStart = (e: TouchEvent) => {
+      touchStartY.current = e.touches[0].clientY
+    }
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (animatingRef.current || isFinishedRef.current) return
+
+      const currentY = e.touches[0].clientY
+      const diff = touchStartY.current - currentY
+      touchStartY.current = currentY
+
+      accumulatedDelta.current += diff * 1.5
+      if (accumulatedDelta.current < 0) accumulatedDelta.current = 0
+
+      const progress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
+      applyStyles(progress)
+
+      if (progress >= 1) {
+        completeAnimation()
+      }
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (animatingRef.current || isFinishedRef.current) return
+
+      if (["ArrowDown", "PageDown", " ", "Enter"].includes(e.key)) {
+        e.preventDefault()
+        accumulatedDelta.current += 90
+        const progress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
+        applyStyles(progress)
+        if (progress >= 1) completeAnimation()
+      } else if (["ArrowUp", "PageUp"].includes(e.key)) {
+        e.preventDefault()
+        accumulatedDelta.current = Math.max(0, accumulatedDelta.current - 90)
+        applyStyles(accumulatedDelta.current / TARGET_SCROLL_DELTA)
+      }
+    }
+
+    window.addEventListener("wheel", handleWheel, { passive: false })
+    window.addEventListener("touchstart", handleTouchStart, { passive: true })
+    window.addEventListener("touchmove", handleTouchMove, { passive: false })
+    window.addEventListener("keydown", handleKeyDown)
+
+    return () => {
+      if (win.__lenis) {
+        win.__lenis.start()
+      }
+      document.documentElement.style.overflow = origHtmlOverflow
+      document.body.style.overflow = origBodyOverflow
+      window.removeEventListener("wheel", handleWheel)
+      window.removeEventListener("touchstart", handleTouchStart)
+      window.removeEventListener("touchmove", handleTouchMove)
+      window.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [applyStyles, completeAnimation, isDeactivated])
+
+  // Lorsque l'animation est totalement finie, elle se désactive totalement
+  if (isDeactivated) {
+    return null
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      onClick={triggerSmoothOpen}
+      className="fixed inset-0 z-50 overflow-hidden cursor-pointer select-none font-sans"
+      role="button"
+      tabIndex={0}
+      aria-label="Cliquer ou faire défiler pour entrer et découvrir l'Hôtel Lwili"
+    >
+      {/* Moitié Gauche du Rideau Lwili */}
       <div
-        ref={containerRef}
-        onClick={onEnterClick}
-        className="absolute inset-0 z-30 overflow-hidden cursor-pointer select-none font-sans"
-        role="button"
-        tabIndex={0}
-        aria-label="Cliquer ou faire défiler pour entrer et découvrir l'Hôtel Lwili"
+        ref={leftPanelRef}
+        className="absolute top-0 left-0 w-1/2 h-full overflow-hidden bg-stone-950 will-change-transform border-r border-amber-950/20"
+        style={{ transform: "translate3d(0%, 0, 0)" }}
       >
-        {/* Moitié Gauche du Rideau Lwili */}
         <div
-          ref={leftPanelRef}
-          className="absolute top-0 left-0 w-1/2 h-full overflow-hidden bg-stone-950 will-change-transform border-r border-amber-950/20"
-          style={{ transform: "translate3d(0%, 0, 0)" }}
-        >
-          <div
-            className="absolute top-0 left-0 w-[200vw] h-full bg-repeat bg-center"
-            style={{
-              backgroundImage: "url('/images/lwili-pattern.png')",
-              backgroundSize: "280px auto",
-            }}
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/60 to-black/75" />
-        </div>
+          className="absolute top-0 left-0 w-[200vw] h-full bg-repeat bg-center"
+          style={{
+            backgroundImage: "url('/images/lwili-pattern.png')",
+            backgroundSize: "280px auto",
+          }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/60 to-black/75" />
+      </div>
 
-        {/* Moitié Droite du Rideau Lwili */}
+      {/* Moitié Droite du Rideau Lwili */}
+      <div
+        ref={rightPanelRef}
+        className="absolute top-0 right-0 w-1/2 h-full overflow-hidden bg-stone-950 will-change-transform border-l border-amber-950/20"
+        style={{ transform: "translate3d(0%, 0, 0)" }}
+      >
         <div
-          ref={rightPanelRef}
-          className="absolute top-0 right-0 w-1/2 h-full overflow-hidden bg-stone-950 will-change-transform border-l border-amber-950/20"
-          style={{ transform: "translate3d(0%, 0, 0)" }}
-        >
-          <div
-            className="absolute top-0 right-0 w-[200vw] h-full bg-repeat bg-center"
-            style={{
-              backgroundImage: "url('/images/lwili-pattern.png')",
-              backgroundSize: "280px auto",
-            }}
-          />
-          <div className="absolute inset-0 bg-gradient-to-l from-black/80 via-black/60 to-black/75" />
-        </div>
+          className="absolute top-0 right-0 w-[200vw] h-full bg-repeat bg-center"
+          style={{
+            backgroundImage: "url('/images/lwili-pattern.png')",
+            backgroundSize: "280px auto",
+          }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-l from-black/80 via-black/60 to-black/75" />
+      </div>
 
-        {/* Contenu Central Monumental : "Lwili présente" (Sans le badge supprimé, grand et imposant) */}
-        <div
-          ref={centerContentRef}
-          className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center select-none will-change-transform z-10"
-          style={{ opacity: 1, transform: "translate3d(0, 0, 0)" }}
-        >
-          <h1 className="font-serif text-white tracking-[-0.04em] leading-none drop-shadow-[0_20px_45px_rgba(0,0,0,0.95)] max-w-6xl flex flex-wrap items-baseline justify-center gap-x-4 sm:gap-x-6 gap-y-2">
-            <span className="font-medium text-7xl sm:text-9xl md:text-[10rem] lg:text-[12rem] xl:text-[14rem] text-white">
-              Lwili
-            </span>
-            <span className="italic font-light text-amber-300 text-4xl sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl tracking-tight">
-              présente
-            </span>
-          </h1>
+      {/* Contenu Central Monumental : "Lwili présente" (Sans le badge supprimé, grand et imposant) */}
+      <div
+        ref={centerContentRef}
+        className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center select-none will-change-transform z-10"
+        style={{ opacity: 1, transform: "translate3d(0, 0, 0)" }}
+      >
+        <h1 className="font-serif text-white tracking-[-0.04em] leading-none drop-shadow-[0_20px_45px_rgba(0,0,0,0.95)] max-w-6xl flex flex-wrap items-baseline justify-center gap-x-4 sm:gap-x-6 gap-y-2">
+          <span className="font-medium text-7xl sm:text-9xl md:text-[10rem] lg:text-[12rem] xl:text-[14rem] text-white">
+            Lwili
+          </span>
+          <span className="italic font-light text-amber-300 text-4xl sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl tracking-tight">
+            présente
+          </span>
+        </h1>
 
-          <p className="mt-6 sm:mt-8 text-base sm:text-xl md:text-2xl text-stone-200 font-sans max-w-2xl font-light tracking-wide px-4 drop-shadow-lg leading-relaxed">
-            L’élégance authentique d’un sanctuaire soudano-sahélien.
-          </p>
-        </div>
+        <p className="mt-6 sm:mt-8 text-base sm:text-xl md:text-2xl text-stone-200 font-sans max-w-2xl font-light tracking-wide px-4 drop-shadow-lg leading-relaxed">
+          L’élégance authentique d’un sanctuaire soudano-sahélien.
+        </p>
+      </div>
 
-        {/* Indicateur de Défilement Scroll-Driven (0px radius strict) */}
-        <div
-          ref={scrollIndicatorRef}
-          className="absolute bottom-10 inset-x-0 flex flex-col items-center justify-center pointer-events-none z-10 text-white/80 transition-opacity"
-          style={{ opacity: 1 }}
-        >
-          <div className="flex flex-col items-center gap-2.5">
-            <div className="w-5 h-9 border border-white/60 flex items-start justify-center p-1 bg-black/40 backdrop-blur-sm rounded-none">
-              <div className="w-1 h-2.5 bg-amber-400 animate-bounce rounded-none" />
-            </div>
-            <span className="text-[10px] sm:text-xs uppercase tracking-[0.25em] font-mono text-stone-300/80 font-medium">
-              Défiler pour explorer ↓
-            </span>
+      {/* Indicateur de Défilement (0px radius strict) */}
+      <div
+        ref={scrollIndicatorRef}
+        className="absolute bottom-10 inset-x-0 flex flex-col items-center justify-center pointer-events-none z-10 text-white/80 transition-opacity"
+        style={{ opacity: 1 }}
+      >
+        <div className="flex flex-col items-center gap-2.5">
+          <div className="w-5 h-9 border border-white/60 flex items-start justify-center p-1 bg-black/40 backdrop-blur-sm rounded-none">
+            <div className="w-1 h-2.5 bg-amber-400 animate-bounce rounded-none" />
           </div>
+          <span className="text-[10px] sm:text-xs uppercase tracking-[0.25em] font-mono text-stone-300/80 font-medium">
+            Défiler pour explorer ↓
+          </span>
         </div>
       </div>
-    )
-  }
-)
+    </div>
+  )
+}
