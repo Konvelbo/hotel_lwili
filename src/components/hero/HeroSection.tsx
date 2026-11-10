@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react"
+import { useState, useRef, useCallback, useEffect } from "react"
 import { IntroCurtain } from "./IntroCurtain"
 import { HeroBackground, HERO_SLIDES, type SlideData } from "./HeroBackground"
 import { HeroContent } from "./HeroContent"
@@ -13,16 +13,30 @@ export function HeroSection() {
   const textContentRef = useRef<HTMLDivElement>(null)
   const cardWidgetRef = useRef<HTMLDivElement>(null)
 
+  // Prévisualisation immédiate en mode ?opened=1
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.search.includes("opened=1")) {
+      setIsCurtainActive(false)
+      if (navbarRef.current) gsap.set(navbarRef.current, { y: 0, opacity: 1, pointerEvents: "auto" })
+      if (textContentRef.current) gsap.set(textContentRef.current, { x: 0, opacity: 1, pointerEvents: "auto" })
+      if (cardWidgetRef.current) gsap.set(cardWidgetRef.current, { y: 0, opacity: 1, pointerEvents: "auto" })
+    }
+  }, [])
+
   // À la fin du rideau : séquence chronologique ordonnée (Navbar -> Texte depuis la gauche -> Bannière en fade)
   const handleCurtainFinished = useCallback(() => {
     setIsCurtainActive(false)
 
+    const navEl = navbarRef.current
+    const textEl = textContentRef.current
+    const cardEl = cardWidgetRef.current
+
     const tl = gsap.timeline({ defaults: { ease: "power2.out" } })
 
-    // 1. D'abord : La navbar apparaît de façon lente en descendant du haut (durée: 1.1s, délai: 0.1s)
-    if (navbarRef.current) {
+    // 1. D'abord : La navbar apparaît de façon lente en descendant du haut (durée: 1.1s, délai: 0.15s)
+    if (navEl) {
       tl.fromTo(
-        navbarRef.current,
+        navEl,
         { y: -70, opacity: 0 },
         {
           y: 0,
@@ -30,35 +44,35 @@ export function HeroSection() {
           duration: 1.1,
           force3D: true,
           onComplete: () => {
-            if (navbarRef.current) navbarRef.current.style.pointerEvents = "auto"
+            navEl.style.pointerEvents = "auto"
           },
         },
-        0.1
+        0.15
       )
     }
 
-    // 2. Ensuite : Le texte à gauche apparaît en quittant la gauche pour venir à sa position initiale avec un fade (durée: 1.15s, démarre à 0.85s)
-    if (textContentRef.current) {
+    // 2. Ensuite : Le texte à gauche apparaît en quittant la gauche pour venir à sa position initiale avec un fade (durée: 1.2s, démarre à 0.9s)
+    if (textEl) {
       tl.fromTo(
-        textContentRef.current,
+        textEl,
         { x: -90, opacity: 0 },
         {
           x: 0,
           opacity: 1,
-          duration: 1.15,
+          duration: 1.2,
           force3D: true,
           onComplete: () => {
-            if (textContentRef.current) textContentRef.current.style.pointerEvents = "auto"
+            textEl.style.pointerEvents = "auto"
           },
         },
-        0.85
+        0.9
       )
     }
 
-    // 3. Ensuite, après ça : La bannière en bas à droite apparaît avec un délicat effet de fade (durée: 1.1s, démarre à 1.75s)
-    if (cardWidgetRef.current) {
+    // 3. Ensuite, après ça : La bannière en bas à droite apparaît avec un délicat effet de fade (durée: 1.1s, démarre à 1.85s)
+    if (cardEl) {
       tl.fromTo(
-        cardWidgetRef.current,
+        cardEl,
         { opacity: 0, y: 20 },
         {
           opacity: 1,
@@ -66,10 +80,10 @@ export function HeroSection() {
           duration: 1.1,
           force3D: true,
           onComplete: () => {
-            if (cardWidgetRef.current) cardWidgetRef.current.style.pointerEvents = "auto"
+            cardEl.style.pointerEvents = "auto"
           },
         },
-        1.75
+        1.85
       )
     }
   }, [])
@@ -82,17 +96,19 @@ export function HeroSection() {
         onSlideChange={(slide) => setCurrentSlide(slide)}
       />
 
-      {/* 2. Le Contenu de la Hero Section (Textes & Petite Bannière animés avec un délai feutré) */}
+      {/* 2. Le Contenu de la Hero Section (Textes & Petite Bannière contrôlés par GSAP avec isAnimated={true}) */}
       <HeroContent
         textContentRef={textContentRef}
         cardWidgetRef={cardWidgetRef}
+        isAnimated={true}
         isVisible={!isCurtainActive}
         currentSlide={currentSlide}
       />
 
-      {/* 3. La Navbar Flottante (Descend doucement du haut, 100% transparente au sommet) */}
+      {/* 3. La Navbar Flottante (Contrôlée par GSAP avec isAnimated={true}) */}
       <Navbar
         ref={navbarRef}
+        isAnimated={true}
         isVisible={!isCurtainActive}
       />
 

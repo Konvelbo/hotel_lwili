@@ -4,6 +4,7 @@ import { ArrowUpRight } from "lucide-react"
 
 interface NavbarProps {
   isVisible?: boolean
+  isAnimated?: boolean
 }
 
 type DropdownKey = "hotel" | "chambres" | null
@@ -65,7 +66,7 @@ const DROPDOWNS: Record<"hotel" | "chambres", DropdownSection> = {
 }
 
 export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
-  { isVisible = true },
+  { isVisible = true, isAnimated = false },
   forwardedRef
 ) {
   const localRef = useRef<HTMLElement>(null)
@@ -117,10 +118,18 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
           ? "bg-stone-950/95 border-b border-white/10 shadow-xl"
           : "bg-transparent border-b border-transparent shadow-none"
       }`}
-      style={{
-        opacity: isVisible ? 1 : 0,
-        transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, -60px, 0)",
-      }}
+      style={
+        isAnimated
+          ? {
+              opacity: 0,
+              transform: "translate3d(0, -70px, 0)",
+              pointerEvents: "none",
+            }
+          : {
+              opacity: isVisible ? 1 : 0,
+              transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, -70px, 0)",
+            }
+      }
     >
       {/* Barre Principale de Navigation (Exact Layout Stellar) */}
       <div className="w-full px-8 sm:px-14 py-6 flex items-center justify-between">

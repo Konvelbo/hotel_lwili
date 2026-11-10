@@ -8,11 +8,12 @@ interface HeroContentProps {
   currentSlide: SlideData
   textContentRef?: React.RefObject<HTMLDivElement | null>
   cardWidgetRef?: React.RefObject<HTMLDivElement | null>
+  isAnimated?: boolean
 }
 
 export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
   function HeroContent(
-    { isVisible = true, currentSlide, textContentRef, cardWidgetRef },
+    { isVisible = true, currentSlide, textContentRef, cardWidgetRef, isAnimated = false },
     ref
   ) {
     return (
@@ -25,10 +26,18 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
           <div
             ref={textContentRef}
             className="max-w-2xl pointer-events-auto will-change-transform"
-            style={{
-              opacity: isVisible ? 1 : 0,
-              transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(-90px, 0, 0)",
-            }}
+            style={
+              isAnimated
+                ? {
+                    opacity: 0,
+                    transform: "translate3d(-90px, 0, 0)",
+                    pointerEvents: "none",
+                  }
+                : {
+                    opacity: isVisible ? 1 : 0,
+                    transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(-90px, 0, 0)",
+                  }
+            }
           >
             <h1 className="text-5xl sm:text-7xl lg:text-[80px] font-medium text-white tracking-[-0.04em] leading-[0.94] drop-shadow-sm">
               L'âme du Sahel au cœur d’un{" "}
@@ -44,10 +53,18 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
           <div
             ref={cardWidgetRef}
             className="w-full sm:w-[360px] lg:w-[380px] pointer-events-auto will-change-transform"
-            style={{
-              opacity: isVisible ? 1 : 0,
-              transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, 20px, 0)",
-            }}
+            style={
+              isAnimated
+                ? {
+                    opacity: 0,
+                    transform: "translate3d(0, 20px, 0)",
+                    pointerEvents: "none",
+                  }
+                : {
+                    opacity: isVisible ? 1 : 0,
+                    transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, 20px, 0)",
+                  }
+            }
           >
             <div className="w-full p-5 text-white bg-stone-950/95 border border-white/15 shadow-xl rounded-none">
               {/* Tag catégorie */}
