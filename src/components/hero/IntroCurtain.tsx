@@ -134,9 +134,14 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
   // Support direct de prévisualisation (?opened=1)
   useEffect(() => {
     if (typeof window !== "undefined" && window.location.search.includes("opened=1")) {
-      completeAnimation()
+      document.documentElement.style.overflow = ""
+      document.documentElement.style.height = ""
+      document.body.style.overflow = ""
+      document.body.style.height = ""
+      setIsDeactivated(true)
+      onFinished()
     }
-  }, [completeAnimation])
+  }, [onFinished])
 
   // Gestion des gestes de défilement avec verrouillage absolu de la page sous-jacente
   useEffect(() => {

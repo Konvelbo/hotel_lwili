@@ -3,18 +3,62 @@ import { useEffect, useRef, useState } from 'react'
 import Lenis from '@studio-freight/lenis'
 import { HeroSection } from '../components/hero/HeroSection'
 import { Navbar } from '../components/navigation/Navbar'
+import { ZoomParallax, type ParallaxImage } from '../components/ui/zoom-parallax'
 import { ArrowUpRight, Compass, Utensils, Palette } from 'lucide-react'
 
 export const Route = createFileRoute('/')({
   component: HomePage,
 })
 
+const PARALLAX_IMAGES: ParallaxImage[] = [
+  {
+    src: '/images/zoom-parallax/01_center_huttes_traditionnelles.webp',
+    alt: 'Bungalows ronds traditionnels en terre cuite',
+    title: 'Bungalows Soudano-Sahéliens',
+  },
+  {
+    src: '/images/zoom-parallax/02_piscine_turquoise_oasis.webp',
+    alt: 'Piscine turquoise et transats',
+    title: 'Oasis Aquatique & Transats',
+  },
+  {
+    src: '/images/zoom-parallax/03_suite_prestige_luxe.webp',
+    alt: 'Suite Prestige Traditionnelle',
+    title: 'Suite Prestige & Voilages',
+  },
+  {
+    src: '/images/zoom-parallax/04_patio_bougainvilliers.webp',
+    alt: 'Patio arboré et bougainvilliers fuchsia',
+    title: 'Patio Intérieur Végétalisé',
+  },
+  {
+    src: '/images/zoom-parallax/05_restaurant_paillote.webp',
+    alt: 'Restaurant sous paillote et tables gourmandes',
+    title: 'Table Gourmande & Paillotes',
+  },
+  {
+    src: '/images/zoom-parallax/06_galerie_bronzes_art.webp',
+    alt: 'Galerie de bronzes et sculptures du Burkina',
+    title: 'Galerie d’Art & Bronzes',
+  },
+  {
+    src: '/images/zoom-parallax/07_rooftop_sunset_ouaga.webp',
+    alt: 'Rooftop terrasse et coucher de soleil doré',
+    title: 'Rooftop & Coucher de Soleil',
+  },
+]
+
 function HomePage() {
   const navbarRef = useRef<HTMLElement>(null)
   const heroWrapperRef = useRef<HTMLDivElement>(null)
   const heroInnerRef = useRef<HTMLDivElement>(null)
   const heroOverlayRef = useRef<HTMLDivElement>(null)
-  const [isCurtainActive, setIsCurtainActive] = useState(true)
+  const [isCurtainActive, setIsCurtainActive] = useState(() => {
+    if (typeof window !== 'undefined' && window.location.search.includes('opened=1')) {
+      return false
+    }
+    return true
+  })
 
   // Moteur de défilement ultra-fluide et réactif (zéro saccade, vitesse naturelle et soyeuse)
   useEffect(() => {
@@ -179,7 +223,26 @@ function HomePage() {
         </div>
       </section>
 
-      {/* 3. APERÇU DES 3 PILIERS DE L'EXPÉRIENCE (FOND ÉLÉGANT IVOIRE CHAUD) */}
+      {/* 3. SECTION IMMERSION ZOOM PARALLAX CINÉMATIQUE (EFFET PARALLAX ZOOM SUR 7 PHOTOS D'EXCEPTION) */}
+      <section className="relative z-20 w-full bg-stone-950 text-white border-t border-white/10">
+        {/* En-tête de section */}
+        <div className="pt-24 sm:pt-32 pb-16 px-6 sm:px-12 text-center max-w-4xl mx-auto">
+          <span className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.25em] text-amber-400 mb-4 block font-medium">
+            Immersion Visuelle • Résidence Lwili
+          </span>
+          <h2 className="text-3xl sm:text-5xl md:text-6xl font-serif text-white font-normal tracking-tight">
+            Plongez au cœur de notre sanctuaire
+          </h2>
+          <p className="mt-5 text-stone-400 text-sm sm:text-base font-sans max-w-xl mx-auto leading-relaxed font-light">
+            Découvrez nos bungalows bioclimatiques ronds, notre oasis aquatique et nos patios verdoyants à travers une traversée visuelle immersive en profondeur.
+          </p>
+        </div>
+
+        {/* Composant Zoom Parallax avec les 7 photos compressées */}
+        <ZoomParallax images={PARALLAX_IMAGES} />
+      </section>
+
+      {/* 4. APERÇU DES 3 PILIERS DE L'EXPÉRIENCE (FOND ÉLÉGANT IVOIRE CHAUD) */}
       <section className="relative z-20 py-24 sm:py-32 px-6 sm:px-10 bg-[#faf8f5] text-[#181513] border-t border-stone-200">
         <div className="max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-16">
