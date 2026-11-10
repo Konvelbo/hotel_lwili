@@ -202,4 +202,115 @@ body {
   }
 }
 
+/* ==========================================================================
+   OSMO PARALLAX SCROLLING COMPONENT STYLES
+   ========================================================================== */
+.parallax {
+  position: relative;
+  width: 100%;
+}
+
+.parallax__header {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.parallax__visuals {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.parallax__black-line-overflow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background-color: #000;
+  z-index: 10;
+}
+
+.parallax__layers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.parallax__layer-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  will-change: transform;
+}
+
+.parallax__layer-title {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.parallax__title {
+  font-size: clamp(3rem, 10vw, 8rem);
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #fff;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.parallax__fade {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 20rem;
+  background: linear-gradient(to bottom, transparent, #000 95%);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.parallax__content {
+  position: relative;
+  min-height: 100vh;
+  background-color: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4rem 2rem;
+  z-index: 6;
+}
+
+.osmo-icon-svg {
+  width: 120px;
+  height: 120px;
+  color: #fff;
+}
+
+.osmo-credits {
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  background: #000;
+  color: #888;
+  font-size: 0.875rem;
+  font-family: monospace;
+}
+
+.osmo-credits__p-a {
+  color: #fff;
+  text-decoration: underline;
+}
+
+
 

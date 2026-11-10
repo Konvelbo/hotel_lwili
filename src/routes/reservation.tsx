@@ -1,11 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Navbar } from '../components/navigation/Navbar'
-import { Calendar, Users, CheckCircle2, MessageCircle, Mail, Phone, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, MessageCircle, Phone, ShieldCheck } from 'lucide-react'
 
 export const Route = createFileRoute('/reservation')({
   component: ReservationPage,
-  validateSearch: (search: Record<string, unknown>) => {
+  validateSearch: (search: Record<string, unknown>): { chambre?: string } => {
     return {
       chambre: (search.chambre as string) || 'suite-prestige',
     }
@@ -20,7 +20,6 @@ function ReservationPage() {
   const [guests, setGuests] = useState('2')
   const [guestName, setGuestName] = useState('')
   const [guestEmail, setGuestEmail] = useState('')
-  const [guestPhone, setGuestPhone] = useState('')
   const [submitted, setSubmitted] = useState(false)
 
   const ROOM_OPTIONS = [

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Navbar } from '../components/navigation/Navbar'
-import { ArrowUpRight, Bed, Wifi, Wind, ShieldCheck, Coffee } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 
 export const Route = createFileRoute('/chambres')({
   component: ChambresPage,
