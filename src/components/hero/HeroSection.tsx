@@ -10,24 +10,24 @@ export function HeroSection() {
   const [currentSlide, setCurrentSlide] = useState<SlideData>(HERO_SLIDES[0])
 
   const navbarRef = useRef<HTMLElement>(null)
-  const heroContentRef = useRef<HTMLDivElement>(null)
-  const hasRevealedRef = useRef(false)
+  const textContentRef = useRef<HTMLDivElement>(null)
+  const cardWidgetRef = useRef<HTMLDivElement>(null)
 
-  // Apparition immédiate, ultra-fluide et sans saccade de la navbar et des textes
-  const handleStartReveal = useCallback(() => {
-    if (hasRevealedRef.current) return
-    hasRevealedRef.current = true
+  // À la fin de l'ouverture du rideau : apparition progressive, lente, feutrée et soyeuse
+  const handleCurtainFinished = useCallback(() => {
+    setIsCurtainActive(false)
 
-    // Animation vive de la navbar qui descend à sa position initiale (0.32s)
+    // 1. La Navbar descend gracieusement du haut (délicat, smooth, durée 1.1s, délai 0.15s)
     if (navbarRef.current) {
       gsap.fromTo(
         navbarRef.current,
-        { y: -50, opacity: 0 },
+        { y: -70, opacity: 0 },
         {
           y: 0,
           opacity: 1,
-          duration: 0.32,
-          ease: "power2.out",
+          duration: 1.1,
+          delay: 0.15,
+          ease: "power3.out",
           force3D: true,
           onComplete: () => {
             if (navbarRef.current) navbarRef.current.style.pointerEvents = "auto"
@@ -36,42 +36,59 @@ export function HeroSection() {
       )
     }
 
-    // Animation vive des textes et du widget en bas (0.32s)
-    if (heroContentRef.current) {
+    // 2. Les textes (titre majestueux + description) montent délicatement du bas (durée 1.25s, délai 0.35s)
+    if (textContentRef.current) {
       gsap.fromTo(
-        heroContentRef.current,
-        { y: 25, opacity: 0 },
+        textContentRef.current,
+        { y: 55, opacity: 0 },
         {
           y: 0,
           opacity: 1,
-          duration: 0.32,
-          ease: "power2.out",
+          duration: 1.25,
+          delay: 0.35,
+          ease: "power3.out",
+          force3D: true,
+        }
+      )
+    }
+
+    // 3. La petite bannière en bas à droite monte à son tour avec élégance (durée 1.25s, délai 0.55s)
+    if (cardWidgetRef.current) {
+      gsap.fromTo(
+        cardWidgetRef.current,
+        { y: 65, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 1.25,
+          delay: 0.55,
+          ease: "power3.out",
           force3D: true,
           onComplete: () => {
-            if (heroContentRef.current) heroContentRef.current.style.pointerEvents = "auto"
+            if (cardWidgetRef.current) cardWidgetRef.current.style.pointerEvents = "auto"
           },
         }
       )
     }
   }, [])
 
-  const handleCurtainFinished = useCallback(() => {
-    setIsCurtainActive(false)
-  }, [])
-
   return (
     <section className="relative w-full min-h-screen h-screen overflow-hidden bg-stone-950">
-      {/* 1. Le Carrousel Plein Écran 4K avec Swipe Right Ultra-Fluide */}
-      <HeroBackground onSlideChange={(slide) => setCurrentSlide(slide)} />
+      {/* 1. Le Carrousel Plein Écran WebP optimisé (Auto-play actif uniquement après l'ouverture du rideau) */}
+      <HeroBackground
+        isAutoPlayActive={!isCurtainActive}
+        onSlideChange={(slide) => setCurrentSlide(slide)}
+      />
 
-      {/* 2. Le Contenu de la Hero Section (Apparaît à la fin de l'ouverture du rideau) */}
+      {/* 2. Le Contenu de la Hero Section (Textes & Petite Bannière animés avec un délai feutré) */}
       <HeroContent
-        ref={heroContentRef}
+        textContentRef={textContentRef}
+        cardWidgetRef={cardWidgetRef}
         isVisible={!isCurtainActive}
         currentSlide={currentSlide}
       />
 
-      {/* 3. La Navbar Flottante (Apparaît à la fin en quittant du haut, 100% transparente au sommet) */}
+      {/* 3. La Navbar Flottante (Descend doucement du haut, 100% transparente au sommet) */}
       <Navbar
         ref={navbarRef}
         isVisible={!isCurtainActive}
@@ -80,7 +97,6 @@ export function HeroSection() {
       {/* 4. Le Rideau d'Ouverture Lwili (Sans bande noire centrale, se sépare en deux) */}
       {isCurtainActive && (
         <IntroCurtain
-          onStartReveal={handleStartReveal}
           onFinished={handleCurtainFinished}
         />
       )}

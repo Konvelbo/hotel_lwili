@@ -2,13 +2,12 @@ import { useEffect, useRef, useState, useCallback } from "react"
 import gsap from "gsap"
 
 interface IntroCurtainProps {
-  onStartReveal?: () => void
   onFinished: () => void
 }
 
 const TARGET_SCROLL_DELTA = 130 // Réactivité immédiate sans saccade ni lourdeur
 
-export function IntroCurtain({ onStartReveal, onFinished }: IntroCurtainProps) {
+export function IntroCurtain({ onFinished }: IntroCurtainProps) {
   const [isDeactivated, setIsDeactivated] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const leftPanelRef = useRef<HTMLDivElement>(null)
@@ -50,7 +49,7 @@ export function IntroCurtain({ onStartReveal, onFinished }: IntroCurtainProps) {
     })
   }, [applyStyles])
 
-  // Désactivation totale de l'animation une fois terminée avec sortie cinématique ultra-rapide
+  // Désactivation totale de l'animation une fois terminée avec sortie cinématique soignée
   const completeAnimation = useCallback(() => {
     if (isFinishedRef.current) return
     isFinishedRef.current = true
@@ -59,9 +58,6 @@ export function IntroCurtain({ onStartReveal, onFinished }: IntroCurtainProps) {
       cancelAnimationFrame(rafId.current)
       rafId.current = null
     }
-
-    // Déclencher immédiatement l'apparition synchronisée de la navbar et des textes (zéro attente)
-    onStartReveal?.()
 
     // Déverrouiller et synchroniser le défilement fluide Lenis
     const unlockScroll = () => {
@@ -86,17 +82,17 @@ export function IntroCurtain({ onStartReveal, onFinished }: IntroCurtainProps) {
       onFinished()
     }
 
-    // Sortie vive et légère des deux battants (0.24s)
+    // Sortie nette et fluide des deux battants (0.3s)
     if (leftPanelRef.current && rightPanelRef.current) {
       gsap.to(leftPanelRef.current, {
         xPercent: -105,
-        duration: 0.24,
+        duration: 0.3,
         ease: "power2.out",
         force3D: true,
       })
       gsap.to(rightPanelRef.current, {
         xPercent: 105,
-        duration: 0.24,
+        duration: 0.3,
         ease: "power2.out",
         force3D: true,
         onComplete: unlockScroll,
@@ -104,7 +100,7 @@ export function IntroCurtain({ onStartReveal, onFinished }: IntroCurtainProps) {
     } else {
       unlockScroll()
     }
-  }, [onFinished, onStartReveal])
+  }, [onFinished])
 
   // Clic ou déclenchement assisté : ouverture fluide, vive et immédiate (240ms)
   const triggerSmoothOpen = useCallback(() => {

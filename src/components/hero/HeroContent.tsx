@@ -6,22 +6,30 @@ import type { SlideData } from "./HeroBackground"
 interface HeroContentProps {
   isVisible?: boolean
   currentSlide: SlideData
+  textContentRef?: React.RefObject<HTMLDivElement | null>
+  cardWidgetRef?: React.RefObject<HTMLDivElement | null>
 }
 
 export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
-  function HeroContent({ isVisible = true, currentSlide }, ref) {
+  function HeroContent(
+    { isVisible = true, currentSlide, textContentRef, cardWidgetRef },
+    ref
+  ) {
     return (
       <div
         ref={ref}
-        className="relative z-20 min-h-screen w-full px-8 sm:px-14 flex flex-col justify-end pb-12 sm:pb-16 pt-32 pointer-events-none font-sans will-change-transform"
-        style={{
-          opacity: isVisible ? 1 : 0,
-          transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, 40px, 0)",
-        }}
+        className="relative z-20 min-h-screen w-full px-8 sm:px-14 flex flex-col justify-end pb-12 sm:pb-16 pt-32 pointer-events-none font-sans"
       >
         <div className="w-full flex flex-col lg:flex-row lg:items-end justify-between gap-10">
-          {/* Bas Gauche : Typographie Monumentale Pure (Exact Stellar : Sans-serif 81px + <i>sanctuaire</i> en Serif Italique) */}
-          <div className="max-w-2xl pointer-events-auto">
+          {/* Bas Gauche : Typographie Monumentale Pure (Animation progressive et soyeuse) */}
+          <div
+            ref={textContentRef}
+            className="max-w-2xl pointer-events-auto will-change-transform"
+            style={{
+              opacity: isVisible ? 1 : 0,
+              transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, 50px, 0)",
+            }}
+          >
             <h1 className="text-5xl sm:text-7xl lg:text-[80px] font-medium text-white tracking-[-0.04em] leading-[0.94] drop-shadow-sm">
               L'âme du Sahel au cœur d’un{" "}
               <i className="font-serif italic font-normal tracking-[-0.01em]">sanctuaire</i>
@@ -32,8 +40,15 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
             </p>
           </div>
 
-          {/* Bas Droite : Card Widget Pinned (Exact Stellar Management "Affordable Housing / Rent now" layout - 0px radius, GPU-léger) */}
-          <div className="w-full sm:w-[360px] lg:w-[380px] pointer-events-auto">
+          {/* Bas Droite : Petite Bannière Réservation (Animation progressive et soyeuse, décalée) */}
+          <div
+            ref={cardWidgetRef}
+            className="w-full sm:w-[360px] lg:w-[380px] pointer-events-auto will-change-transform"
+            style={{
+              opacity: isVisible ? 1 : 0,
+              transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, 60px, 0)",
+            }}
+          >
             <div className="w-full p-5 text-white bg-stone-950/95 border border-white/15 shadow-xl rounded-none">
               {/* Tag catégorie */}
               <span className="text-[11px] font-mono uppercase tracking-[0.15em] text-white/60 block mb-2">

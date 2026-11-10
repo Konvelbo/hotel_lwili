@@ -54,55 +54,50 @@ export const HERO_SLIDES: SlideData[] = [
 ]
 
 interface HeroBackgroundProps {
+  isAutoPlayActive?: boolean
   onSlideChange?: (slide: SlideData, index: number) => void
 }
 
-export function HeroBackground({ onSlideChange }: HeroBackgroundProps) {
+export function HeroBackground({ isAutoPlayActive = true, onSlideChange }: HeroBackgroundProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
   const currentIndexRef = useRef(0)
   const slideRefs = useRef<(HTMLDivElement | null)[]>([])
-  const imageRefs = useRef<(HTMLImageElement | null)[]>([])
   const isTransitioningRef = useRef(false)
   const currentTimelineRef = useRef<gsap.core.Timeline | null>(null)
 
-  // Transition cinématique GSAP hardware-accelerated sans aucune saccade ni décalage
+  // Transition cinématique GSAP : réponse instantanée (zéro latence) et glissement ultra-soyeux
   const goToSlide = useCallback((targetIndex: number) => {
     const current = currentIndexRef.current
-    if (targetIndex === current || isTransitioningRef.current) return
+    if (targetIndex === current) return
 
     const currentSlideEl = slideRefs.current[current]
     const nextSlideEl = slideRefs.current[targetIndex]
-    const nextImgEl = imageRefs.current[targetIndex]
-    const currentImgEl = imageRefs.current[current]
 
     if (!currentSlideEl || !nextSlideEl) return
 
-    isTransitioningRef.current = true
+    // 1. Réactivité immédiate : mise à jour instantanée de l'index pour les indicateurs (zéro délai perçu)
+    currentIndexRef.current = targetIndex
+    setCurrentIndex(targetIndex)
+    if (onSlideChange) {
+      onSlideChange(HERO_SLIDES[targetIndex], targetIndex)
+    }
 
-    // Interrompre toute animation précédente en cours
+    // 2. Interrompre toute transition en cours pour obéir immédiatement au clic
     if (currentTimelineRef.current) {
       currentTimelineRef.current.kill()
     }
 
-    // Direction : swipe right (la nouvelle image glisse depuis la gauche vers la droite)
-    const fromX = -100
-    const toCurrentX = 25
+    isTransitioningRef.current = true
 
-    // Préparer la diapositive entrante au-dessus de la diapositive actuelle
+    // 3. Préparer la diapositive entrante au-dessus de la diapositive actuelle
     gsap.set(nextSlideEl, {
-      xPercent: fromX,
+      xPercent: -100,
       autoAlpha: 1,
       zIndex: 2,
       force3D: true,
     })
-    if (nextImgEl) {
-      gsap.set(nextImgEl, {
-        xPercent: 18,
-        force3D: true,
-      })
-    }
 
-    // Diapositive actuelle sous-jacente (garde 100% de la surface couverte, zéro trou noir)
+    // 4. Diapositive actuelle sous-jacente (couvre l'écran à 100%, zéro trou noir)
     gsap.set(currentSlideEl, {
       zIndex: 1,
       autoAlpha: 1,
@@ -111,35 +106,22 @@ export function HeroBackground({ onSlideChange }: HeroBackgroundProps) {
     })
 
     const tl = gsap.timeline({
-      defaults: { ease: "power2.out", duration: 0.75 },
+      defaults: { ease: "power2.out", duration: 0.65 },
       onComplete: () => {
         // Nettoyage après fin parfaite de l'animation
         gsap.set(currentSlideEl, { autoAlpha: 0, zIndex: 0, xPercent: 0 })
-        if (currentImgEl) gsap.set(currentImgEl, { xPercent: 0 })
         gsap.set(nextSlideEl, { zIndex: 1, xPercent: 0 })
-
-        currentIndexRef.current = targetIndex
-        setCurrentIndex(targetIndex)
         isTransitioningRef.current = false
       },
     })
 
     currentTimelineRef.current = tl
 
-    // 1. La diapositive entrante glisse au-dessus (zéro décalage, zéro trou)
+    // La nouvelle diapositive glisse fluidement par-dessus
     tl.to(nextSlideEl, { xPercent: 0, force3D: true }, 0)
 
-    // 2. Parallaxe interne sur l'image pour un effet de profondeur luxueux
-    if (nextImgEl) {
-      tl.to(nextImgEl, { xPercent: 0, force3D: true }, 0)
-    }
-
-    // 3. La diapositive sortante glisse délicatement dessous avec léger fondu
-    tl.to(currentSlideEl, { xPercent: toCurrentX, autoAlpha: 0.6, force3D: true }, 0)
-
-    if (onSlideChange) {
-      onSlideChange(HERO_SLIDES[targetIndex], targetIndex)
-    }
+    // La diapositive actuelle glisse légèrement en retrait dessous
+    tl.to(currentSlideEl, { xPercent: 12, autoAlpha: 0.45, force3D: true }, 0)
   }, [onSlideChange])
 
   const goToNextSlide = useCallback(() => {
@@ -147,13 +129,15 @@ export function HeroBackground({ onSlideChange }: HeroBackgroundProps) {
     goToSlide(next)
   }, [goToSlide])
 
-  // Défilement automatique toutes les 6 secondes
+  // Défilement automatique uniquement quand le rideau est ouvert (évite tout défilement parasite au chargement)
   useEffect(() => {
+    if (!isAutoPlayActive) return
+
     const timer = setInterval(() => {
       goToNextSlide()
     }, 6000)
     return () => clearInterval(timer)
-  }, [goToNextSlide])
+  }, [goToNextSlide, isAutoPlayActive])
 
   return (
     <div className="absolute inset-0 overflow-hidden select-none bg-stone-950">
@@ -172,12 +156,9 @@ export function HeroBackground({ onSlideChange }: HeroBackgroundProps) {
           }}
         >
           <img
-            ref={(el) => {
-              imageRefs.current[idx] = el
-            }}
             src={slide.image}
             alt={slide.title}
-            className="w-full h-full object-cover object-center will-change-transform"
+            className="w-full h-full object-cover object-center"
             loading="eager"
             decoding="async"
           />
