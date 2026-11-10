@@ -121,9 +121,8 @@ export function HeroBackground({ onSlideChange }: HeroBackgroundProps) {
               loading={idx === 0 ? "eager" : "lazy"}
               decoding="async"
             />
-            {/* Dégradés superposés pour lisibilité Awwwards */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/60 pointer-events-none" />
-            <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/30 to-transparent pointer-events-none" />
+            {/* Vilebrequin de lisibilité sobre (Stellar style) */}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-black/40 pointer-events-none" />
           </div>
         )
       })}

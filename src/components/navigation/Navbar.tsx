@@ -1,29 +1,88 @@
-import { useEffect, useRef, useState } from "react"
+import { useState, useRef, useEffect } from "react"
 import { Link, useRouterState } from "@tanstack/react-router"
-import { ChevronDown, Menu, X, ArrowUpRight } from "lucide-react"
+import { ArrowUpRight } from "lucide-react"
 import gsap from "gsap"
 
 interface NavbarProps {
   isVisible: boolean
 }
 
+type DropdownKey = "hotel" | "chambres" | null
+
+interface MenuItem {
+  title: string
+  href: string
+  desc?: string
+}
+
+interface DropdownSection {
+  title: string
+  links: MenuItem[]
+  card: {
+    category: string
+    title: string
+    image: string
+    linkText: string
+    href: string
+  }
+}
+
+const DROPDOWNS: Record<"hotel" | "chambres", DropdownSection> = {
+  hotel: {
+    title: "L'Hôtel",
+    links: [
+      { title: "L'Histoire & L'Héritage", href: "/", desc: "Un sanctuaire au cœur d’Ouagadougou" },
+      { title: "Architecture Bioclimatique", href: "/", desc: "Briques de terre cuite et toits de chaume" },
+      { title: "Jardins & Patios", href: "/", desc: "Oasis de verdure et bougainvilliers" },
+      { title: "Restaurant & Bar sous Paillote", href: "/", desc: "Gastronomie locale et cocktails" },
+      { title: "Galerie d’Art & Bronzes", href: "/", desc: "Sculptures et artisanat burkinabé" },
+      { title: "Rooftop & Coucher de Soleil", href: "/", desc: "Vue panoramique sur la ville" },
+    ],
+    card: {
+      category: "Architecture & Sérénité",
+      title: "L'esprit Lwili au cœur d'Ouagadougou",
+      image: "/images/image-pertinant/01-hero-et-architecture/01_hero_huttes_traditionnelles_nuit_4k.jpg",
+      linkText: "Explorer le sanctuaire",
+      href: "/",
+    },
+  },
+  chambres: {
+    title: "Chambres & Suites",
+    links: [
+      { title: "Suite Prestige Parentale", href: "/chambres", desc: "Voilages et tête de lit sculptée" },
+      { title: "Bungalow Confort Authentique", href: "/chambres", desc: "Fraîcheur des briques apparentes" },
+      { title: "Chambre Charme Faso Dan Fani", href: "/chambres", desc: "Textiles traditionnels tissés main" },
+      { title: "Chambre Double Twin", href: "/chambres", desc: "Deux lits séparés grand confort" },
+      { title: "Disponibilités & Équipements", href: "/chambres", desc: "Clim, Wi-Fi Fibre, SDB privée" },
+    ],
+    card: {
+      category: "Collection d'Hébergements",
+      title: "Réservez directement votre chambre en 1 clic",
+      image: "/images/image-pertinant/02-chambres-et-suites/01_suite_luxe_chambre_violette_4k.jpg",
+      linkText: "Voir toutes les chambres",
+      href: "/chambres",
+    },
+  },
+}
+
 export function Navbar({ isVisible }: NavbarProps) {
   const navRef = useRef<HTMLElement>(null)
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [activeDropdown, setActiveDropdown] = useState<DropdownKey>(null)
   const [isScrolled, setIsScrolled] = useState(false)
+  const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const routerState = useRouterState()
   const currentPath = routerState.location.pathname
 
-  // Animation d'apparition douce depuis le haut (Stellar style)
+  // Apparition douce au scroll initial (Stellar style)
   useEffect(() => {
     if (isVisible && navRef.current) {
       gsap.fromTo(
         navRef.current,
-        { y: -80, opacity: 0 },
+        { y: -100, opacity: 0 },
         {
           y: 0,
           opacity: 1,
-          duration: 0.85,
+          duration: 0.9,
           ease: "power3.out",
           force3D: true,
         }
@@ -31,123 +90,189 @@ export function Navbar({ isVisible }: NavbarProps) {
     }
   }, [isVisible])
 
-  // Effet d'arrière-plan au scroll
+  // Scroll listener
   useEffect(() => {
     const handleScroll = () => {
-      setIsScrolled(window.scrollY > 40)
+      setIsScrolled(window.scrollY > 30)
     }
     window.addEventListener("scroll", handleScroll, { passive: true })
     return () => window.removeEventListener("scroll", handleScroll)
   }, [])
 
-  const navLinks = [
-    { label: "L'Hôtel", href: "/", hasDropdown: true },
-    { label: "Chambres & Suites", href: "/chambres", hasDropdown: true },
-    { label: "Réservation", href: "/reservation", hasDropdown: false },
-  ]
+  const handleMouseEnter = (key: DropdownKey) => {
+    if (closeTimeoutRef.current) {
+      clearTimeout(closeTimeoutRef.current)
+      closeTimeoutRef.current = null
+    }
+    setActiveDropdown(key)
+  }
+
+  const handleMouseLeave = () => {
+    closeTimeoutRef.current = setTimeout(() => {
+      setActiveDropdown(null)
+    }, 180)
+  }
+
+  const dropdownData = activeDropdown ? DROPDOWNS[activeDropdown] : null
 
   return (
-    <>
-      <header
-        ref={navRef}
-        className={`fixed top-0 inset-x-0 z-40 transition-colors duration-500 will-change-transform ${
-          isScrolled
-            ? "bg-stone-950/85 backdrop-blur-md border-b border-white/10 py-3.5 shadow-2xl"
-            : "bg-gradient-to-b from-black/80 via-black/40 to-transparent py-5"
-        }`}
-        style={{ opacity: isVisible ? 1 : 0 }}
-      >
-        <div className="max-w-7xl mx-auto px-6 sm:px-10 flex items-center justify-between">
-          {/* Gauche : Logo Lwili (Stellar style avec point signature) */}
-          <Link
-            to="/"
-            className="group flex items-baseline gap-1 text-white no-underline transition-opacity duration-200 hover:opacity-85"
-          >
-            <span className="font-serif text-2xl sm:text-3xl tracking-tight text-white font-normal">
-              Lwili
-            </span>
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 group-hover:scale-125 transition-transform duration-300" />
-          </Link>
+    <header
+      ref={navRef}
+      onMouseLeave={handleMouseLeave}
+      className={`fixed top-0 inset-x-0 z-40 transition-colors duration-400 font-sans ${
+        isScrolled || activeDropdown
+          ? "bg-black/90 backdrop-blur-md"
+          : "bg-transparent"
+      }`}
+      style={{ opacity: isVisible ? 1 : 0 }}
+    >
+      {/* Barre Principale de Navigation (Exact Layout Stellar) */}
+      <div className="w-full px-8 sm:px-14 py-6 flex items-center justify-between">
+        {/* Gauche : Logo Lwili (Épuré & Typographique Stellar style) */}
+        <Link
+          to="/"
+          className="text-white font-serif text-2xl tracking-[-0.03em] font-normal hover:opacity-80 transition-opacity"
+        >
+          Lwili
+        </Link>
 
-          {/* Centre : Liens de navigation avec flèche discrète ↓ */}
-          <nav className="hidden md:flex items-center gap-8">
-            {navLinks.map((link) => {
-              const isActive = currentPath === link.href
-              return (
+        {/* Centre : Boutons de navigation avec flèche ↓ et hover interactif */}
+        <nav className="hidden md:flex items-center gap-10">
+          <button
+            type="button"
+            onMouseEnter={() => handleMouseEnter("hotel")}
+            onClick={() => setActiveDropdown(activeDropdown === "hotel" ? null : "hotel")}
+            className={`group inline-flex items-center gap-1 text-[15px] font-medium transition-colors cursor-pointer py-1 ${
+              activeDropdown === "hotel" || currentPath === "/"
+                ? "text-white"
+                : "text-white/80 hover:text-white"
+            }`}
+          >
+            <span>L'Hôtel</span>
+            <span
+              className={`text-xs ml-0.5 inline-block transition-transform duration-300 ${
+                activeDropdown === "hotel" ? "rotate-180" : ""
+              }`}
+            >
+              ↓
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onMouseEnter={() => handleMouseEnter("chambres")}
+            onClick={() => setActiveDropdown(activeDropdown === "chambres" ? null : "chambres")}
+            className={`group inline-flex items-center gap-1 text-[15px] font-medium transition-colors cursor-pointer py-1 ${
+              activeDropdown === "chambres" || currentPath === "/chambres"
+                ? "text-white"
+                : "text-white/80 hover:text-white"
+            }`}
+          >
+            <span>Chambres & Suites</span>
+            <span
+              className={`text-xs ml-0.5 inline-block transition-transform duration-300 ${
+                activeDropdown === "chambres" ? "rotate-180" : ""
+              }`}
+            >
+              ↓
+            </span>
+          </button>
+
+          <Link
+            to="/reservation"
+            onMouseEnter={() => handleMouseEnter(null)}
+            className={`text-[15px] font-medium transition-colors py-1 ${
+              currentPath === "/reservation" ? "text-white font-semibold" : "text-white/80 hover:text-white"
+            }`}
+          >
+            Réservation
+          </Link>
+        </nav>
+
+        {/* Droite : Bouton d'action direct (Style Stellar "Portal" / CTA) */}
+        <div className="flex items-center gap-6">
+          <Link
+            to="/reservation"
+            className="text-[15px] text-white hover:opacity-75 transition-opacity font-medium hidden sm:block"
+          >
+            Réserver
+          </Link>
+        </div>
+      </div>
+
+      {/* MEGA-MENU DEROULANT AU HOVER (Exact Animation Stellar Management) */}
+      <div
+        className={`overflow-hidden transition-all duration-400 ease-[cubic-bezier(0.28,0.11,0.32,1)] border-t border-white/10 ${
+          activeDropdown && dropdownData
+            ? "max-h-[460px] opacity-100 py-10 bg-black/95 backdrop-blur-2xl"
+            : "max-h-0 opacity-0 py-0 pointer-events-none"
+        }`}
+        onMouseEnter={() => {
+          if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current)
+        }}
+        onMouseLeave={handleMouseLeave}
+      >
+        <div className="max-w-7xl mx-auto px-8 sm:px-14 grid grid-cols-1 md:grid-cols-12 gap-12 items-start">
+          {/* Colonne Gauche : Liste des liens */}
+          <div className="md:col-span-7">
+            <span className="text-xs font-mono uppercase tracking-[0.2em] text-white/40 block mb-6">
+              Navigation • {dropdownData?.title}
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8">
+              {dropdownData?.links.map((item, idx) => (
                 <Link
-                  key={link.href}
-                  to={link.href}
-                  className={`group inline-flex items-center gap-1.5 text-sm font-sans tracking-wide transition-all duration-200 no-underline ${
-                    isActive
-                      ? "text-amber-300 font-medium"
-                      : "text-white/80 hover:text-white font-normal"
-                  }`}
+                  key={idx}
+                  to={item.href}
+                  onClick={() => setActiveDropdown(null)}
+                  className="group block py-2 border-b border-white/5 hover:border-white/20 transition-colors"
                 >
-                  <span>{link.label}</span>
-                  {link.hasDropdown && (
-                    <ChevronDown className="w-3.5 h-3.5 text-white/50 group-hover:text-amber-400 group-hover:translate-y-0.5 transition-all duration-200" />
-                  )}
-                  {isActive && (
-                    <span className="absolute -bottom-1 left-0 right-0 h-0.5 bg-amber-400 rounded-full" />
+                  <div className="flex items-center justify-between">
+                    <span className="text-base text-white/90 group-hover:text-white font-serif transition-colors">
+                      {item.title}
+                    </span>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-white/30 group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+                  </div>
+                  {item.desc && (
+                    <span className="text-xs text-white/50 group-hover:text-white/70 block mt-0.5 transition-colors font-sans">
+                      {item.desc}
+                    </span>
                   )}
                 </Link>
-              )
-            })}
-          </nav>
-
-          {/* Droite : Bouton Réserver & Menu Mobile */}
-          <div className="flex items-center gap-4">
-            <Link
-              to="/reservation"
-              className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-mono uppercase tracking-[0.15em] font-medium bg-white text-stone-950 hover:bg-amber-300 hover:text-stone-950 transition-all duration-300 shadow-md hover:shadow-amber-500/20 hover:scale-[1.02] active:scale-[0.98]"
-            >
-              <span>Réserver</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
-
-            {/* Bouton Hamburger Mobile */}
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-2 text-white hover:text-amber-300 transition-colors"
-              aria-label="Ouvrir le menu"
-            >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
+              ))}
+            </div>
           </div>
-        </div>
-      </header>
 
-      {/* Tiroir Menu Mobile */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-30 bg-stone-950/95 backdrop-blur-xl md:hidden pt-24 px-8 pb-10 flex flex-col justify-between">
-          <nav className="flex flex-col gap-6">
-            {navLinks.map((link) => (
+          {/* Colonne Droite : Featured Card de mise en avant (Stellar Style) */}
+          {dropdownData?.card && (
+            <div className="md:col-span-5 flex justify-end">
               <Link
-                key={link.href}
-                to={link.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="text-2xl font-serif text-white hover:text-amber-300 transition-colors flex items-center justify-between border-b border-white/10 pb-4"
+                to={dropdownData.card.href}
+                onClick={() => setActiveDropdown(null)}
+                className="group block w-full max-w-sm rounded-[1.6rem] overflow-hidden bg-stone-900/60 border border-white/10 hover:border-white/25 transition-all p-4"
               >
-                <span>{link.label}</span>
-                <ArrowUpRight className="w-5 h-5 text-white/40" />
+                <div className="relative w-full h-44 rounded-2xl overflow-hidden mb-3.5">
+                  <img
+                    src={dropdownData.card.image}
+                    alt={dropdownData.card.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+                  <span className="absolute bottom-2.5 left-3 text-[11px] font-mono uppercase tracking-wider text-white/90 bg-black/60 px-2 py-0.5 rounded-full backdrop-blur-sm">
+                    {dropdownData.card.category}
+                  </span>
+                </div>
+                <h4 className="text-base font-serif text-white group-hover:text-amber-200 transition-colors leading-snug mb-2">
+                  {dropdownData.card.title}
+                </h4>
+                <div className="inline-flex items-center gap-1.5 text-xs font-sans text-white/70 group-hover:text-white">
+                  <span>{dropdownData.card.linkText}</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </div>
               </Link>
-            ))}
-          </nav>
-
-          <div className="flex flex-col gap-4">
-            <Link
-              to="/reservation"
-              onClick={() => setMobileMenuOpen(false)}
-              className="w-full text-center py-4 rounded-full bg-amber-400 text-stone-950 font-semibold tracking-wide uppercase text-sm shadow-lg"
-            >
-              Réserver un séjour
-            </Link>
-            <p className="text-center text-xs font-mono text-stone-400">
-              Ouagadougou • Résidence & Galerie d’Art Lwili
-            </p>
-          </div>
+            </div>
+          )}
         </div>
-      )}
-    </>
+      </div>
+    </header>
   )
 }

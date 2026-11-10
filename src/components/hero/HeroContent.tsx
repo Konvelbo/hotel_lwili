@@ -14,18 +14,17 @@ export function HeroContent({ isVisible, currentSlide }: HeroContentProps) {
   const headlineRef = useRef<HTMLDivElement>(null)
   const widgetRef = useRef<HTMLDivElement>(null)
 
-  // Révélation en cascade avec GSAP dès que le rideau s'est ouvert
   useEffect(() => {
     if (isVisible && contentRef.current) {
-      const tl = gsap.timeline({ delay: 0.15 })
+      const tl = gsap.timeline({ delay: 0.1 })
 
       tl.fromTo(
         headlineRef.current,
-        { y: 50, opacity: 0 },
+        { y: 40, opacity: 0 },
         {
           y: 0,
           opacity: 1,
-          duration: 0.95,
+          duration: 0.8,
           ease: "power3.out",
           force3D: true,
         }
@@ -33,16 +32,15 @@ export function HeroContent({ isVisible, currentSlide }: HeroContentProps) {
 
       tl.fromTo(
         widgetRef.current,
-        { y: 50, opacity: 0, scale: 0.98 },
+        { y: 40, opacity: 0 },
         {
           y: 0,
           opacity: 1,
-          scale: 1,
-          duration: 0.95,
+          duration: 0.8,
           ease: "power3.out",
           force3D: true,
         },
-        "-=0.7"
+        "-=0.6"
       )
     }
   }, [isVisible])
@@ -50,92 +48,66 @@ export function HeroContent({ isVisible, currentSlide }: HeroContentProps) {
   return (
     <div
       ref={contentRef}
-      className="relative z-20 min-h-screen max-w-7xl mx-auto px-6 sm:px-10 flex flex-col justify-end pb-12 sm:pb-16 pt-32 pointer-events-none"
+      className="relative z-20 min-h-screen w-full px-8 sm:px-14 flex flex-col justify-end pb-12 sm:pb-16 pt-32 pointer-events-none font-sans"
       style={{ opacity: isVisible ? 1 : 0 }}
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
-        {/* Bas Gauche : Titre Monumental Style Stellar ("find home" en serif italique) */}
-        <div ref={headlineRef} className="lg:col-span-7 xl:col-span-8 pointer-events-auto">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-amber-300 font-mono text-[11px] uppercase tracking-[0.2em] mb-4">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
-            Résidence & Galerie d’Art Lwili
-          </div>
-
-          <h1 className="text-4xl sm:text-6xl lg:text-7xl xl:text-8xl font-sans font-bold text-white tracking-tight leading-[1.05] drop-shadow-[0_8px_30px_rgba(0,0,0,0.85)]">
+      <div className="w-full flex flex-col lg:flex-row lg:items-end justify-between gap-10">
+        {/* Bas Gauche : Typographie Monumentale Pure (Exact Stellar : Sans-serif 81px + <i>home</i> en Serif Italique) */}
+        <div ref={headlineRef} className="max-w-2xl pointer-events-auto">
+          <h1 className="text-5xl sm:text-7xl lg:text-[80px] font-medium text-white tracking-[-0.04em] leading-[0.94] drop-shadow-sm">
             L'âme du Sahel au cœur d’un{" "}
-            <span className="font-serif italic font-normal text-amber-200/95 tracking-normal">
-              sanctuaire
-            </span>
+            <i className="font-serif italic font-normal tracking-[-0.01em]">sanctuaire</i>
           </h1>
 
-          <p className="mt-5 sm:mt-6 text-sm sm:text-base text-stone-200/90 font-sans font-light max-w-xl leading-relaxed drop-shadow-md">
-            Depuis Ouagadougou, une immersion rare entre architecture traditionnelle en briques de
-            terre crue, toits de chaume séculaires et hospitalité burkinabé de prestige.
+          <p className="mt-6 text-sm sm:text-base text-white/80 font-normal leading-relaxed max-w-lg">
+            Depuis Ouagadougou, une résidence d'exception mêlant architecture bioclimatique en briques de terre crue, toits de chaume séculaires et hospitalité burkinabé.
           </p>
-
-          <div className="mt-6 flex items-center gap-4 text-xs font-mono text-stone-300/80">
-            <span>Ouagadougou, BF</span>
-            <span>•</span>
-            <span>Architecture Bio-Climatique</span>
-            <span>•</span>
-            <span>Galerie d'Art</span>
-          </div>
         </div>
 
-        {/* Bas Droite : Widget Flottant Style Stellar Management */}
+        {/* Bas Droite : Card Widget Pinned (Exact Stellar Management "Affordable Housing / Rent now" layout) */}
         <div
           ref={widgetRef}
-          className="lg:col-span-5 xl:col-span-4 flex justify-start lg:justify-end pointer-events-auto"
+          className="w-full sm:w-[360px] lg:w-[380px] pointer-events-auto"
         >
-          <div className="w-full max-w-md bg-stone-950/85 backdrop-blur-xl border border-white/15 rounded-3xl p-5 sm:p-6 shadow-[0_20px_50px_rgba(0,0,0,0.6)] text-white">
-            <div className="flex items-center justify-between text-xs font-mono uppercase tracking-[0.15em] text-amber-300/90 mb-2">
-              <span>{currentSlide.category}</span>
-              <span className="text-white/40">01 / 05</span>
-            </div>
+          <div
+            className="w-full p-5 text-white bg-black/60 backdrop-blur-xl border border-white/15 shadow-2xl"
+            style={{ borderRadius: "var(--radius, 2.3rem)" }}
+          >
+            {/* Tag catégorie */}
+            <span className="text-[11px] font-mono uppercase tracking-[0.15em] text-white/60 block mb-2">
+              {currentSlide.category}
+            </span>
 
-            <h3 className="font-serif text-lg sm:text-xl font-normal text-white leading-snug mb-3">
+            {/* Titre du widget */}
+            <h3 className="text-lg font-medium text-white leading-snug mb-3.5">
               {currentSlide.title}
             </h3>
 
-            {/* Aperçu miniature cliquable vers la galerie */}
+            {/* Miniature avec icône flèche en bas à droite */}
             <Link
               to="/chambres"
-              className="group relative block w-full h-32 rounded-2xl overflow-hidden mb-4 border border-white/10"
+              className="group relative block w-full h-36 overflow-hidden mb-4 border border-white/10"
+              style={{ borderRadius: "calc(var(--radius, 2.3rem) * 0.6)" }}
             >
               <img
                 src={currentSlide.image}
                 alt={currentSlide.title}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
-              <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-xs">
-                <span className="font-sans text-stone-200 text-xs font-light line-clamp-1">
-                  {currentSlide.caption}
-                </span>
-                <span className="p-1 rounded-full bg-white/20 backdrop-blur-sm group-hover:bg-amber-400 group-hover:text-black transition-colors">
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </span>
+              <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
+              <div className="absolute bottom-2.5 right-2.5 w-7 h-7 rounded-full bg-black/70 backdrop-blur-sm flex items-center justify-center text-white group-hover:bg-white group-hover:text-black transition-colors">
+                <ArrowUpRight className="w-4 h-4" />
               </div>
             </Link>
 
-            {/* Tarifs et Grand Bouton Blanc Arrondi (Stellar style) */}
-            <div className="flex items-center justify-between gap-4 pt-1 border-t border-white/10">
-              <div className="flex flex-col">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-stone-400">
-                  Tarif indicatif
-                </span>
-                <span className="font-mono text-sm text-white font-medium">
-                  {currentSlide.roomPrice}
-                </span>
-              </div>
-
-              <Link
-                to="/reservation"
-                className="inline-flex items-center justify-center px-6 py-3 rounded-full bg-white text-stone-950 font-sans text-xs uppercase tracking-[0.12em] font-semibold hover:bg-amber-300 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 shadow-lg shadow-black/40"
-              >
-                Réserver
-              </Link>
-            </div>
+            {/* Bouton Blanc Pleine Largeur Arrondi (Exactement "Rent now" de Stellar) */}
+            <Link
+              to="/reservation"
+              className="w-full py-3.5 bg-white text-stone-950 font-medium text-sm text-center block hover:bg-neutral-200 transition-colors shadow-md"
+              style={{ borderRadius: "var(--radius, 2.3rem)" }}
+            >
+              Réserver votre séjour
+            </Link>
           </div>
         </div>
       </div>
