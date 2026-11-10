@@ -15,36 +15,43 @@ const PARALLAX_IMAGES: ParallaxImage[] = [
     src: '/images/zoom-parallax/01_center_huttes_traditionnelles.webp',
     alt: 'Bungalows ronds traditionnels en terre cuite',
     title: 'Bungalows Soudano-Sahéliens',
+    category: 'Architecture Traditionnelle',
   },
   {
     src: '/images/zoom-parallax/02_piscine_turquoise_oasis.webp',
     alt: 'Piscine turquoise et transats',
     title: 'Oasis Aquatique & Transats',
+    category: 'Détente & Piscine',
   },
   {
     src: '/images/zoom-parallax/03_suite_prestige_luxe.webp',
     alt: 'Suite Prestige Traditionnelle',
     title: 'Suite Prestige & Voilages',
+    category: 'Suites & Confort',
   },
   {
     src: '/images/zoom-parallax/04_patio_bougainvilliers.webp',
     alt: 'Patio arboré et bougainvilliers fuchsia',
     title: 'Patio Intérieur Végétalisé',
+    category: 'Jardins & Nature',
   },
   {
     src: '/images/zoom-parallax/05_restaurant_paillote.webp',
     alt: 'Restaurant sous paillote et tables gourmandes',
     title: 'Table Gourmande & Paillotes',
+    category: 'Gastronomie & Terroir',
   },
   {
     src: '/images/zoom-parallax/06_galerie_bronzes_art.webp',
     alt: 'Galerie de bronzes et sculptures du Burkina',
     title: 'Galerie d’Art & Bronzes',
+    category: 'Artisanat & Sculptures',
   },
   {
     src: '/images/zoom-parallax/07_rooftop_sunset_ouaga.webp',
     alt: 'Rooftop terrasse et coucher de soleil doré',
     title: 'Rooftop & Coucher de Soleil',
+    category: 'Terrasse Panoramique',
   },
 ]
 

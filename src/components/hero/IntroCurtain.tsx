@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, useCallback } from "react"
-import gsap from "gsap"
 
 interface IntroCurtainProps {
   onFinished: () => void
 }
 
-const TARGET_SCROLL_DELTA = 130 // Réactivité immédiate sans saccade ni lourdeur
+const TARGET_SCROLL_DELTA = 260 // Distance de scroll naturel pour ouvrir complètement les battants
+const AUTO_FINISH_THRESHOLD = 0.65 // Au-delà de 65% d'ouverture, achèvement fluide automatique
 
 export function IntroCurtain({ onFinished }: IntroCurtainProps) {
   const [isDeactivated, setIsDeactivated] = useState(false)
@@ -35,7 +35,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
 
     // 2. L'indicateur de défilement central s'estompe rapidement pour dégager la vue
     if (scrollIndicatorRef.current) {
-      const indOpacity = Math.max(0, 1 - clamped * 3)
+      const indOpacity = Math.max(0, 1 - clamped * 2.8)
       scrollIndicatorRef.current.style.opacity = indOpacity.toString()
     }
   }, [])
@@ -49,7 +49,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     })
   }, [applyStyles])
 
-  // Désactivation totale de l'animation une fois terminée avec sortie cinématique soignée
+  // Désactivation totale de l'animation une fois terminée avec déverrouillage de Lenis
   const completeAnimation = useCallback(() => {
     if (isFinishedRef.current) return
     isFinishedRef.current = true
@@ -59,53 +59,39 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       rafId.current = null
     }
 
+    applyStyles(1)
+
     // Déverrouiller et synchroniser le défilement fluide Lenis
-    const unlockScroll = () => {
-      document.documentElement.style.overflow = ""
-      document.documentElement.style.height = ""
-      document.body.style.overflow = ""
-      document.body.style.height = ""
-      window.scrollTo(0, 0)
+    document.documentElement.style.overflow = ""
+    document.documentElement.style.height = ""
+    document.body.style.overflow = ""
+    document.body.style.height = ""
+    window.scrollTo(0, 0)
 
-      const win = window as unknown as {
-        __lenis?: {
-          scrollTo: (t: number, o?: { immediate: boolean }) => void
-          start: () => void
-        }
+    const win = window as unknown as {
+      __lenis?: {
+        scrollTo: (t: number, o?: { immediate: boolean }) => void
+        start: () => void
       }
-      if (win.__lenis) {
-        win.__lenis.scrollTo(0, { immediate: true })
-        win.__lenis.start()
-      }
-
-      setIsDeactivated(true)
-      onFinished()
+    }
+    if (win.__lenis) {
+      win.__lenis.scrollTo(0, { immediate: true })
+      win.__lenis.start()
     }
 
-    // Sortie nette et fluide des deux battants (0.3s)
-    if (leftPanelRef.current && rightPanelRef.current) {
-      gsap.to(leftPanelRef.current, {
-        xPercent: -105,
-        duration: 0.3,
-        ease: "power2.out",
-        force3D: true,
-      })
-      gsap.to(rightPanelRef.current, {
-        xPercent: 105,
-        duration: 0.3,
-        ease: "power2.out",
-        force3D: true,
-        onComplete: unlockScroll,
-      })
-    } else {
-      unlockScroll()
-    }
-  }, [onFinished])
+    setIsDeactivated(true)
+    onFinished()
+  }, [applyStyles, onFinished])
 
-  // Clic ou déclenchement assisté : ouverture fluide, vive et immédiate (240ms)
+  // Clic ou déclenchement assisté : ouverture fluide vers 100%
   const triggerSmoothOpen = useCallback(() => {
     if (animatingRef.current || isFinishedRef.current) return
     animatingRef.current = true
+
+    if (rafId.current !== null) {
+      cancelAnimationFrame(rafId.current)
+      rafId.current = null
+    }
 
     const startProgress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
     const startTime = performance.now()
@@ -114,7 +100,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     const animate = (currentTime: number) => {
       const elapsed = currentTime - startTime
       const t = Math.min(1, elapsed / duration)
-      // Ease-out quad léger
+      // Ease-out quad doux
       const ease = t * (2 - t)
       const currentP = startProgress + (1 - startProgress) * ease
 
@@ -123,7 +109,6 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       if (t < 1) {
         requestAnimationFrame(animate)
       } else {
-        applyStyles(1)
         completeAnimation()
       }
     }
@@ -180,6 +165,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
 
     // État initial fermé
     applyStyles(0)
+    ;(window as unknown as { __curtainMounted?: boolean }).__curtainMounted = true
 
     const handleWheel = (e: WheelEvent) => {
       if (animatingRef.current || isFinishedRef.current) return
@@ -188,8 +174,15 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       e.stopPropagation()
       window.scrollTo(0, 0)
 
-      if (e.deltaY > 10) {
-        // Un geste de défilement vers le bas déclenche l'ouverture fluide et complète sans blocage
+      // Suivi direct et adaptatif au scroll de la molette / trackpad
+      accumulatedDelta.current += e.deltaY * 0.85
+      if (accumulatedDelta.current < 0) accumulatedDelta.current = 0
+
+      const progress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
+      applyStyles(progress)
+
+      // Si l'utilisateur dépasse le seuil ou donne un geste vif, achèvement fluide vers 100%
+      if (progress >= AUTO_FINISH_THRESHOLD || e.deltaY > 150) {
         triggerSmoothOpen()
         return
       }
@@ -208,8 +201,13 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       const diff = touchStartY.current - currentY
       touchStartY.current = currentY
 
-      if (diff > 8) {
-        // Un glissement vers le haut (geste de scroll) déclenche l'ouverture fluide et complète
+      accumulatedDelta.current += diff * 1.5
+      if (accumulatedDelta.current < 0) accumulatedDelta.current = 0
+
+      const progress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
+      applyStyles(progress)
+
+      if (progress >= AUTO_FINISH_THRESHOLD || diff > 45) {
         triggerSmoothOpen()
         return
       }
@@ -221,6 +219,11 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       if (["ArrowDown", "PageDown", " ", "Enter"].includes(e.key)) {
         e.preventDefault()
         triggerSmoothOpen()
+      } else if (["ArrowUp", "PageUp"].includes(e.key)) {
+        e.preventDefault()
+        accumulatedDelta.current = Math.max(0, accumulatedDelta.current - 80)
+        const progress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
+        applyStyles(progress)
       }
     }
 
@@ -244,7 +247,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       window.removeEventListener("touchmove", handleTouchMove)
       window.removeEventListener("keydown", handleKeyDown)
     }
-  }, [applyStyles, completeAnimation, isDeactivated, queueApply, triggerSmoothOpen])
+  }, [applyStyles, completeAnimation, isDeactivated, triggerSmoothOpen])
 
   // Lorsque l'animation est totalement finie, elle se désactive totalement
   if (isDeactivated) {
@@ -255,6 +258,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     <div
       ref={containerRef}
       onClick={triggerSmoothOpen}
+      data-curtain-container="true"
       className="fixed inset-0 z-50 overflow-hidden cursor-pointer select-none font-sans"
       role="button"
       tabIndex={0}
@@ -263,6 +267,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       {/* 1. Battant Gauche (0 à 50% de l'écran) : emporte la moitié gauche de l'image et du texte vers la gauche sans aucune bande sombre */}
       <div
         ref={leftPanelRef}
+        data-curtain-left="true"
         className="absolute top-0 left-0 w-1/2 h-full overflow-hidden bg-stone-950 will-change-transform"
         style={{ transform: "translate3d(0%, 0, 0)" }}
       >

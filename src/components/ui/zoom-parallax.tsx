@@ -34,14 +34,14 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 	return (
 		<div ref={container} className={`relative h-[300vh] ${className}`}>
 			<div className="sticky top-0 h-screen overflow-hidden flex items-center justify-center">
-				{images.map(({ src, alt, title }, index) => {
+				{images.map(({ src, alt, title, category }, index) => {
 					const scale = scales[index % scales.length];
 
 					return (
 						<motion.div
 							key={index}
 							style={{ scale }}
-							className={`absolute top-0 flex h-full w-full items-center justify-center will-change-transform ${
+							className={`pointer-events-none absolute top-0 flex h-full w-full items-center justify-center will-change-transform ${
 								index === 1
 									? '[&>div]:!-top-[30vh] [&>div]:!left-[5vw] [&>div]:!h-[30vh] [&>div]:!w-[35vw]'
 									: ''
@@ -67,17 +67,25 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 									: ''
 							} `}
 						>
-							<div className="relative h-[25vh] w-[25vw] overflow-hidden rounded-none shadow-[0_20px_50px_rgba(0,0,0,0.6)] border border-white/10 group">
+							<div
+								data-parallax-card={index}
+								className="pointer-events-auto cursor-pointer relative h-[25vh] w-[25vw] overflow-hidden rounded-none shadow-[0_20px_50px_rgba(0,0,0,0.6)] border border-white/10 group transition-all duration-300 hover:border-amber-400/60 hover:shadow-[0_25px_60px_rgba(245,158,11,0.25)]"
+							>
 								<img
 									src={src || '/placeholder.svg'}
 									alt={alt || `Parallax image ${index + 1}`}
-									className="h-full w-full object-cover rounded-none select-none transition-transform duration-500 group-hover:scale-105"
+									className="h-full w-full object-cover rounded-none select-none transition-transform duration-700 ease-out group-hover:scale-110"
 									loading="eager"
 									decoding="async"
 								/>
 								{title && (
-									<div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-										<p className="text-white text-xs font-mono uppercase tracking-wider truncate">
+									<div className="absolute inset-x-0 bottom-0 p-3 sm:p-4 bg-gradient-to-t from-black/95 via-black/60 to-transparent pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end">
+										{category && (
+											<span className="text-[10px] font-mono tracking-widest text-amber-300 uppercase mb-0.5 font-medium">
+												{category}
+											</span>
+										)}
+										<p className="text-white text-xs sm:text-sm font-mono uppercase tracking-wider font-semibold truncate drop-shadow-md">
 											{title}
 										</p>
 									</div>
