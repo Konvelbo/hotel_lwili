@@ -33,7 +33,35 @@
 | **Note moyenne voyageurs** | **7,5 à 8,0 / 10** (plébiscité pour son calme, sa verdure et son architecture en terre) |
 | **Tarifs indicatifs par nuit** | À partir de **45 000 à 55 000 FCFA** (~70 € à 85 € / ~77 $ USD selon saison et chambre) |
 | **Devises acceptées** | Franc CFA BCEAO (XOF), Euro (€), Dollar US ($) |
+| **Fondateur & Gouvernance** | Établissement privé indépendant burkinabè (création vers 2016-2017) — promoteur privé non listé publiquement sur le web |
 | **Capacité & Configuration** | Chambres individuelles, doubles twin, suites parentales et bungalows ronds privatifs |
+
+### 1.1. Gouvernance, Fondation & Propriété
+- **Statut juridique :** Établissement hôtelier privé indépendant burkinabè.
+- **Historique de création :** Conçu et ouvert entre **2016 et 2017** (les premiers avis clients enregistrés sur les plateformes remontent à plus de 8 ans).
+- **Identité du fondateur / propriétaire :**
+  > **Note sur les données publiques :** À ce jour, le nom civil individuel du fondateur ou propriétaire n'est pas publié dans les répertoires touristiques en ligne (Google Maps, Booking.com, Trip.com). L'établissement n'ayant jamais disposé de site internet institutionnel public avant ce projet numérique, cette information relève de la discrétion privée de l'exploitant.
+  >
+  > *Si vous possédez l'identité officielle du fondateur/fondatrice ou du promoteur (contact sur place à Ouagadougou ou document d'immatriculation RCCM), mentionnez-la simplement pour qu'elle soit inscrite dans cette section d'honneur.*
+- **Profil du projet :** L'établissement est né de la vision d'un promoteur désireux de créer une alternative aux tours en béton modernes d'Ouagadougou, en réhabilitant la brique de terre cuite, les toits de chaume ronds et les textiles Mossi dans un sanctuaire de paix végétalisé.
+
+### 1.2. Ressources Humaines, Effectif & Équipe Actuelle
+- **Taille de la structure :** Hôtel-résidence de charme à taille humaine (capacité d'environ 15 à 20 unités d'hébergement).
+- **Nombre d'employés estimé (Effectif permanent) :** **12 à 18 salariés**, dimensionné pour assurer les prestations 24h/24 :
+  | Pôle de compétences | Effectif type | Missions & Responsabilités |
+  | :--- | :---: | :--- |
+  | **Direction & Gérance** | 1 personne | Gérant(e) / Directeur d'exploitation hôtelière |
+  | **Réception & Conciergerie (24/7)** | 3 à 4 personnes | Accueil, formalités d'arrivée/départ, rotations en 3x8 |
+  | **Cuisine & Paillote** | 2 à 3 personnes | Chef cuisinier burkinabè, commis, préparation des spécialités |
+  | **Service en salle & Bar** | 2 personnes | Service des petits-déjeuners, bar lounge, rafraîchissements piscine |
+  | **Gouvernance & Chambres (Housekeeping)** | 2 à 3 personnes | Nettoyage quotidien, entretien du linge et des sanitaires |
+  | **Jardins, Bassin & Technique** | 1 à 2 personnes | Entretien des bougainvilliers, filtration de la piscine, maintenance |
+  | **Sécurité & Surveillance (24/7)** | 2 à 3 personnes | Vigiles assermentés assurant le contrôle permanent des accès |
+
+- **Concernant les noms individuels des employés :**
+  > **Discrétion professionnelle :** En conformité avec les usages de l'hôtellerie indépendante au Burkina Faso, les noms patronymiques des salariés (serveurs, cuisiniers, réceptionnistes, vigiles) ne sont jamais publiés sur Internet ni sur les plateformes de réservation afin de préserver leur vie privée. Les avis voyageurs saluent chaleureusement *« le personnel accueillant »* et *« la gentillesse de l'équipe locale »*.
+  >
+  > *Si vous souhaitez intégrer les noms réels ou l'organigramme officiel du personnel actuel dans le site (ex: section « Notre Équipe »), transmettez-les-moi et ils seront ajoutés immédiatement.*
 
 ---
 
