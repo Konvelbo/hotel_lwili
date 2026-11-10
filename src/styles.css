@@ -21,7 +21,7 @@ body {
   --font-sans: Poppins, sans-serif;
   --font-mono: IBM Plex Mono, monospace;
   --font-serif: Libre Baskerville, serif;
-  --radius: 2.3rem;
+  --radius: 0px;
   --tracking-tighter: calc(var(--tracking-normal) - 0.05em);
   --tracking-tight: calc(var(--tracking-normal) - 0.025em);
   --tracking-wide: calc(var(--tracking-normal) + 0.025em);
@@ -110,7 +110,7 @@ body {
   --chart-3: oklch(0.3958 0.1331 25.7230);
   --chart-4: oklch(0.5553 0.1455 48.9975);
   --chart-5: oklch(0.4732 0.1247 46.2007);
-  --radius: 2.3rem;
+  --radius: 0px;
   --sidebar: oklch(0.9431 0.0068 53.4442);
   --sidebar-foreground: oklch(0.2178 0 0);
   --sidebar-primary: oklch(0.4650 0.1470 24.9381);
@@ -166,7 +166,7 @@ body {
   --chart-3: oklch(0.5771 0.2152 27.3250);
   --chart-4: oklch(0.8369 0.1644 84.4286);
   --chart-5: oklch(0.7686 0.1647 70.0804);
-  --radius: 2.3rem;
+  --radius: 0px;
   --sidebar: oklch(0.2161 0.0061 56.0434);
   --sidebar-foreground: oklch(0.9699 0.0013 106.4238);
   --sidebar-primary: oklch(0.5054 0.1905 27.5181);

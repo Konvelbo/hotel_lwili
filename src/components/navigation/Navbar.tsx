@@ -1,10 +1,9 @@
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, forwardRef } from "react"
 import { Link, useRouterState } from "@tanstack/react-router"
 import { ArrowUpRight } from "lucide-react"
-import gsap from "gsap"
 
 interface NavbarProps {
-  isVisible: boolean
+  isVisible?: boolean
 }
 
 type DropdownKey = "hotel" | "chambres" | null
@@ -65,32 +64,19 @@ const DROPDOWNS: Record<"hotel" | "chambres", DropdownSection> = {
   },
 }
 
-export function Navbar({ isVisible }: NavbarProps) {
-  const navRef = useRef<HTMLElement>(null)
+export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
+  { isVisible = true },
+  forwardedRef
+) {
+  const localRef = useRef<HTMLElement>(null)
+  const navRef = (forwardedRef as React.RefObject<HTMLElement>) || localRef
   const [activeDropdown, setActiveDropdown] = useState<DropdownKey>(null)
   const [isScrolled, setIsScrolled] = useState(false)
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const routerState = useRouterState()
   const currentPath = routerState.location.pathname
 
-  // Apparition douce au scroll initial (Stellar style)
-  useEffect(() => {
-    if (isVisible && navRef.current) {
-      gsap.fromTo(
-        navRef.current,
-        { y: -100, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.9,
-          ease: "power3.out",
-          force3D: true,
-        }
-      )
-    }
-  }, [isVisible])
-
-  // Scroll listener
+  // Scroll listener standard pour fond sombre
   useEffect(() => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 30)
@@ -248,16 +234,16 @@ export function Navbar({ isVisible }: NavbarProps) {
               <Link
                 to={dropdownData.card.href}
                 onClick={() => setActiveDropdown(null)}
-                className="group block w-full max-w-sm rounded-[1.6rem] overflow-hidden bg-stone-900/60 border border-white/10 hover:border-white/25 transition-all p-4"
+                className="group block w-full max-w-sm rounded-none overflow-hidden bg-stone-900/60 border border-white/10 hover:border-white/25 transition-all p-4"
               >
-                <div className="relative w-full h-44 rounded-2xl overflow-hidden mb-3.5">
+                <div className="relative w-full h-44 rounded-none overflow-hidden mb-3.5">
                   <img
                     src={dropdownData.card.image}
                     alt={dropdownData.card.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                  <span className="absolute bottom-2.5 left-3 text-[11px] font-mono uppercase tracking-wider text-white/90 bg-black/60 px-2 py-0.5 rounded-full backdrop-blur-sm">
+                  <span className="absolute bottom-2.5 left-3 text-[11px] font-mono uppercase tracking-wider text-white/90 bg-black/60 px-2 py-0.5 rounded-none backdrop-blur-sm border border-white/10">
                     {dropdownData.card.category}
                   </span>
                 </div>
@@ -275,4 +261,4 @@ export function Navbar({ isVisible }: NavbarProps) {
       </div>
     </header>
   )
-}
+})

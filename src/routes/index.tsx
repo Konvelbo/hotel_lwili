@@ -38,7 +38,7 @@ function HomePage() {
       <section className="relative z-10 py-24 sm:py-32 px-6 sm:px-10 max-w-7xl mx-auto border-t border-white/10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-6 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/10 border border-amber-400/20 text-amber-300 font-mono text-xs uppercase tracking-[0.2em]">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-none bg-amber-400/10 border border-amber-400/20 text-amber-300 font-mono text-xs uppercase tracking-[0.2em]">
               Sanctuaire & Patrimoine
             </div>
             <h2 className="text-3xl sm:text-5xl font-serif text-white tracking-tight leading-tight">
@@ -65,7 +65,7 @@ function HomePage() {
           </div>
 
           <div className="lg:col-span-6 grid grid-cols-2 gap-4">
-            <div className="rounded-3xl overflow-hidden border border-white/10 h-72 sm:h-96">
+            <div className="rounded-none overflow-hidden border border-white/10 h-72 sm:h-96">
               <img
                 src="/images/image-pertinant/01-hero-et-architecture/07_bungalow_rond_briques_palmier_4k.jpg"
                 alt="Bungalow rond et palmiers"
@@ -73,7 +73,7 @@ function HomePage() {
                 loading="lazy"
               />
             </div>
-            <div className="rounded-3xl overflow-hidden border border-white/10 h-72 sm:h-96 mt-8">
+            <div className="rounded-none overflow-hidden border border-white/10 h-72 sm:h-96 mt-8">
               <img
                 src="/images/image-pertinant/01-hero-et-architecture/08_allee_bungalows_porte_sculptee_4k.jpg"
                 alt="Allée et porte sculptée"
@@ -95,9 +95,9 @@ function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="bg-stone-900/50 border border-white/10 rounded-3xl p-8 hover:border-amber-400/40 transition-all duration-300 flex flex-col justify-between">
+          <div className="bg-stone-900/50 border border-white/10 rounded-none p-8 hover:border-amber-400/40 transition-all duration-300 flex flex-col justify-between">
             <div>
-              <div className="w-12 h-12 rounded-2xl bg-amber-400/10 text-amber-400 flex items-center justify-center mb-6">
+              <div className="w-12 h-12 rounded-none bg-amber-400/10 text-amber-400 flex items-center justify-center mb-6 border border-amber-400/20">
                 <Utensils className="w-6 h-6" />
               </div>
               <h3 className="text-xl font-serif text-white mb-3">Table Gourmande & Paillotes</h3>
@@ -111,9 +111,9 @@ function HomePage() {
             </Link>
           </div>
 
-          <div className="bg-stone-900/50 border border-white/10 rounded-3xl p-8 hover:border-amber-400/40 transition-all duration-300 flex flex-col justify-between">
+          <div className="bg-stone-900/50 border border-white/10 rounded-none p-8 hover:border-amber-400/40 transition-all duration-300 flex flex-col justify-between">
             <div>
-              <div className="w-12 h-12 rounded-2xl bg-amber-400/10 text-amber-400 flex items-center justify-center mb-6">
+              <div className="w-12 h-12 rounded-none bg-amber-400/10 text-amber-400 flex items-center justify-center mb-6 border border-amber-400/20">
                 <Palette className="w-6 h-6" />
               </div>
               <h3 className="text-xl font-serif text-white mb-3">Galerie d’Art & Bronzes</h3>
@@ -127,9 +127,9 @@ function HomePage() {
             </Link>
           </div>
 
-          <div className="bg-stone-900/50 border border-white/10 rounded-3xl p-8 hover:border-amber-400/40 transition-all duration-300 flex flex-col justify-between">
+          <div className="bg-stone-900/50 border border-white/10 rounded-none p-8 hover:border-amber-400/40 transition-all duration-300 flex flex-col justify-between">
             <div>
-              <div className="w-12 h-12 rounded-2xl bg-amber-400/10 text-amber-400 flex items-center justify-center mb-6">
+              <div className="w-12 h-12 rounded-none bg-amber-400/10 text-amber-400 flex items-center justify-center mb-6 border border-amber-400/20">
                 <Compass className="w-6 h-6" />
               </div>
               <h3 className="text-xl font-serif text-white mb-3">Rooftop & Coucher de Soleil</h3>

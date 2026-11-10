@@ -65,7 +65,7 @@ function ChambresPage() {
       <main className="max-w-7xl mx-auto px-6 sm:px-10 pt-32 pb-24">
         {/* En-tête de la Page Chambres */}
         <div className="max-w-3xl mb-16">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/10 border border-amber-400/20 text-amber-300 font-mono text-xs uppercase tracking-[0.2em] mb-4">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-none bg-amber-400/10 border border-amber-400/20 text-amber-300 font-mono text-xs uppercase tracking-[0.2em] mb-4">
             Collection d’Hébergements
           </div>
           <h1 className="text-4xl sm:text-6xl font-serif text-white tracking-tight">
@@ -81,11 +81,11 @@ function ChambresPage() {
           {CHAMBRES.map((room) => (
             <div
               key={room.id}
-              className="group bg-stone-900/60 border border-white/10 rounded-3xl overflow-hidden hover:border-amber-400/40 transition-all duration-300 flex flex-col justify-between shadow-xl"
+              className="group bg-stone-900/60 border border-white/10 rounded-none overflow-hidden hover:border-amber-400/40 transition-all duration-300 flex flex-col justify-between shadow-xl"
             >
               <div>
                 {/* Photo 4K de la chambre */}
-                <div className="relative w-full h-72 sm:h-80 overflow-hidden bg-black">
+                <div className="relative w-full h-72 sm:h-80 overflow-hidden bg-black rounded-none">
                   <img
                     src={room.image}
                     alt={room.name}
@@ -95,8 +95,8 @@ function ChambresPage() {
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
                   
                   {/* Badge statut disponibilité */}
-                  <div className="absolute top-4 left-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-950/80 backdrop-blur-md border border-white/10 text-xs font-mono">
-                    <span className={`w-2 h-2 rounded-full ${room.statusColor}`} />
+                  <div className="absolute top-4 left-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-none bg-stone-950/80 backdrop-blur-md border border-white/10 text-xs font-mono">
+                    <span className={`w-2 h-2 rounded-none ${room.statusColor}`} />
                     <span>{room.status}</span>
                   </div>
 
@@ -120,7 +120,7 @@ function ChambresPage() {
                   <div className="grid grid-cols-2 gap-2.5 pt-4 border-t border-white/10 text-xs text-stone-300 font-sans">
                     {room.features.map((feat, idx) => (
                       <div key={idx} className="flex items-center gap-2">
-                        <span className="w-1 h-1 rounded-full bg-amber-400" />
+                        <span className="w-1.5 h-1.5 rounded-none bg-amber-400" />
                         <span>{feat}</span>
                       </div>
                     ))}
@@ -133,7 +133,7 @@ function ChambresPage() {
                 <Link
                   to="/reservation"
                   search={{ chambre: room.id }}
-                  className="w-full inline-flex items-center justify-center gap-2 py-3.5 rounded-full bg-white text-stone-950 hover:bg-amber-300 font-sans text-xs uppercase tracking-[0.15em] font-semibold transition-all duration-200 shadow-md hover:scale-[1.01]"
+                  className="w-full inline-flex items-center justify-center gap-2 py-3.5 rounded-none bg-white text-stone-950 hover:bg-amber-300 font-sans text-xs uppercase tracking-[0.15em] font-semibold transition-all duration-200 shadow-md"
                 >
                   <span>Réserver cette chambre</span>
                   <ArrowUpRight className="w-4 h-4" />

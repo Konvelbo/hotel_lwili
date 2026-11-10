@@ -50,7 +50,7 @@ function ReservationPage() {
 
       <main className="max-w-7xl mx-auto px-6 sm:px-10 pt-32 pb-24">
         <div className="max-w-3xl mb-12">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/10 border border-amber-400/20 text-amber-300 font-mono text-xs uppercase tracking-[0.2em] mb-4">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-none bg-amber-400/10 border border-amber-400/20 text-amber-300 font-mono text-xs uppercase tracking-[0.2em] mb-4">
             Réservation Directe Sans Frais
           </div>
           <h1 className="text-4xl sm:text-6xl font-serif text-white tracking-tight">
@@ -63,10 +63,10 @@ function ReservationPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
           {/* Formulaire de réservation */}
-          <div className="lg:col-span-7 bg-stone-900/60 border border-white/10 rounded-3xl p-6 sm:p-10 shadow-2xl">
+          <div className="lg:col-span-7 bg-stone-900/60 border border-white/10 rounded-none p-6 sm:p-10 shadow-2xl">
             {submitted ? (
               <div className="text-center py-12">
-                <div className="w-16 h-16 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-6">
+                <div className="w-16 h-16 rounded-none bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-6 border border-emerald-500/30">
                   <CheckCircle2 className="w-8 h-8" />
                 </div>
                 <h3 className="font-serif text-3xl text-white mb-3">Demande transmise avec succès</h3>
@@ -75,7 +75,7 @@ function ReservationPage() {
                 </p>
                 <button
                   onClick={() => setSubmitted(false)}
-                  className="px-6 py-3 rounded-full bg-white text-stone-950 font-mono text-xs uppercase tracking-wider font-semibold"
+                  className="px-6 py-3 rounded-none bg-white text-stone-950 font-mono text-xs uppercase tracking-wider font-semibold"
                 >
                   Effectuer une autre réservation
                 </button>
@@ -89,7 +89,7 @@ function ReservationPage() {
                   <select
                     value={selectedRoom}
                     onChange={(e) => setSelectedRoom(e.target.value)}
-                    className="w-full bg-stone-950 border border-white/15 rounded-2xl px-4 py-3.5 text-white font-sans focus:outline-none focus:border-amber-400"
+                    className="w-full bg-stone-950 border border-white/15 rounded-none px-4 py-3.5 text-white font-sans focus:outline-none focus:border-amber-400"
                   >
                     {ROOM_OPTIONS.map((room) => (
                       <option key={room.id} value={room.id} className="bg-stone-950 text-white">
@@ -109,7 +109,7 @@ function ReservationPage() {
                       required
                       value={checkIn}
                       onChange={(e) => setCheckIn(e.target.value)}
-                      className="w-full bg-stone-950 border border-white/15 rounded-2xl px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
+                      className="w-full bg-stone-950 border border-white/15 rounded-none px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
                     />
                   </div>
                   <div>
@@ -121,7 +121,7 @@ function ReservationPage() {
                       required
                       value={checkOut}
                       onChange={(e) => setCheckOut(e.target.value)}
-                      className="w-full bg-stone-950 border border-white/15 rounded-2xl px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
+                      className="w-full bg-stone-950 border border-white/15 rounded-none px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
                     />
                   </div>
                 </div>
@@ -133,7 +133,7 @@ function ReservationPage() {
                   <select
                     value={guests}
                     onChange={(e) => setGuests(e.target.value)}
-                    className="w-full bg-stone-950 border border-white/15 rounded-2xl px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
+                    className="w-full bg-stone-950 border border-white/15 rounded-none px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
                   >
                     <option value="1">1 Adulte</option>
                     <option value="2">2 Adultes</option>
@@ -153,7 +153,7 @@ function ReservationPage() {
                       placeholder="Ex : Jean Dupont"
                       value={guestName}
                       onChange={(e) => setGuestName(e.target.value)}
-                      className="w-full bg-stone-950 border border-white/15 rounded-2xl px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
+                      className="w-full bg-stone-950 border border-white/15 rounded-none px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
                     />
                   </div>
                   <div>
@@ -166,7 +166,7 @@ function ReservationPage() {
                       placeholder="jean.dupont@email.com"
                       value={guestEmail}
                       onChange={(e) => setGuestEmail(e.target.value)}
-                      className="w-full bg-stone-950 border border-white/15 rounded-2xl px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
+                      className="w-full bg-stone-950 border border-white/15 rounded-none px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
                     />
                   </div>
                 </div>
@@ -174,7 +174,7 @@ function ReservationPage() {
                 <div className="flex flex-col sm:flex-row gap-4 pt-4">
                   <button
                     type="submit"
-                    className="flex-1 py-4 rounded-full bg-white text-stone-950 hover:bg-amber-300 font-sans text-xs uppercase tracking-[0.15em] font-bold transition-all duration-200 shadow-xl"
+                    className="flex-1 py-4 rounded-none bg-white text-stone-950 hover:bg-amber-300 font-sans text-xs uppercase tracking-[0.15em] font-bold transition-all duration-200 shadow-xl"
                   >
                     Confirmer la réservation
                   </button>
@@ -182,7 +182,7 @@ function ReservationPage() {
                   <button
                     type="button"
                     onClick={handleWhatsAppReservation}
-                    className="inline-flex items-center justify-center gap-2 px-6 py-4 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-sans text-xs uppercase tracking-[0.15em] font-semibold transition-all duration-200"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-4 rounded-none bg-emerald-600 hover:bg-emerald-500 text-white font-sans text-xs uppercase tracking-[0.15em] font-semibold transition-all duration-200"
                   >
                     <MessageCircle className="w-4 h-4" />
                     <span>WhatsApp Direct</span>
@@ -194,7 +194,7 @@ function ReservationPage() {
 
           {/* Récapitulatif et Réassurance internationale */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="bg-stone-900/40 border border-white/10 rounded-3xl p-6 sm:p-8">
+            <div className="bg-stone-900/40 border border-white/10 rounded-none p-6 sm:p-8">
               <h3 className="font-serif text-xl text-white mb-4">Récapitulatif de votre choix</h3>
               <div className="space-y-3 font-mono text-xs text-stone-300 pb-4 border-b border-white/10">
                 <div className="flex justify-between">
@@ -231,7 +231,7 @@ function ReservationPage() {
               </div>
             </div>
 
-            <div className="bg-stone-900/40 border border-white/10 rounded-3xl p-6 text-xs font-mono text-stone-400 flex items-center justify-between">
+            <div className="bg-stone-900/40 border border-white/10 rounded-none p-6 text-xs font-mono text-stone-400 flex items-center justify-between">
               <span>Besoin d'un renseignement immédiat ?</span>
               <a
                 href="tel:+22670000000"
