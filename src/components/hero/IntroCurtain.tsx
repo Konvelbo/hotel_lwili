@@ -183,14 +183,10 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       e.stopPropagation()
       window.scrollTo(0, 0)
 
-      accumulatedDelta.current += e.deltaY
-      if (accumulatedDelta.current < 0) accumulatedDelta.current = 0
-
-      const progress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
-      queueApply(progress)
-
-      if (progress >= 1) {
-        completeAnimation()
+      if (e.deltaY > 10) {
+        // Un geste de défilement vers le bas déclenche l'ouverture fluide et complète sans blocage
+        triggerSmoothOpen()
+        return
       }
     }
 
@@ -207,14 +203,10 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       const diff = touchStartY.current - currentY
       touchStartY.current = currentY
 
-      accumulatedDelta.current += diff * 2.0
-      if (accumulatedDelta.current < 0) accumulatedDelta.current = 0
-
-      const progress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
-      queueApply(progress)
-
-      if (progress >= 1) {
-        completeAnimation()
+      if (diff > 8) {
+        // Un glissement vers le haut (geste de scroll) déclenche l'ouverture fluide et complète
+        triggerSmoothOpen()
+        return
       }
     }
 
@@ -223,14 +215,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
 
       if (["ArrowDown", "PageDown", " ", "Enter"].includes(e.key)) {
         e.preventDefault()
-        accumulatedDelta.current += 75
-        const progress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
-        queueApply(progress)
-        if (progress >= 1) completeAnimation()
-      } else if (["ArrowUp", "PageUp"].includes(e.key)) {
-        e.preventDefault()
-        accumulatedDelta.current = Math.max(0, accumulatedDelta.current - 75)
-        queueApply(accumulatedDelta.current / TARGET_SCROLL_DELTA)
+        triggerSmoothOpen()
       }
     }
 
@@ -254,7 +239,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       window.removeEventListener("touchmove", handleTouchMove)
       window.removeEventListener("keydown", handleKeyDown)
     }
-  }, [applyStyles, completeAnimation, isDeactivated, queueApply])
+  }, [applyStyles, completeAnimation, isDeactivated, queueApply, triggerSmoothOpen])
 
   // Lorsque l'animation est totalement finie, elle se désactive totalement
   if (isDeactivated) {
