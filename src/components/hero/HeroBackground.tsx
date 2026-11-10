@@ -106,22 +106,22 @@ export function HeroBackground({ isAutoPlayActive = true, onSlideChange }: HeroB
     })
 
     const tl = gsap.timeline({
-      defaults: { ease: "power2.out", duration: 0.65 },
+      defaults: { ease: "power2.out", duration: 0.45 },
       onComplete: () => {
         // Nettoyage après fin parfaite de l'animation
-        gsap.set(currentSlideEl, { autoAlpha: 0, zIndex: 0, xPercent: 0 })
-        gsap.set(nextSlideEl, { zIndex: 1, xPercent: 0 })
+        gsap.set(currentSlideEl, { autoAlpha: 0, zIndex: 0, xPercent: 0, clearProps: "willChange" })
+        gsap.set(nextSlideEl, { zIndex: 1, xPercent: 0, clearProps: "willChange" })
         isTransitioningRef.current = false
       },
     })
 
     currentTimelineRef.current = tl
 
-    // La nouvelle diapositive glisse fluidement par-dessus
+    // La nouvelle diapositive glisse vivement et fluidement par-dessus
     tl.to(nextSlideEl, { xPercent: 0, force3D: true }, 0)
 
     // La diapositive actuelle glisse légèrement en retrait dessous
-    tl.to(currentSlideEl, { xPercent: 12, autoAlpha: 0.45, force3D: true }, 0)
+    tl.to(currentSlideEl, { xPercent: 8, autoAlpha: 0.3, force3D: true }, 0)
   }, [onSlideChange])
 
   const goToNextSlide = useCallback(() => {
@@ -129,26 +129,26 @@ export function HeroBackground({ isAutoPlayActive = true, onSlideChange }: HeroB
     goToSlide(next)
   }, [goToSlide])
 
-  // Défilement automatique uniquement quand le rideau est ouvert (évite tout défilement parasite au chargement)
+  // Défilement automatique uniquement quand le rideau est ouvert (5 secondes par slide)
   useEffect(() => {
     if (!isAutoPlayActive) return
 
     const timer = setInterval(() => {
       goToNextSlide()
-    }, 6000)
+    }, 5000)
     return () => clearInterval(timer)
   }, [goToNextSlide, isAutoPlayActive])
 
   return (
     <div className="absolute inset-0 overflow-hidden select-none bg-stone-950">
-      {/* 5 Slides préchargées et gardées en mémoire GPU (zéro pop-in, 60 FPS constants) */}
+      {/* 5 Slides optimisées pour 60 FPS constants sans surcharge GPU */}
       {HERO_SLIDES.map((slide, idx) => (
         <div
           key={slide.id}
           ref={(el) => {
             slideRefs.current[idx] = el
           }}
-          className="absolute inset-0 overflow-hidden will-change-transform"
+          className="absolute inset-0 overflow-hidden"
           style={{
             zIndex: idx === 0 ? 1 : 0,
             visibility: idx === 0 ? "visible" : "hidden",

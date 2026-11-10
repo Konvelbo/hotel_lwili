@@ -1,8 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import Lenis from '@studio-freight/lenis'
-import gsap from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { HeroSection } from '../components/hero/HeroSection'
 import { Navbar } from '../components/navigation/Navbar'
 import { ArrowUpRight, Compass, Utensils, Palette } from 'lucide-react'
@@ -14,78 +12,49 @@ export const Route = createFileRoute('/')({
 function HomePage() {
   const navbarRef = useRef<HTMLElement>(null)
   const heroWrapperRef = useRef<HTMLDivElement>(null)
+  const heroInnerRef = useRef<HTMLDivElement>(null)
   const heroOverlayRef = useRef<HTMLDivElement>(null)
   const [isCurtainActive, setIsCurtainActive] = useState(true)
 
-  // Moteur de défilement fluide et cinématique : Lenis synchronisé sur le GSAP Ticker
-  // + Animation Zoom Out GPU ultra-soyeuse (60 FPS, zéro saccade)
+  // Moteur de défilement ultra-fluide et réactif (zéro saccade, vitesse naturelle et soyeuse)
   useEffect(() => {
-    gsap.registerPlugin(ScrollTrigger)
-
-    // Lenis avec lerp pur pour une latence luxueuse et douce ("assez lente mais assez smooth")
+    // Lenis configuré pour une réactivité immédiate sans lourdeur ("smooth et sans saccade")
     const lenis = new Lenis({
-      lerp: 0.08,
+      lerp: 0.1, // Réactivité rapide et naturelle (fini l'effet gluant/trop lent)
       smoothWheel: true,
-      wheelMultiplier: 0.85,
+      wheelMultiplier: 1.05, // Vitesse de molette naturelle et vive
       touchMultiplier: 1.5,
     })
     ;(window as unknown as { __lenis?: Lenis }).__lenis = lenis
 
-    // Synchronisation stricte de la RAF Lenis sur le Ticker GSAP
-    lenis.on('scroll', ScrollTrigger.update)
-    const tickerCallback = (time: number) => {
-      lenis.raf(time * 1000)
-    }
-    gsap.ticker.add(tickerCallback)
-    gsap.ticker.lagSmoothing(0)
+    // Mise à jour 100% GPU Compositor (scale3d + opacity) sans aucun layout thrashing
+    const handleScroll = ({ scroll }: { scroll: number }) => {
+      const vh = window.innerHeight || 900
+      const progress = Math.min(1, Math.max(0, scroll / vh))
 
-    // Animation cinématique purement GPU (Zoom Out du Hero + fondu progressif de l'overlay)
-    const heroEl = heroWrapperRef.current
-    const overlayEl = heroOverlayRef.current
+      // On scale l'élément INTERNE pour que le conteneur sticky ne change JAMAIS de dimensions
+      if (heroInnerRef.current) {
+        const scale = 1 - progress * 0.10 // 1.0 -> 0.90
+        heroInnerRef.current.style.transform = `scale3d(${scale}, ${scale}, 1)`
+      }
 
-    let st: ScrollTrigger | null = null
-
-    if (heroEl) {
-      const tl = gsap.timeline({
-        scrollTrigger: {
-          trigger: heroEl,
-          start: 'top top',
-          end: 'bottom top',
-          scrub: 0, // scrub: 0 suit directement la position du scroll sans inertie discordante
-        },
-      })
-
-      st = tl.scrollTrigger || null
-
-      // 1. Zoom Out fluide 1.0 -> 0.90 sur le GPU
-      tl.to(
-        heroEl,
-        {
-          scale: 0.90,
-          ease: 'none',
-          force3D: true,
-        },
-        0
-      )
-
-      // 2. Fondu progressif de l'overlay sombre avec léger flou (modulé en opacité pure GPU)
-      if (overlayEl) {
-        tl.to(
-          overlayEl,
-          {
-            opacity: 0.70,
-            ease: 'none',
-            force3D: true,
-          },
-          0
-        )
+      // Voile sombre pure opacité GPU (zéro filtre dynamique CPU, zéro saccade)
+      if (heroOverlayRef.current) {
+        heroOverlayRef.current.style.opacity = `${progress * 0.70}`
       }
     }
 
+    lenis.on('scroll', handleScroll)
+
+    let rafId: number
+    function raf(time: number) {
+      lenis.raf(time)
+      rafId = requestAnimationFrame(raf)
+    }
+    rafId = requestAnimationFrame(raf)
+
     return () => {
-      if (st) st.kill()
-      ScrollTrigger.getAll().forEach((trigger) => trigger.kill())
-      gsap.ticker.remove(tickerCallback)
+      cancelAnimationFrame(rafId)
       lenis.destroy()
       delete (window as unknown as { __lenis?: Lenis }).__lenis
     }
@@ -100,23 +69,27 @@ function HomePage() {
         isVisible={!isCurtainActive}
       />
 
-      {/* 1. HERO WRAPPER STICKY Z-0 (Reste accroché pendant le scroll, subit le zoom-out cinématique et le fondu sombre) */}
+      {/* 1. HERO WRAPPER STICKY (Reste à 100vw x 100vh fixe sans changer de taille pour éviter tout jitter sticky) */}
       <div
         ref={heroWrapperRef}
-        className="sticky top-0 h-screen w-full z-0 will-change-transform origin-center overflow-hidden"
+        className="sticky top-0 h-screen w-full z-0 overflow-hidden"
       >
-        <HeroSection
-          externalNavbarRef={navbarRef}
-          onCurtainFinished={() => {
-            setIsCurtainActive(false)
-            ScrollTrigger.refresh()
-          }}
-        />
+        {/* Conteneur interne qui subit le scale3d GPU pur */}
+        <div
+          ref={heroInnerRef}
+          className="w-full h-full origin-top will-change-transform"
+          style={{ transform: 'scale3d(1, 1, 1)' }}
+        >
+          <HeroSection
+            externalNavbarRef={navbarRef}
+            onCurtainFinished={() => setIsCurtainActive(false)}
+          />
+        </div>
 
-        {/* Overlay progressif avec léger backdrop-blur, contrôlé par GSAP sur son opacity (zéro re-rasterisation CPU) */}
+        {/* Voile sombre d'assombrissement pur GPU (sans backdrop-blur pour 0ms de temps de rendu) */}
         <div
           ref={heroOverlayRef}
-          className="absolute inset-0 bg-stone-950/70 backdrop-blur-[3px] pointer-events-none opacity-0 will-change-opacity z-10"
+          className="absolute inset-0 bg-stone-950 pointer-events-none opacity-0 will-change-opacity z-10"
         />
       </div>
 
