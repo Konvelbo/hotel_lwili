@@ -5,11 +5,17 @@ import { HeroContent } from "./HeroContent"
 import { Navbar } from "../navigation/Navbar"
 import gsap from "gsap"
 
-export function HeroSection() {
+interface HeroSectionProps {
+  externalNavbarRef?: React.RefObject<HTMLElement | null>
+  onCurtainFinished?: () => void
+}
+
+export function HeroSection({ externalNavbarRef, onCurtainFinished }: HeroSectionProps = {}) {
   const [isCurtainActive, setIsCurtainActive] = useState(true)
   const [currentSlide, setCurrentSlide] = useState<SlideData>(HERO_SLIDES[0])
 
-  const navbarRef = useRef<HTMLElement>(null)
+  const internalNavbarRef = useRef<HTMLElement>(null)
+  const navbarRef = externalNavbarRef || internalNavbarRef
   const textContentRef = useRef<HTMLDivElement>(null)
   const cardWidgetRef = useRef<HTMLDivElement>(null)
 
@@ -86,7 +92,11 @@ export function HeroSection() {
         1.85
       )
     }
-  }, [])
+
+    if (onCurtainFinished) {
+      onCurtainFinished()
+    }
+  }, [onCurtainFinished])
 
   return (
     <section className="relative w-full min-h-screen h-screen overflow-hidden bg-stone-950">
@@ -105,12 +115,14 @@ export function HeroSection() {
         currentSlide={currentSlide}
       />
 
-      {/* 3. La Navbar Flottante (Contrôlée par GSAP avec isAnimated={true}) */}
-      <Navbar
-        ref={navbarRef}
-        isAnimated={true}
-        isVisible={!isCurtainActive}
-      />
+      {/* 3. La Navbar Flottante (Si non fournie depuis l'extérieur) */}
+      {!externalNavbarRef && (
+        <Navbar
+          ref={navbarRef}
+          isAnimated={true}
+          isVisible={!isCurtainActive}
+        />
+      )}
 
       {/* 4. Le Rideau d'Ouverture Lwili (Sans bande noire centrale, se sépare en deux) */}
       {isCurtainActive && (

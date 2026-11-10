@@ -1,15 +1,21 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Lenis from 'lenis'
 import { HeroSection } from '../components/hero/HeroSection'
-import { ArrowUpRight, Compass, Shield, Sparkles, Utensils, Palette, MapPin } from 'lucide-react'
+import { Navbar } from '../components/navigation/Navbar'
+import { ArrowUpRight, Compass, Utensils, Palette } from 'lucide-react'
 
 export const Route = createFileRoute('/')({
   component: HomePage,
 })
 
 function HomePage() {
+  const navbarRef = useRef<HTMLElement>(null)
+  const heroWrapperRef = useRef<HTMLDivElement>(null)
+  const [isCurtainActive, setIsCurtainActive] = useState(true)
+
   // Défilement fluide, doux avec la latence luxueuse exacte de Stellar Management (duration: 1.2s)
+  // + Animation cinématique de Zoom Out et Flou sur la Hero Section au scroll
   useEffect(() => {
     const lenis = new Lenis({
       duration: 1.2,
@@ -21,6 +27,26 @@ function HomePage() {
       touchMultiplier: 1.5,
     })
     ;(window as unknown as { __lenis?: Lenis }).__lenis = lenis
+
+    // Effet cinématique : au scroll, la hero section fait un zoom out (scale 1.0 -> 0.90),
+    // rentre avec un flou progressif (0 -> 8px) et s'assombrit légèrement,
+    // pendant que la deuxième section vient par-dessus comme si elle la survolait.
+    const handleLenisScroll = ({ scroll }: { scroll: number }) => {
+      const vh = window.innerHeight || 900
+      const progress = Math.min(1, Math.max(0, scroll / vh))
+
+      if (heroWrapperRef.current) {
+        const scale = 1 - progress * 0.10
+        const blur = progress * 8
+        const opacity = 1 - progress * 0.35
+
+        heroWrapperRef.current.style.transform = `scale3d(${scale}, ${scale}, 1)`
+        heroWrapperRef.current.style.filter = `blur(${blur}px)`
+        heroWrapperRef.current.style.opacity = `${opacity}`
+      }
+    }
+
+    lenis.on('scroll', handleLenisScroll)
 
     let rafId: number
     function raf(time: number) {
@@ -37,24 +63,40 @@ function HomePage() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-stone-950 text-white selection:bg-amber-400 selection:text-stone-950 font-sans">
-      {/* 1. HERO SECTION CINÉMATIQUE AVEC RIDEAU LWILI */}
-      <HeroSection />
+    <div className="relative min-h-screen bg-stone-950 text-white selection:bg-amber-400 selection:text-stone-950 font-sans">
+      {/* 0. NAVBAR FLOTTANTE Z-50 (Reste nette, hors du flou du hero, avec système smart hide/reveal au scroll) */}
+      <Navbar
+        ref={navbarRef}
+        isAnimated={true}
+        isVisible={!isCurtainActive}
+      />
 
-      {/* 2. SECTION MANIFESTE & ARCHITECTURE (EXACT STYLE STELLAR MANAGEMENT : FOND BLANC, INLINE IMAGES) */}
-      <section className="relative z-10 w-full bg-white text-[#181513] py-28 sm:py-36 px-6 sm:px-12 selection:bg-[#181513] selection:text-white">
-        <div className="max-w-6xl mx-auto">
+      {/* 1. HERO WRAPPER STICKY Z-0 (Reste accroché pendant le scroll, subit le zoom-out et le flou cinématique) */}
+      <div
+        ref={heroWrapperRef}
+        className="sticky top-0 h-screen w-full z-0 will-change-transform origin-center overflow-hidden"
+        style={{ transform: "scale3d(1, 1, 1)", filter: "blur(0px)", opacity: 1 }}
+      >
+        <HeroSection
+          externalNavbarRef={navbarRef}
+          onCurtainFinished={() => setIsCurtainActive(false)}
+        />
+      </div>
+
+      {/* 2. SECTION MANIFESTE PLEIN ÉCRAN (100VH) SURVOLANT LA HERO SECTION (STYLE STELLAR MANAGEMENT) */}
+      <section className="relative z-20 w-full min-h-screen h-screen flex flex-col justify-center items-center bg-white text-[#181513] px-6 sm:px-12 shadow-[0_-35px_80px_rgba(0,0,0,0.65)] border-t border-black/10 selection:bg-[#181513] selection:text-white">
+        <div className="max-w-6xl mx-auto w-full text-center flex flex-col items-center justify-center">
           {/* Kicker / Eyebrow (Style exact WHAT WE DO) */}
-          <span className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.25em] text-stone-500 mb-8 sm:mb-12 block text-center font-medium">
+          <span className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.25em] text-stone-500 mb-8 sm:mb-12 block font-medium">
             L’Âme de la Résidence
           </span>
 
-          {/* Grand Titre Monumental avec Images Intégrées (Exact Layout Stellar) */}
-          <h2 className="text-3xl sm:text-5xl md:text-6xl lg:text-[68px] font-sans font-medium text-[#181513] leading-[1.14] sm:leading-[1.12] tracking-[-0.035em] text-center max-w-5xl mx-auto">
+          {/* Grand Titre Monumental avec Images Intégrées (Prend majestueusement le plein écran) */}
+          <h2 className="text-3xl sm:text-5xl md:text-6xl lg:text-[72px] font-sans font-medium text-[#181513] leading-[1.15] sm:leading-[1.12] tracking-[-0.035em] text-center max-w-5xl mx-auto">
             Des{" "}
             <i className="font-serif italic font-normal tracking-[-0.01em]">briques</i>{" "}
             de terre cuite{" "}
-            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-28 h-10 sm:h-14 md:h-16 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em]">
+            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-32 h-10 sm:h-14 md:h-18 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em]">
               <img
                 src="/images/image-pertinant/01-hero-et-architecture/07_bungalow_rond_briques_palmier_4k.jpg"
                 alt="Bungalows ronds en terre cuite"
@@ -65,7 +107,7 @@ function HomePage() {
             <i className="font-serif italic font-normal tracking-[-0.01em]">chaume</i>{" "}
             ancestrales, nous sculptons le{" "}
             <i className="font-serif italic font-normal tracking-[-0.01em]">sanctuaire</i>{" "}
-            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-28 h-10 sm:h-14 md:h-16 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em]">
+            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-32 h-10 sm:h-14 md:h-18 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em]">
               <img
                 src="/images/gm_02_jardin_patio_ombre.jpg"
                 alt="Patio ombragé et jardin tropical"
@@ -73,7 +115,7 @@ function HomePage() {
               />
             </span>{" "}
             où l’esprit du Sahel respire, vit{" "}
-            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-28 h-10 sm:h-14 md:h-16 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em]">
+            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-32 h-10 sm:h-14 md:h-18 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em]">
               <img
                 src="/images/booking-photos/booking_03_209378677.jpg"
                 alt="Piscine turquoise et transats"
@@ -82,51 +124,53 @@ function HomePage() {
             </span>{" "}
             &amp; s’épanouit
           </h2>
+        </div>
+      </section>
 
-          {/* Grille Narrative & Chiffres Clés (Inspirée du layout Stellar Management) */}
-          <div className="mt-20 sm:mt-28 pt-16 border-t border-stone-200 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-            <div className="lg:col-span-6 space-y-6">
-              <span className="inline-block text-[11px] font-mono uppercase tracking-[0.2em] text-stone-600 bg-stone-100 px-3 py-1 rounded-none border border-stone-200">
-                Patrimoine &amp; Confort
-              </span>
-              <p className="text-stone-700 text-base sm:text-lg leading-relaxed font-light">
-                Érigée au cœur du quartier historique de Dapoya à Ouagadougou, la Résidence Hôtel Lwili réinvente l’art de vivre sahélien. Loin des standards hôteliers en béton, notre sanctuaire associe l’architecture bioclimatique des concessions voltaïques, la fraîcheur naturelle des toitures de chaume coniques et la noblesse de l’artisanat burkinabé.
-              </p>
-              <div className="pt-2">
-                <Link
-                  to="/chambres"
-                  className="inline-flex items-center gap-2 px-6 py-3.5 bg-[#181513] text-white hover:bg-stone-800 transition-colors font-medium text-xs font-mono uppercase tracking-wider rounded-none shadow-sm"
-                >
-                  <span>Explorer les chambres &amp; pavillons</span>
-                  <ArrowUpRight className="w-4 h-4" />
-                </Link>
-              </div>
+      {/* 2bis. SECTION NARRATIVE & CHIFFRES CLÉS (FOND BLANC CONTINU, STYLE STELLAR) */}
+      <section className="relative z-20 w-full bg-white text-[#181513] py-24 sm:py-32 px-6 sm:px-12 border-t border-stone-200">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+          <div className="lg:col-span-6 space-y-6">
+            <span className="inline-block text-[11px] font-mono uppercase tracking-[0.2em] text-stone-600 bg-stone-100 px-3 py-1 rounded-none border border-stone-200">
+              Patrimoine &amp; Confort
+            </span>
+            <p className="text-stone-700 text-base sm:text-lg leading-relaxed font-light">
+              Érigée au cœur du quartier historique de Dapoya à Ouagadougou, la Résidence Hôtel Lwili réinvente l’art de vivre sahélien. Loin des standards hôteliers en béton, notre sanctuaire associe l’architecture bioclimatique des concessions voltaïques, la fraîcheur naturelle des toitures de chaume coniques et la noblesse de l’artisanat burkinabé.
+            </p>
+            <div className="pt-2">
+              <Link
+                to="/chambres"
+                className="inline-flex items-center gap-2 px-6 py-3.5 bg-[#181513] text-white hover:bg-stone-800 transition-colors font-medium text-xs font-mono uppercase tracking-wider rounded-none shadow-sm"
+              >
+                <span>Explorer les chambres &amp; pavillons</span>
+                <ArrowUpRight className="w-4 h-4" />
+              </Link>
             </div>
+          </div>
 
-            <div className="lg:col-span-6 grid grid-cols-2 gap-8 border-l border-stone-200 pl-0 lg:pl-12">
-              <div>
-                <span className="block text-4xl sm:text-5xl font-sans font-medium text-[#181513] tracking-tight">100%</span>
-                <span className="text-xs font-mono uppercase tracking-wider text-stone-500 mt-2 block">Terre cuite &amp; Matériaux Nobles</span>
-              </div>
-              <div>
-                <span className="block text-4xl sm:text-5xl font-sans font-medium text-[#181513] tracking-tight">24/7</span>
-                <span className="text-xs font-mono uppercase tracking-wider text-stone-500 mt-2 block">Sérénité &amp; Gardiennage</span>
-              </div>
-              <div>
-                <span className="block text-4xl sm:text-5xl font-sans font-medium text-[#181513] tracking-tight">~10 min</span>
-                <span className="text-xs font-mono uppercase tracking-wider text-stone-500 mt-2 block">Aéroport International OUA</span>
-              </div>
-              <div>
-                <span className="block text-4xl sm:text-5xl font-sans font-medium text-[#181513] tracking-tight">7.8 / 10</span>
-                <span className="text-xs font-mono uppercase tracking-wider text-stone-500 mt-2 block">Note Moyenne Voyageurs</span>
-              </div>
+          <div className="lg:col-span-6 grid grid-cols-2 gap-8 border-l border-stone-200 pl-0 lg:pl-12">
+            <div>
+              <span className="block text-4xl sm:text-5xl font-sans font-medium text-[#181513] tracking-tight">100%</span>
+              <span className="text-xs font-mono uppercase tracking-wider text-stone-500 mt-2 block">Terre cuite &amp; Matériaux Nobles</span>
+            </div>
+            <div>
+              <span className="block text-4xl sm:text-5xl font-sans font-medium text-[#181513] tracking-tight">24/7</span>
+              <span className="text-xs font-mono uppercase tracking-wider text-stone-500 mt-2 block">Sérénité &amp; Gardiennage</span>
+            </div>
+            <div>
+              <span className="block text-4xl sm:text-5xl font-sans font-medium text-[#181513] tracking-tight">~10 min</span>
+              <span className="text-xs font-mono uppercase tracking-wider text-stone-500 mt-2 block">Aéroport International OUA</span>
+            </div>
+            <div>
+              <span className="block text-4xl sm:text-5xl font-sans font-medium text-[#181513] tracking-tight">7.8 / 10</span>
+              <span className="text-xs font-mono uppercase tracking-wider text-stone-500 mt-2 block">Note Moyenne Voyageurs</span>
             </div>
           </div>
         </div>
       </section>
 
       {/* 3. APERÇU DES 3 PILIERS DE L'EXPÉRIENCE (FOND ÉLÉGANT IVOIRE CHAUD) */}
-      <section className="py-24 sm:py-32 px-6 sm:px-10 bg-[#faf8f5] text-[#181513] border-t border-stone-200">
+      <section className="relative z-20 py-24 sm:py-32 px-6 sm:px-10 bg-[#faf8f5] text-[#181513] border-t border-stone-200">
         <div className="max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <span className="text-xs font-mono uppercase tracking-[0.2em] text-amber-700 block mb-2 font-medium">
@@ -188,7 +232,7 @@ function HomePage() {
       </section>
 
       {/* FOOTER NOIR ÉLÉGANT STELLAR STYLE */}
-      <footer className="bg-[#181513] border-t border-stone-800 py-16 px-6 sm:px-12 text-xs font-mono text-stone-400">
+      <footer className="relative z-20 bg-[#181513] border-t border-stone-800 py-16 px-6 sm:px-12 text-xs font-mono text-stone-400">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-8">
           <div>
             <span className="font-serif text-2xl text-white font-normal block mb-2">Hôtel Lwili</span>
