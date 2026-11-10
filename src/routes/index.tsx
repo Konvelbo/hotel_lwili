@@ -9,11 +9,16 @@ export const Route = createFileRoute('/')({
 })
 
 function HomePage() {
-  // Défilement fluide, direct et ultra-léger (zéro inertie lourde)
+  // Défilement fluide, doux avec la latence luxueuse exacte de Stellar Management (duration: 1.2s)
   useEffect(() => {
     const lenis = new Lenis({
-      duration: 0.7,
+      duration: 1.2,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      orientation: 'vertical',
+      gestureOrientation: 'vertical',
+      smoothWheel: true,
+      wheelMultiplier: 0.9,
+      touchMultiplier: 1.5,
     })
     ;(window as unknown as { __lenis?: Lenis }).__lenis = lenis
 
@@ -32,131 +37,169 @@ function HomePage() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-stone-950 text-white selection:bg-amber-400 selection:text-stone-950">
+    <div className="min-h-screen bg-stone-950 text-white selection:bg-amber-400 selection:text-stone-950 font-sans">
       {/* 1. HERO SECTION CINÉMATIQUE AVEC RIDEAU LWILI */}
       <HeroSection />
 
-      {/* 2. SECTION HISTOIRE & ARCHITECTURE BIOCLIMATIQUE */}
-      <section className="relative z-10 py-24 sm:py-32 px-6 sm:px-10 max-w-7xl mx-auto border-t border-white/10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          <div className="lg:col-span-6 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-none bg-amber-400/10 border border-amber-400/20 text-amber-300 font-mono text-xs uppercase tracking-[0.2em]">
-              Sanctuaire & Patrimoine
-            </div>
-            <h2 className="text-3xl sm:text-5xl font-serif text-white tracking-tight leading-tight">
-              Une architecture vivante façonnée dans la{" "}
-              <span className="italic font-light text-amber-300">terre cuite</span>
-            </h2>
-            <p className="text-stone-300 text-sm sm:text-base leading-relaxed font-light">
-              Inspirée des villages traditionnels voltaïques, la Résidence Hôtel Lwili est érigée
-              selon les principes séculaires de la construction bioclimatique soudano-sahélienne.
-              L’épaisseur protectrice des briques de terre et l’élévation des toitures en paille
-              assurent une fraîcheur naturelle remarquable, créant un havre de paix au cœur
-              d'Ouagadougou.
-            </p>
-            <div className="grid grid-cols-2 gap-6 pt-4 border-t border-white/10">
-              <div>
-                <span className="block text-2xl sm:text-3xl font-serif text-amber-300 font-medium">100%</span>
-                <span className="text-xs font-mono uppercase tracking-wider text-stone-400">Terre & Matériaux Nobles</span>
-              </div>
-              <div>
-                <span className="block text-2xl sm:text-3xl font-serif text-amber-300 font-medium">24/7</span>
-                <span className="text-xs font-mono uppercase tracking-wider text-stone-400">Sérénité & Gardiennage</span>
-              </div>
-            </div>
-          </div>
+      {/* 2. SECTION MANIFESTE & ARCHITECTURE (EXACT STYLE STELLAR MANAGEMENT : FOND BLANC, INLINE IMAGES) */}
+      <section className="relative z-10 w-full bg-white text-[#181513] py-28 sm:py-36 px-6 sm:px-12 selection:bg-[#181513] selection:text-white">
+        <div className="max-w-6xl mx-auto">
+          {/* Kicker / Eyebrow (Style exact WHAT WE DO) */}
+          <span className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.25em] text-stone-500 mb-8 sm:mb-12 block text-center font-medium">
+            L’Âme de la Résidence
+          </span>
 
-          <div className="lg:col-span-6 grid grid-cols-2 gap-4">
-            <div className="rounded-none overflow-hidden border border-white/10 h-72 sm:h-96">
+          {/* Grand Titre Monumental avec Images Intégrées (Exact Layout Stellar) */}
+          <h2 className="text-3xl sm:text-5xl md:text-6xl lg:text-[68px] font-sans font-medium text-[#181513] leading-[1.14] sm:leading-[1.12] tracking-[-0.035em] text-center max-w-5xl mx-auto">
+            Des{" "}
+            <i className="font-serif italic font-normal tracking-[-0.01em]">briques</i>{" "}
+            de terre cuite{" "}
+            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-28 h-10 sm:h-14 md:h-16 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em]">
               <img
                 src="/images/image-pertinant/01-hero-et-architecture/07_bungalow_rond_briques_palmier_4k.jpg"
-                alt="Bungalow rond et palmiers"
-                className="w-full h-full object-cover hover:scale-105 transition-transform duration-700"
-                loading="lazy"
+                alt="Bungalows ronds en terre cuite"
+                className="w-full h-full object-cover hover:scale-110 transition-transform duration-500 rounded-none"
               />
-            </div>
-            <div className="rounded-none overflow-hidden border border-white/10 h-72 sm:h-96 mt-8">
+            </span>{" "}
+            aux toitures de{" "}
+            <i className="font-serif italic font-normal tracking-[-0.01em]">chaume</i>{" "}
+            ancestrales, nous sculptons le{" "}
+            <i className="font-serif italic font-normal tracking-[-0.01em]">sanctuaire</i>{" "}
+            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-28 h-10 sm:h-14 md:h-16 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em]">
               <img
-                src="/images/image-pertinant/01-hero-et-architecture/08_allee_bungalows_porte_sculptee_4k.jpg"
-                alt="Allée et porte sculptée"
-                className="w-full h-full object-cover hover:scale-105 transition-transform duration-700"
-                loading="lazy"
+                src="/images/gm_02_jardin_patio_ombre.jpg"
+                alt="Patio ombragé et jardin tropical"
+                className="w-full h-full object-cover hover:scale-110 transition-transform duration-500 rounded-none"
               />
+            </span>{" "}
+            où l’esprit du Sahel respire, vit{" "}
+            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-28 h-10 sm:h-14 md:h-16 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em]">
+              <img
+                src="/images/booking-photos/booking_03_209378677.jpg"
+                alt="Piscine turquoise et transats"
+                className="w-full h-full object-cover hover:scale-110 transition-transform duration-500 rounded-none"
+              />
+            </span>{" "}
+            &amp; s’épanouit
+          </h2>
+
+          {/* Grille Narrative & Chiffres Clés (Inspirée du layout Stellar Management) */}
+          <div className="mt-20 sm:mt-28 pt-16 border-t border-stone-200 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+            <div className="lg:col-span-6 space-y-6">
+              <span className="inline-block text-[11px] font-mono uppercase tracking-[0.2em] text-stone-600 bg-stone-100 px-3 py-1 rounded-none border border-stone-200">
+                Patrimoine &amp; Confort
+              </span>
+              <p className="text-stone-700 text-base sm:text-lg leading-relaxed font-light">
+                Érigée au cœur du quartier historique de Dapoya à Ouagadougou, la Résidence Hôtel Lwili réinvente l’art de vivre sahélien. Loin des standards hôteliers en béton, notre sanctuaire associe l’architecture bioclimatique des concessions voltaïques, la fraîcheur naturelle des toitures de chaume coniques et la noblesse de l’artisanat burkinabé.
+              </p>
+              <div className="pt-2">
+                <Link
+                  to="/chambres"
+                  className="inline-flex items-center gap-2 px-6 py-3.5 bg-[#181513] text-white hover:bg-stone-800 transition-colors font-medium text-xs font-mono uppercase tracking-wider rounded-none shadow-sm"
+                >
+                  <span>Explorer les chambres &amp; pavillons</span>
+                  <ArrowUpRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 grid grid-cols-2 gap-8 border-l border-stone-200 pl-0 lg:pl-12">
+              <div>
+                <span className="block text-4xl sm:text-5xl font-sans font-medium text-[#181513] tracking-tight">100%</span>
+                <span className="text-xs font-mono uppercase tracking-wider text-stone-500 mt-2 block">Terre cuite &amp; Matériaux Nobles</span>
+              </div>
+              <div>
+                <span className="block text-4xl sm:text-5xl font-sans font-medium text-[#181513] tracking-tight">24/7</span>
+                <span className="text-xs font-mono uppercase tracking-wider text-stone-500 mt-2 block">Sérénité &amp; Gardiennage</span>
+              </div>
+              <div>
+                <span className="block text-4xl sm:text-5xl font-sans font-medium text-[#181513] tracking-tight">~10 min</span>
+                <span className="text-xs font-mono uppercase tracking-wider text-stone-500 mt-2 block">Aéroport International OUA</span>
+              </div>
+              <div>
+                <span className="block text-4xl sm:text-5xl font-sans font-medium text-[#181513] tracking-tight">7.8 / 10</span>
+                <span className="text-xs font-mono uppercase tracking-wider text-stone-500 mt-2 block">Note Moyenne Voyageurs</span>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3. APERÇU DES 3 PILIERS DE L'EXPÉRIENCE */}
-      <section className="py-20 px-6 sm:px-10 max-w-7xl mx-auto border-t border-white/10">
-        <div className="text-center max-w-2xl mx-auto mb-16">
-          <span className="text-xs font-mono uppercase tracking-[0.2em] text-amber-400 block mb-2">
-            L'Expérience Lwili
-          </span>
-          <h2 className="text-3xl sm:text-5xl font-serif text-white">L'art de vivre sahélien</h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="bg-stone-900/50 border border-white/10 rounded-none p-8 hover:border-amber-400/40 transition-all duration-300 flex flex-col justify-between">
-            <div>
-              <div className="w-12 h-12 rounded-none bg-amber-400/10 text-amber-400 flex items-center justify-center mb-6 border border-amber-400/20">
-                <Utensils className="w-6 h-6" />
-              </div>
-              <h3 className="text-xl font-serif text-white mb-3">Table Gourmande & Paillotes</h3>
-              <p className="text-stone-300 text-sm leading-relaxed font-light mb-6">
-                Petits-déjeuners tropicaux complets, jus naturels de fruits locaux, spécialités du terroir et bar extérieur sous les arbres pour des soirées conviviales.
-              </p>
-            </div>
-            <Link to="/chambres" className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-300 hover:text-white uppercase tracking-wider">
-              <span>Découvrir</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
+      {/* 3. APERÇU DES 3 PILIERS DE L'EXPÉRIENCE (FOND ÉLÉGANT IVOIRE CHAUD) */}
+      <section className="py-24 sm:py-32 px-6 sm:px-10 bg-[#faf8f5] text-[#181513] border-t border-stone-200">
+        <div className="max-w-7xl mx-auto">
+          <div className="text-center max-w-2xl mx-auto mb-16">
+            <span className="text-xs font-mono uppercase tracking-[0.2em] text-amber-700 block mb-2 font-medium">
+              L'Expérience Lwili
+            </span>
+            <h2 className="text-3xl sm:text-5xl font-serif text-[#181513] font-normal">L'art de vivre sahélien</h2>
           </div>
 
-          <div className="bg-stone-900/50 border border-white/10 rounded-none p-8 hover:border-amber-400/40 transition-all duration-300 flex flex-col justify-between">
-            <div>
-              <div className="w-12 h-12 rounded-none bg-amber-400/10 text-amber-400 flex items-center justify-center mb-6 border border-amber-400/20">
-                <Palette className="w-6 h-6" />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <div className="bg-white border border-stone-200 rounded-none p-8 hover:border-[#181513]/40 shadow-sm transition-all duration-300 flex flex-col justify-between">
+              <div>
+                <div className="w-12 h-12 rounded-none bg-amber-50 text-amber-800 flex items-center justify-center mb-6 border border-amber-200/60">
+                  <Utensils className="w-6 h-6" />
+                </div>
+                <h3 className="text-xl font-serif text-[#181513] mb-3">Table Gourmande &amp; Paillotes</h3>
+                <p className="text-stone-600 text-sm leading-relaxed font-light mb-6">
+                  Petits-déjeuners tropicaux complets, jus naturels de fruits locaux, spécialités du terroir et bar extérieur sous les arbres pour des soirées conviviales.
+                </p>
               </div>
-              <h3 className="text-xl font-serif text-white mb-3">Galerie d’Art & Bronzes</h3>
-              <p className="text-stone-300 text-sm leading-relaxed font-light mb-6">
-                Exposition permanente de statues en bronze coulé à la cire perdue, portes Dogon monumentales et peintures contemporaines d’artistes burkinabés.
-              </p>
+              <Link to="/chambres" className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-800 hover:text-black uppercase tracking-wider font-medium">
+                <span>Découvrir</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
-            <Link to="/chambres" className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-300 hover:text-white uppercase tracking-wider">
-              <span>Explorer la galerie</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
 
-          <div className="bg-stone-900/50 border border-white/10 rounded-none p-8 hover:border-amber-400/40 transition-all duration-300 flex flex-col justify-between">
-            <div>
-              <div className="w-12 h-12 rounded-none bg-amber-400/10 text-amber-400 flex items-center justify-center mb-6 border border-amber-400/20">
-                <Compass className="w-6 h-6" />
+            <div className="bg-white border border-stone-200 rounded-none p-8 hover:border-[#181513]/40 shadow-sm transition-all duration-300 flex flex-col justify-between">
+              <div>
+                <div className="w-12 h-12 rounded-none bg-amber-50 text-amber-800 flex items-center justify-center mb-6 border border-amber-200/60">
+                  <Palette className="w-6 h-6" />
+                </div>
+                <h3 className="text-xl font-serif text-[#181513] mb-3">Galerie d’Art &amp; Bronzes</h3>
+                <p className="text-stone-600 text-sm leading-relaxed font-light mb-6">
+                  Exposition permanente de statues en bronze coulé à la cire perdue, portes Dogon monumentales et peintures contemporaines d’artistes burkinabés.
+                </p>
               </div>
-              <h3 className="text-xl font-serif text-white mb-3">Rooftop & Coucher de Soleil</h3>
-              <p className="text-stone-300 text-sm leading-relaxed font-light mb-6">
-                Terrasse panoramique sur les toits pour admirer les spectaculaires crépuscules dorés du Sahel et la canopée arborée du quartier résidentiel.
-              </p>
+              <Link to="/chambres" className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-800 hover:text-black uppercase tracking-wider font-medium">
+                <span>Explorer la galerie</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
-            <Link to="/reservation" className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-300 hover:text-white uppercase tracking-wider">
-              <span>Planifier un séjour</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
+
+            <div className="bg-white border border-stone-200 rounded-none p-8 hover:border-[#181513]/40 shadow-sm transition-all duration-300 flex flex-col justify-between">
+              <div>
+                <div className="w-12 h-12 rounded-none bg-amber-50 text-amber-800 flex items-center justify-center mb-6 border border-amber-200/60">
+                  <Compass className="w-6 h-6" />
+                </div>
+                <h3 className="text-xl font-serif text-[#181513] mb-3">Rooftop &amp; Coucher de Soleil</h3>
+                <p className="text-stone-600 text-sm leading-relaxed font-light mb-6">
+                  Terrasse panoramique sur les toits pour admirer les spectaculaires crépuscules dorés du Sahel et la canopée arborée du quartier résidentiel.
+                </p>
+              </div>
+              <Link to="/reservation" className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-800 hover:text-black uppercase tracking-wider font-medium">
+                <span>Planifier un séjour</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* FOOTER RAFFINÉ */}
-      <footer className="border-t border-white/10 py-12 px-6 sm:px-10 max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6 text-xs font-mono text-stone-400">
-        <div>
-          <span className="font-serif text-lg text-white font-normal block mb-1">Hôtel Lwili</span>
-          <span>Ouagadougou, Burkina Faso • Coordonnées : 12.3821° N, -1.5220° W</span>
-        </div>
-        <div className="flex items-center gap-6">
-          <Link to="/" className="hover:text-amber-300 transition-colors">Accueil</Link>
-          <Link to="/chambres" className="hover:text-amber-300 transition-colors">Chambres</Link>
-          <Link to="/reservation" className="hover:text-amber-300 transition-colors">Réservation</Link>
+      {/* FOOTER NOIR ÉLÉGANT STELLAR STYLE */}
+      <footer className="bg-[#181513] border-t border-stone-800 py-16 px-6 sm:px-12 text-xs font-mono text-stone-400">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-8">
+          <div>
+            <span className="font-serif text-2xl text-white font-normal block mb-2">Hôtel Lwili</span>
+            <span>12-63 Avenue Sacré-Cœur de Dapoya • Ouagadougou, Burkina Faso</span>
+            <span className="block mt-1 text-stone-500">Coordonnées GPS : 12.3821° N, -1.5220° W</span>
+          </div>
+          <div className="flex items-center gap-8">
+            <Link to="/" className="text-stone-300 hover:text-white transition-colors">Accueil</Link>
+            <Link to="/chambres" className="text-stone-300 hover:text-white transition-colors">Chambres</Link>
+            <Link to="/reservation" className="text-stone-300 hover:text-white transition-colors">Réservation</Link>
+          </div>
         </div>
       </footer>
     </div>

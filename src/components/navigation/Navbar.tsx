@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, forwardRef } from "react"
 import { Link, useRouterState } from "@tanstack/react-router"
 import { ArrowUpRight } from "lucide-react"
+import gsap from "gsap"
 
 interface NavbarProps {
   isVisible?: boolean
@@ -73,23 +74,58 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
   const navRef = (forwardedRef as React.RefObject<HTMLElement>) || localRef
   const [activeDropdown, setActiveDropdown] = useState<DropdownKey>(null)
   const [isScrolled, setIsScrolled] = useState(false)
+  const [isNavHidden, setIsNavHidden] = useState(false)
+  const lastScrollY = useRef(0)
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const routerState = useRouterState()
   const currentPath = routerState.location.pathname
 
-  // La navbar est 100% transparente au sommet de la hero section, et prend sa couleur immédiatement au scroll
+  // Gestion intelligente de la navbar (style Stellar Management) :
+  // 1. Transparente au sommet de la page (< 20px), fond sombre au scroll
+  // 2. Disparaît au scroll vers le bas (> 80px), réapparaît dès qu'on remonte un peu vers le haut
   useEffect(() => {
     const handleScroll = () => {
-      setIsScrolled(window.scrollY > 20)
+      const currentScrollY = window.scrollY
+      setIsScrolled(currentScrollY > 20)
+
+      // Toujours visible tout en haut ou si un menu déroulant est ouvert
+      if (currentScrollY <= 40 || activeDropdown) {
+        setIsNavHidden(false)
+        lastScrollY.current = currentScrollY
+        return
+      }
+
+      const diff = currentScrollY - lastScrollY.current
+
+      // Scroll vers le bas de plus de 8px -> masquer
+      if (diff > 8 && currentScrollY > 80) {
+        setIsNavHidden(true)
+      }
+      // Scroll vers le haut même léger (< -6px) -> réapparaître immédiatement
+      else if (diff < -6) {
+        setIsNavHidden(false)
+      }
+
+      lastScrollY.current = currentScrollY
     }
 
-    handleScroll()
     window.addEventListener("scroll", handleScroll, { passive: true })
 
     return () => {
       window.removeEventListener("scroll", handleScroll)
     }
-  }, [])
+  }, [activeDropdown])
+
+  // Animation fluide de masquage / réapparition via GSAP (yPercent)
+  useEffect(() => {
+    if (!navRef.current) return
+    gsap.to(navRef.current, {
+      yPercent: isNavHidden ? -105 : 0,
+      duration: 0.35,
+      ease: "power2.out",
+      force3D: true,
+    })
+  }, [isNavHidden, navRef])
 
   const handleMouseEnter = (key: DropdownKey) => {
     if (closeTimeoutRef.current) {
