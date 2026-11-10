@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, useCallback } from "react"
+import gsap from "gsap"
 
 interface IntroCurtainProps {
-  onProgress?: (progress: number) => void
   onFinished: () => void
 }
 
-const TARGET_SCROLL_DELTA = 380 // Distance de geste pour ouvrir le rideau en douceur
+const TARGET_SCROLL_DELTA = 340 // Distance de geste pour ouvrir le rideau en douceur
 
-export function IntroCurtain({ onProgress, onFinished }: IntroCurtainProps) {
+export function IntroCurtain({ onFinished }: IntroCurtainProps) {
   const [isDeactivated, setIsDeactivated] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const leftPanelRef = useRef<HTMLDivElement>(null)
@@ -20,62 +20,71 @@ export function IntroCurtain({ onProgress, onFinished }: IntroCurtainProps) {
   const touchStartY = useRef(0)
 
   // Mise à jour cinématique directe sur le GPU Compositor (60 FPS constants)
-  const applyStyles = useCallback(
-    (progress: number) => {
-      const clamped = Math.min(1, Math.max(0, progress))
+  const applyStyles = useCallback((progress: number) => {
+    const clamped = Math.min(1, Math.max(0, progress))
 
-      // 1. Les battants gauche et droit emportent chacun leur moitié d'image et de texte
-      if (leftPanelRef.current) {
-        leftPanelRef.current.style.transform = `translate3d(${-clamped * 102}%, 0, 0)`
-      }
-      if (rightPanelRef.current) {
-        rightPanelRef.current.style.transform = `translate3d(${clamped * 102}%, 0, 0)`
-      }
+    // 1. Les battants gauche et droit emportent chacun leur moitié d'image et de texte vers l'extérieur
+    if (leftPanelRef.current) {
+      leftPanelRef.current.style.transform = `translate3d(${-clamped * 102}%, 0, 0)`
+    }
+    if (rightPanelRef.current) {
+      rightPanelRef.current.style.transform = `translate3d(${clamped * 102}%, 0, 0)`
+    }
 
-      // 2. L'indicateur de défilement central s'estompe dès le début de l'ouverture
-      if (scrollIndicatorRef.current) {
-        const indOpacity = Math.max(0, 1 - clamped * 4)
-        scrollIndicatorRef.current.style.opacity = indOpacity.toString()
-      }
+    // 2. L'indicateur de défilement central s'estompe dès le début de l'ouverture
+    if (scrollIndicatorRef.current) {
+      const indOpacity = Math.max(0, 1 - clamped * 4)
+      scrollIndicatorRef.current.style.opacity = indOpacity.toString()
+    }
+  }, [])
 
-      // 3. Notifier le parent pour faire apparaître la navbar et le hero content après l'ouverture
-      if (onProgress) {
-        onProgress(clamped)
-      }
-    },
-    [onProgress]
-  )
-
-  // Désactivation totale de l'animation une fois ouverte
+  // Désactivation totale de l'animation une fois terminée avec sortie cinématique soyeuse
   const completeAnimation = useCallback(() => {
     if (isFinishedRef.current) return
     isFinishedRef.current = true
 
     // Déverrouiller et synchroniser le défilement fluide Lenis
-    const win = window as unknown as {
-      __lenis?: {
-        scrollTo: (t: number, o?: { immediate: boolean }) => void
-        start: () => void
+    const unlockScroll = () => {
+      document.documentElement.style.overflow = ""
+      document.documentElement.style.height = ""
+      document.body.style.overflow = ""
+      document.body.style.height = ""
+      window.scrollTo(0, 0)
+
+      const win = window as unknown as {
+        __lenis?: {
+          scrollTo: (t: number, o?: { immediate: boolean }) => void
+          start: () => void
+        }
       }
-    }
-    if (win.__lenis) {
-      win.__lenis.scrollTo(0, { immediate: true })
-      win.__lenis.start()
-    }
+      if (win.__lenis) {
+        win.__lenis.scrollTo(0, { immediate: true })
+        win.__lenis.start()
+      }
 
-    document.documentElement.style.overflow = ""
-    document.body.style.overflow = ""
-    window.scrollTo(0, 0)
-
-    // Notifier le parent (progress = 1.0)
-    if (onProgress) {
-      onProgress(1)
+      setIsDeactivated(true)
+      onFinished()
     }
 
-    // Disparition et démontage définitif du rideau
-    setIsDeactivated(true)
-    onFinished()
-  }, [onFinished, onProgress])
+    // Animer la sortie des deux battants vers les côtés
+    if (leftPanelRef.current && rightPanelRef.current) {
+      gsap.to(leftPanelRef.current, {
+        xPercent: -105,
+        duration: 0.45,
+        ease: "power2.out",
+        force3D: true,
+      })
+      gsap.to(rightPanelRef.current, {
+        xPercent: 105,
+        duration: 0.45,
+        ease: "power2.out",
+        force3D: true,
+        onComplete: unlockScroll,
+      })
+    } else {
+      unlockScroll()
+    }
+  }, [onFinished])
 
   // Clic ou déclenchement assisté : ouverture fluide jusqu'à la fin
   const triggerSmoothOpen = useCallback(() => {
@@ -113,36 +122,50 @@ export function IntroCurtain({ onProgress, onFinished }: IntroCurtainProps) {
     }
   }, [completeAnimation])
 
-  // Gestion des gestes de défilement (Wheel, Touch, Key)
+  // Gestion des gestes de défilement avec verrouillage absolu de la page sous-jacente
   useEffect(() => {
     if (isDeactivated) return
 
     // Mettre en pause Lenis tant que le rideau est actif
-    const win = window as unknown as {
-      __lenis?: {
-        stop: () => void
-        scrollTo: (t: number, o?: { immediate: boolean }) => void
-        start: () => void
+    const pauseLenis = () => {
+      const win = window as unknown as {
+        __lenis?: {
+          stop: () => void
+          scrollTo: (t: number, o?: { immediate: boolean }) => void
+          start: () => void
+        }
+      }
+      if (win.__lenis) {
+        win.__lenis.stop()
+        win.__lenis.scrollTo(0, { immediate: true })
       }
     }
-    if (win.__lenis) {
-      win.__lenis.stop()
-      win.__lenis.scrollTo(0, { immediate: true })
-    }
 
+    pauseLenis()
+    const timer1 = setTimeout(pauseLenis, 60)
+    const timer2 = setTimeout(pauseLenis, 180)
+
+    // Verrouiller strictement le défilement de la page au sommet exact (0px)
     const origHtmlOverflow = document.documentElement.style.overflow
+    const origHtmlHeight = document.documentElement.style.height
     const origBodyOverflow = document.body.style.overflow
+    const origBodyHeight = document.body.style.height
+
     document.documentElement.style.overflow = "hidden"
+    document.documentElement.style.height = "100%"
     document.body.style.overflow = "hidden"
+    document.body.style.height = "100%"
     window.scrollTo(0, 0)
 
-    // État initial
+    // État initial fermé
     applyStyles(0)
 
     const handleWheel = (e: WheelEvent) => {
       if (animatingRef.current || isFinishedRef.current) return
+      // Bloquer tout défilement de la page en dessous pendant l'animation du rideau
       e.preventDefault()
       e.stopPropagation()
+      window.scrollTo(0, 0)
 
       accumulatedDelta.current += e.deltaY
       if (accumulatedDelta.current < 0) accumulatedDelta.current = 0
@@ -201,11 +224,12 @@ export function IntroCurtain({ onProgress, onFinished }: IntroCurtainProps) {
     window.addEventListener("keydown", handleKeyDown)
 
     return () => {
-      if (win.__lenis) {
-        win.__lenis.start()
-      }
+      clearTimeout(timer1)
+      clearTimeout(timer2)
       document.documentElement.style.overflow = origHtmlOverflow
+      document.documentElement.style.height = origHtmlHeight
       document.body.style.overflow = origBodyOverflow
+      document.body.style.height = origBodyHeight
       window.removeEventListener("wheel", handleWheel)
       window.removeEventListener("touchstart", handleTouchStart)
       window.removeEventListener("touchmove", handleTouchMove)
@@ -227,15 +251,15 @@ export function IntroCurtain({ onProgress, onFinished }: IntroCurtainProps) {
       tabIndex={0}
       aria-label="Cliquer ou faire défiler pour entrer et découvrir l'Hôtel Lwili"
     >
-      {/* 1. Battant Gauche (0 à 50% de l'écran) : emporte la moitié gauche de l'image et du texte vers la gauche */}
+      {/* 1. Battant Gauche (0 à 50% de l'écran) : emporte la moitié gauche de l'image et du texte vers la gauche sans aucune bande sombre */}
       <div
         ref={leftPanelRef}
-        className="absolute top-0 left-0 w-[calc(50%+1px)] h-full overflow-hidden bg-stone-950 will-change-transform border-r border-amber-950/20"
+        className="absolute top-0 left-0 w-1/2 h-full overflow-hidden bg-stone-950 will-change-transform"
         style={{ transform: "translate3d(0%, 0, 0)" }}
       >
         {/* Conteneur Pleine Largeur calé à gauche */}
         <div className="absolute top-0 left-0 w-[100vw] h-full pointer-events-none select-none">
-          {/* Motif traditionnel Lwili */}
+          {/* Motif traditionnel Lwili avec voile uniforme 65% (sans dégradé sombre au centre) */}
           <div
             className="absolute inset-0 bg-repeat bg-center"
             style={{
@@ -243,7 +267,7 @@ export function IntroCurtain({ onProgress, onFinished }: IntroCurtainProps) {
               backgroundSize: "280px auto",
             }}
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/60 to-black/75" />
+          <div className="absolute inset-0 bg-black/65" />
 
           {/* Moitié Gauche du Titre Imposant */}
           <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
@@ -263,15 +287,15 @@ export function IntroCurtain({ onProgress, onFinished }: IntroCurtainProps) {
         </div>
       </div>
 
-      {/* 2. Battant Droit (50% à 100% de l'écran) : emporte la moitié droite de l'image et du texte vers la droite */}
+      {/* 2. Battant Droit (50% à 100% de l'écran) : emporte la moitié droite de l'image et du texte vers la droite sans aucune bande sombre */}
       <div
         ref={rightPanelRef}
-        className="absolute top-0 right-0 w-[calc(50%+1px)] h-full overflow-hidden bg-stone-950 will-change-transform border-l border-amber-950/20"
+        className="absolute top-0 right-0 w-1/2 h-full overflow-hidden bg-stone-950 will-change-transform"
         style={{ transform: "translate3d(0%, 0, 0)" }}
       >
         {/* Conteneur Pleine Largeur calé à droite */}
         <div className="absolute top-0 right-0 w-[100vw] h-full pointer-events-none select-none">
-          {/* Motif traditionnel Lwili */}
+          {/* Motif traditionnel Lwili avec voile uniforme 65% (sans dégradé sombre au centre) */}
           <div
             className="absolute inset-0 bg-repeat bg-center"
             style={{
@@ -279,7 +303,7 @@ export function IntroCurtain({ onProgress, onFinished }: IntroCurtainProps) {
               backgroundSize: "280px auto",
             }}
           />
-          <div className="absolute inset-0 bg-gradient-to-l from-black/80 via-black/60 to-black/75" />
+          <div className="absolute inset-0 bg-black/65" />
 
           {/* Moitié Droite du Titre Imposant */}
           <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
@@ -299,7 +323,7 @@ export function IntroCurtain({ onProgress, onFinished }: IntroCurtainProps) {
         </div>
       </div>
 
-      {/* 3. Indicateur de Défilement (S'estompe au scroll pour laisser l'ouverture parfaitement dégagée) */}
+      {/* 3. Indicateur de Défilement (S'estompe dès le début du geste pour laisser l'ouverture dégagée) */}
       <div
         ref={scrollIndicatorRef}
         className="absolute bottom-10 inset-x-0 flex flex-col items-center justify-center pointer-events-none z-10 text-white/80 transition-opacity"

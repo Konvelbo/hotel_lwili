@@ -3,6 +3,7 @@ import { IntroCurtain } from "./IntroCurtain"
 import { HeroBackground, HERO_SLIDES, type SlideData } from "./HeroBackground"
 import { HeroContent } from "./HeroContent"
 import { Navbar } from "../navigation/Navbar"
+import gsap from "gsap"
 
 export function HeroSection() {
   const [isCurtainActive, setIsCurtainActive] = useState(true)
@@ -11,37 +12,45 @@ export function HeroSection() {
   const navbarRef = useRef<HTMLElement>(null)
   const heroContentRef = useRef<HTMLDivElement>(null)
 
-  // Progression de l'ouverture : le background 4K apparaît d'abord en plein écran à travers la fente,
-  // puis la navbar et le hero content glissent délicatement en place à la fin de la séparation
-  const handleCurtainProgress = useCallback((progress: number) => {
-    // Avant 65% d'ouverture, seul le background (photo 4K) est visible à travers la séparation
-    // À partir de 65%, la navbar descend doucement du haut et le texte de la page apparaît
-    const appearProgress = Math.min(1, Math.max(0, (progress - 0.65) / 0.35))
-
-    if (navbarRef.current) {
-      navbarRef.current.style.opacity = appearProgress.toString()
-      navbarRef.current.style.transform = `translate3d(0, ${(1 - appearProgress) * -80}px, 0)`
-      navbarRef.current.style.pointerEvents = appearProgress > 0.8 ? "auto" : "none"
-    }
-
-    if (heroContentRef.current) {
-      heroContentRef.current.style.opacity = appearProgress.toString()
-      heroContentRef.current.style.transform = `translate3d(0, ${(1 - appearProgress) * 40}px, 0)`
-      heroContentRef.current.style.pointerEvents = appearProgress > 0.8 ? "auto" : "none"
-    }
-  }, [])
-
+  // À la fin du scroll : apparition douce de la navbar (descend du haut) et des textes (montent du bas)
   const handleCurtainFinished = useCallback(() => {
     setIsCurtainActive(false)
+
+    // Animation d'apparition de la navbar qui quitte du haut pour venir à sa position initiale
     if (navbarRef.current) {
-      navbarRef.current.style.opacity = "1"
-      navbarRef.current.style.transform = "translate3d(0, 0, 0)"
-      navbarRef.current.style.pointerEvents = "auto"
+      gsap.fromTo(
+        navbarRef.current,
+        { y: -80, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.9,
+          ease: "power3.out",
+          force3D: true,
+          onComplete: () => {
+            if (navbarRef.current) navbarRef.current.style.pointerEvents = "auto"
+          },
+        }
+      )
     }
+
+    // Animation d'apparition des textes et du widget en bas
     if (heroContentRef.current) {
-      heroContentRef.current.style.opacity = "1"
-      heroContentRef.current.style.transform = "translate3d(0, 0, 0)"
-      heroContentRef.current.style.pointerEvents = "auto"
+      gsap.fromTo(
+        heroContentRef.current,
+        { y: 40, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.9,
+          delay: 0.1,
+          ease: "power3.out",
+          force3D: true,
+          onComplete: () => {
+            if (heroContentRef.current) heroContentRef.current.style.pointerEvents = "auto"
+          },
+        }
+      )
     }
   }, [])
 
@@ -50,23 +59,22 @@ export function HeroSection() {
       {/* 1. Le Carrousel Plein Écran 4K avec Swipe Right Ultra-Fluide */}
       <HeroBackground onSlideChange={(slide) => setCurrentSlide(slide)} />
 
-      {/* 2. Le Contenu de la Hero Section (Apparaît doucement après la séparation) */}
+      {/* 2. Le Contenu de la Hero Section (Apparaît à la fin de l'ouverture du rideau) */}
       <HeroContent
         ref={heroContentRef}
         isVisible={!isCurtainActive}
         currentSlide={currentSlide}
       />
 
-      {/* 3. La Navbar Flottante (Descend doucement après la séparation, 100% transparente sur le Hero) */}
+      {/* 3. La Navbar Flottante (Apparaît à la fin en quittant du haut, 100% transparente au sommet) */}
       <Navbar
         ref={navbarRef}
         isVisible={!isCurtainActive}
       />
 
-      {/* 4. Le Rideau d'Ouverture Lwili (L'image ET le texte se séparent en deux !) */}
+      {/* 4. Le Rideau d'Ouverture Lwili (Sans bande noire centrale, se sépare en deux) */}
       {isCurtainActive && (
         <IntroCurtain
-          onProgress={handleCurtainProgress}
           onFinished={handleCurtainFinished}
         />
       )}
