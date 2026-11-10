@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, useCallback } from "react"
 
 interface IntroCurtainProps {
+  onProgress?: (progress: number) => void
   onFinished: () => void
 }
 
 const TARGET_SCROLL_DELTA = 380 // Distance de geste pour ouvrir le rideau en douceur
 
-export function IntroCurtain({ onFinished }: IntroCurtainProps) {
+export function IntroCurtain({ onProgress, onFinished }: IntroCurtainProps) {
   const [isDeactivated, setIsDeactivated] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const leftPanelRef = useRef<HTMLDivElement>(null)
   const rightPanelRef = useRef<HTMLDivElement>(null)
-  const centerContentRef = useRef<HTMLDivElement>(null)
   const scrollIndicatorRef = useRef<HTMLDivElement>(null)
 
   const accumulatedDelta = useRef(0)
@@ -19,26 +19,32 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
   const isFinishedRef = useRef(false)
   const touchStartY = useRef(0)
 
-  // Mise à jour directe sur le GPU Compositor (60 FPS constants, sans lag)
-  const applyStyles = useCallback((progress: number) => {
-    const clamped = Math.min(1, Math.max(0, progress))
+  // Mise à jour cinématique directe sur le GPU Compositor (60 FPS constants)
+  const applyStyles = useCallback(
+    (progress: number) => {
+      const clamped = Math.min(1, Math.max(0, progress))
 
-    if (leftPanelRef.current) {
-      leftPanelRef.current.style.transform = `translate3d(${-clamped * 101}%, 0, 0)`
-    }
-    if (rightPanelRef.current) {
-      rightPanelRef.current.style.transform = `translate3d(${clamped * 101}%, 0, 0)`
-    }
-    if (centerContentRef.current) {
-      const textOpacity = Math.max(0, 1 - clamped * 2.5)
-      centerContentRef.current.style.opacity = textOpacity.toString()
-      centerContentRef.current.style.transform = `translate3d(0, ${-clamped * 45}px, 0)`
-    }
-    if (scrollIndicatorRef.current) {
-      const indOpacity = Math.max(0, 1 - clamped * 3.5)
-      scrollIndicatorRef.current.style.opacity = indOpacity.toString()
-    }
-  }, [])
+      // 1. Les battants gauche et droit emportent chacun leur moitié d'image et de texte
+      if (leftPanelRef.current) {
+        leftPanelRef.current.style.transform = `translate3d(${-clamped * 102}%, 0, 0)`
+      }
+      if (rightPanelRef.current) {
+        rightPanelRef.current.style.transform = `translate3d(${clamped * 102}%, 0, 0)`
+      }
+
+      // 2. L'indicateur de défilement central s'estompe dès le début de l'ouverture
+      if (scrollIndicatorRef.current) {
+        const indOpacity = Math.max(0, 1 - clamped * 4)
+        scrollIndicatorRef.current.style.opacity = indOpacity.toString()
+      }
+
+      // 3. Notifier le parent pour faire apparaître la navbar et le hero content après l'ouverture
+      if (onProgress) {
+        onProgress(clamped)
+      }
+    },
+    [onProgress]
+  )
 
   // Désactivation totale de l'animation une fois ouverte
   const completeAnimation = useCallback(() => {
@@ -46,7 +52,12 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     isFinishedRef.current = true
 
     // Déverrouiller et synchroniser le défilement fluide Lenis
-    const win = window as unknown as { __lenis?: { scrollTo: (t: number, o?: { immediate: boolean }) => void; start: () => void } }
+    const win = window as unknown as {
+      __lenis?: {
+        scrollTo: (t: number, o?: { immediate: boolean }) => void
+        start: () => void
+      }
+    }
     if (win.__lenis) {
       win.__lenis.scrollTo(0, { immediate: true })
       win.__lenis.start()
@@ -56,10 +67,15 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     document.body.style.overflow = ""
     window.scrollTo(0, 0)
 
+    // Notifier le parent (progress = 1.0)
+    if (onProgress) {
+      onProgress(1)
+    }
+
     // Disparition et démontage définitif du rideau
     setIsDeactivated(true)
     onFinished()
-  }, [onFinished])
+  }, [onFinished, onProgress])
 
   // Clic ou déclenchement assisté : ouverture fluide jusqu'à la fin
   const triggerSmoothOpen = useCallback(() => {
@@ -68,7 +84,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
 
     const startProgress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
     const startTime = performance.now()
-    const duration = 750 // 750ms cinématique
+    const duration = 750
 
     const animate = (currentTime: number) => {
       const elapsed = currentTime - startTime
@@ -102,7 +118,13 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     if (isDeactivated) return
 
     // Mettre en pause Lenis tant que le rideau est actif
-    const win = window as unknown as { __lenis?: { stop: () => void; scrollTo: (t: number, o?: { immediate: boolean }) => void; start: () => void } }
+    const win = window as unknown as {
+      __lenis?: {
+        stop: () => void
+        scrollTo: (t: number, o?: { immediate: boolean }) => void
+        start: () => void
+      }
+    }
     if (win.__lenis) {
       win.__lenis.stop()
       win.__lenis.scrollTo(0, { immediate: true })
@@ -114,9 +136,13 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     document.body.style.overflow = "hidden"
     window.scrollTo(0, 0)
 
+    // État initial
+    applyStyles(0)
+
     const handleWheel = (e: WheelEvent) => {
       if (animatingRef.current || isFinishedRef.current) return
       e.preventDefault()
+      e.stopPropagation()
 
       accumulatedDelta.current += e.deltaY
       if (accumulatedDelta.current < 0) accumulatedDelta.current = 0
@@ -135,6 +161,8 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
 
     const handleTouchMove = (e: TouchEvent) => {
       if (animatingRef.current || isFinishedRef.current) return
+      e.preventDefault()
+      e.stopPropagation()
 
       const currentY = e.touches[0].clientY
       const diff = touchStartY.current - currentY
@@ -199,59 +227,79 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       tabIndex={0}
       aria-label="Cliquer ou faire défiler pour entrer et découvrir l'Hôtel Lwili"
     >
-      {/* Moitié Gauche du Rideau Lwili */}
+      {/* 1. Battant Gauche (0 à 50% de l'écran) : emporte la moitié gauche de l'image et du texte vers la gauche */}
       <div
         ref={leftPanelRef}
-        className="absolute top-0 left-0 w-1/2 h-full overflow-hidden bg-stone-950 will-change-transform border-r border-amber-950/20"
+        className="absolute top-0 left-0 w-[calc(50%+1px)] h-full overflow-hidden bg-stone-950 will-change-transform border-r border-amber-950/20"
         style={{ transform: "translate3d(0%, 0, 0)" }}
       >
-        <div
-          className="absolute top-0 left-0 w-[200vw] h-full bg-repeat bg-center"
-          style={{
-            backgroundImage: "url('/images/lwili-pattern.png')",
-            backgroundSize: "280px auto",
-          }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/60 to-black/75" />
+        {/* Conteneur Pleine Largeur calé à gauche */}
+        <div className="absolute top-0 left-0 w-[100vw] h-full pointer-events-none select-none">
+          {/* Motif traditionnel Lwili */}
+          <div
+            className="absolute inset-0 bg-repeat bg-center"
+            style={{
+              backgroundImage: "url('/images/lwili-pattern.png')",
+              backgroundSize: "280px auto",
+            }}
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/60 to-black/75" />
+
+          {/* Moitié Gauche du Titre Imposant */}
+          <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
+            <h1 className="font-serif text-white tracking-[-0.04em] leading-none drop-shadow-[0_20px_45px_rgba(0,0,0,0.95)] max-w-6xl flex flex-wrap items-baseline justify-center gap-x-4 sm:gap-x-6 gap-y-2">
+              <span className="font-medium text-7xl sm:text-9xl md:text-[10rem] lg:text-[12rem] xl:text-[14rem] text-white">
+                Lwili
+              </span>
+              <span className="italic font-light text-amber-300 text-4xl sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl tracking-tight">
+                présente
+              </span>
+            </h1>
+
+            <p className="mt-6 sm:mt-8 text-base sm:text-xl md:text-2xl text-stone-200 font-sans max-w-2xl font-light tracking-wide px-4 drop-shadow-lg leading-relaxed">
+              L’élégance authentique d’un sanctuaire soudano-sahélien.
+            </p>
+          </div>
+        </div>
       </div>
 
-      {/* Moitié Droite du Rideau Lwili */}
+      {/* 2. Battant Droit (50% à 100% de l'écran) : emporte la moitié droite de l'image et du texte vers la droite */}
       <div
         ref={rightPanelRef}
-        className="absolute top-0 right-0 w-1/2 h-full overflow-hidden bg-stone-950 will-change-transform border-l border-amber-950/20"
+        className="absolute top-0 right-0 w-[calc(50%+1px)] h-full overflow-hidden bg-stone-950 will-change-transform border-l border-amber-950/20"
         style={{ transform: "translate3d(0%, 0, 0)" }}
       >
-        <div
-          className="absolute top-0 right-0 w-[200vw] h-full bg-repeat bg-center"
-          style={{
-            backgroundImage: "url('/images/lwili-pattern.png')",
-            backgroundSize: "280px auto",
-          }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-l from-black/80 via-black/60 to-black/75" />
+        {/* Conteneur Pleine Largeur calé à droite */}
+        <div className="absolute top-0 right-0 w-[100vw] h-full pointer-events-none select-none">
+          {/* Motif traditionnel Lwili */}
+          <div
+            className="absolute inset-0 bg-repeat bg-center"
+            style={{
+              backgroundImage: "url('/images/lwili-pattern.png')",
+              backgroundSize: "280px auto",
+            }}
+          />
+          <div className="absolute inset-0 bg-gradient-to-l from-black/80 via-black/60 to-black/75" />
+
+          {/* Moitié Droite du Titre Imposant */}
+          <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
+            <h1 className="font-serif text-white tracking-[-0.04em] leading-none drop-shadow-[0_20px_45px_rgba(0,0,0,0.95)] max-w-6xl flex flex-wrap items-baseline justify-center gap-x-4 sm:gap-x-6 gap-y-2">
+              <span className="font-medium text-7xl sm:text-9xl md:text-[10rem] lg:text-[12rem] xl:text-[14rem] text-white">
+                Lwili
+              </span>
+              <span className="italic font-light text-amber-300 text-4xl sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl tracking-tight">
+                présente
+              </span>
+            </h1>
+
+            <p className="mt-6 sm:mt-8 text-base sm:text-xl md:text-2xl text-stone-200 font-sans max-w-2xl font-light tracking-wide px-4 drop-shadow-lg leading-relaxed">
+              L’élégance authentique d’un sanctuaire soudano-sahélien.
+            </p>
+          </div>
+        </div>
       </div>
 
-      {/* Contenu Central Monumental : "Lwili présente" (Sans le badge supprimé, grand et imposant) */}
-      <div
-        ref={centerContentRef}
-        className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center select-none will-change-transform z-10"
-        style={{ opacity: 1, transform: "translate3d(0, 0, 0)" }}
-      >
-        <h1 className="font-serif text-white tracking-[-0.04em] leading-none drop-shadow-[0_20px_45px_rgba(0,0,0,0.95)] max-w-6xl flex flex-wrap items-baseline justify-center gap-x-4 sm:gap-x-6 gap-y-2">
-          <span className="font-medium text-7xl sm:text-9xl md:text-[10rem] lg:text-[12rem] xl:text-[14rem] text-white">
-            Lwili
-          </span>
-          <span className="italic font-light text-amber-300 text-4xl sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl tracking-tight">
-            présente
-          </span>
-        </h1>
-
-        <p className="mt-6 sm:mt-8 text-base sm:text-xl md:text-2xl text-stone-200 font-sans max-w-2xl font-light tracking-wide px-4 drop-shadow-lg leading-relaxed">
-          L’élégance authentique d’un sanctuaire soudano-sahélien.
-        </p>
-      </div>
-
-      {/* Indicateur de Défilement (0px radius strict) */}
+      {/* 3. Indicateur de Défilement (S'estompe au scroll pour laisser l'ouverture parfaitement dégagée) */}
       <div
         ref={scrollIndicatorRef}
         className="absolute bottom-10 inset-x-0 flex flex-col items-center justify-center pointer-events-none z-10 text-white/80 transition-opacity"

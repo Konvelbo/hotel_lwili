@@ -16,7 +16,7 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
         className="relative z-20 min-h-screen w-full px-8 sm:px-14 flex flex-col justify-end pb-12 sm:pb-16 pt-32 pointer-events-none font-sans will-change-transform"
         style={{
           opacity: isVisible ? 1 : 0,
-          transform: "translate3d(0, 0, 0)",
+          transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, 40px, 0)",
         }}
       >
         <div className="w-full flex flex-col lg:flex-row lg:items-end justify-between gap-10">

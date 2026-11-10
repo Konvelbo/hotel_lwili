@@ -117,7 +117,10 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
           ? "bg-stone-950/90 backdrop-blur-md border-b border-white/10 shadow-xl"
           : "bg-transparent border-b border-transparent shadow-none"
       }`}
-      style={{ opacity: isVisible ? 1 : 0 }}
+      style={{
+        opacity: isVisible ? 1 : 0,
+        transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, -80px, 0)",
+      }}
     >
       {/* Barre Principale de Navigation (Exact Layout Stellar) */}
       <div className="w-full px-8 sm:px-14 py-6 flex items-center justify-between">
