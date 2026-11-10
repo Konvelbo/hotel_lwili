@@ -11,21 +11,23 @@ export function HeroSection() {
 
   const navbarRef = useRef<HTMLElement>(null)
   const heroContentRef = useRef<HTMLDivElement>(null)
+  const hasRevealedRef = useRef(false)
 
-  // À la fin du scroll : apparition douce de la navbar (descend du haut) et des textes (montent du bas)
-  const handleCurtainFinished = useCallback(() => {
-    setIsCurtainActive(false)
+  // Apparition immédiate, ultra-fluide et sans saccade de la navbar et des textes
+  const handleStartReveal = useCallback(() => {
+    if (hasRevealedRef.current) return
+    hasRevealedRef.current = true
 
-    // Animation d'apparition de la navbar qui quitte du haut pour venir à sa position initiale
+    // Animation vive de la navbar qui descend à sa position initiale (0.32s)
     if (navbarRef.current) {
       gsap.fromTo(
         navbarRef.current,
-        { y: -80, opacity: 0 },
+        { y: -50, opacity: 0 },
         {
           y: 0,
           opacity: 1,
-          duration: 0.9,
-          ease: "power3.out",
+          duration: 0.32,
+          ease: "power2.out",
           force3D: true,
           onComplete: () => {
             if (navbarRef.current) navbarRef.current.style.pointerEvents = "auto"
@@ -34,17 +36,16 @@ export function HeroSection() {
       )
     }
 
-    // Animation d'apparition des textes et du widget en bas
+    // Animation vive des textes et du widget en bas (0.32s)
     if (heroContentRef.current) {
       gsap.fromTo(
         heroContentRef.current,
-        { y: 40, opacity: 0 },
+        { y: 25, opacity: 0 },
         {
           y: 0,
           opacity: 1,
-          duration: 0.9,
-          delay: 0.1,
-          ease: "power3.out",
+          duration: 0.32,
+          ease: "power2.out",
           force3D: true,
           onComplete: () => {
             if (heroContentRef.current) heroContentRef.current.style.pointerEvents = "auto"
@@ -52,6 +53,10 @@ export function HeroSection() {
         }
       )
     }
+  }, [])
+
+  const handleCurtainFinished = useCallback(() => {
+    setIsCurtainActive(false)
   }, [])
 
   return (
@@ -75,6 +80,7 @@ export function HeroSection() {
       {/* 4. Le Rideau d'Ouverture Lwili (Sans bande noire centrale, se sépare en deux) */}
       {isCurtainActive && (
         <IntroCurtain
+          onStartReveal={handleStartReveal}
           onFinished={handleCurtainFinished}
         />
       )}

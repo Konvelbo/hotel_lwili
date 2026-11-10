@@ -101,7 +101,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
   const handleMouseLeave = () => {
     closeTimeoutRef.current = setTimeout(() => {
       setActiveDropdown(null)
-    }, 180)
+    }, 140)
   }
 
   const dropdownData = activeDropdown ? DROPDOWNS[activeDropdown] : null
@@ -110,16 +110,16 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     <header
       ref={navRef}
       onMouseLeave={handleMouseLeave}
-      className={`fixed top-0 inset-x-0 z-40 transition-all duration-500 font-sans ${
+      className={`fixed top-0 inset-x-0 z-40 transition-colors duration-200 font-sans ${
         activeDropdown
-          ? "bg-black/95 backdrop-blur-2xl border-b border-white/10"
+          ? "bg-stone-950/98 border-b border-white/10"
           : isScrolled
-          ? "bg-stone-950/90 backdrop-blur-md border-b border-white/10 shadow-xl"
+          ? "bg-stone-950/95 border-b border-white/10 shadow-xl"
           : "bg-transparent border-b border-transparent shadow-none"
       }`}
       style={{
         opacity: isVisible ? 1 : 0,
-        transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, -80px, 0)",
+        transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, -60px, 0)",
       }}
     >
       {/* Barre Principale de Navigation (Exact Layout Stellar) */}
@@ -196,11 +196,11 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
         </div>
       </div>
 
-      {/* MEGA-MENU DEROULANT AU HOVER (Exact Animation Stellar Management) */}
+      {/* MEGA-MENU DEROULANT AU HOVER (GPU-léger, rapide et fluide) */}
       <div
-        className={`overflow-hidden transition-all duration-400 ease-[cubic-bezier(0.28,0.11,0.32,1)] border-t border-white/10 ${
+        className={`overflow-hidden transition-all duration-250 ease-out border-t border-white/10 ${
           activeDropdown && dropdownData
-            ? "max-h-[460px] opacity-100 py-10 bg-black/95 backdrop-blur-2xl"
+            ? "max-h-[460px] opacity-100 py-10 bg-stone-950/98 shadow-2xl"
             : "max-h-0 opacity-0 py-0 pointer-events-none"
         }`}
         onMouseEnter={() => {
@@ -250,10 +250,10 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
                   <img
                     src={dropdownData.card.image}
                     alt={dropdownData.card.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                  <span className="absolute bottom-2.5 left-3 text-[11px] font-mono uppercase tracking-wider text-white/90 bg-black/60 px-2 py-0.5 rounded-none backdrop-blur-sm border border-white/10">
+                  <span className="absolute bottom-2.5 left-3 text-[11px] font-mono uppercase tracking-wider text-white/90 bg-stone-950/85 px-2 py-0.5 rounded-none border border-white/10">
                     {dropdownData.card.category}
                   </span>
                 </div>

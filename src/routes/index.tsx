@@ -9,10 +9,10 @@ export const Route = createFileRoute('/')({
 })
 
 function HomePage() {
-  // Défilement soyeux Awwwards-standard ultra-léger
+  // Défilement fluide, direct et ultra-léger (zéro inertie lourde)
   useEffect(() => {
     const lenis = new Lenis({
-      duration: 1.2,
+      duration: 0.7,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
     })
     ;(window as unknown as { __lenis?: Lenis }).__lenis = lenis

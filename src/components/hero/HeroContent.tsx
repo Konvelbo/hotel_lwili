@@ -32,9 +32,9 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
             </p>
           </div>
 
-          {/* Bas Droite : Card Widget Pinned (Exact Stellar Management "Affordable Housing / Rent now" layout - 0px radius) */}
+          {/* Bas Droite : Card Widget Pinned (Exact Stellar Management "Affordable Housing / Rent now" layout - 0px radius, GPU-léger) */}
           <div className="w-full sm:w-[360px] lg:w-[380px] pointer-events-auto">
-            <div className="w-full p-5 text-white bg-black/75 backdrop-blur-xl border border-white/15 shadow-2xl rounded-none">
+            <div className="w-full p-5 text-white bg-stone-950/95 border border-white/15 shadow-xl rounded-none">
               {/* Tag catégorie */}
               <span className="text-[11px] font-mono uppercase tracking-[0.15em] text-white/60 block mb-2">
                 {currentSlide.category}
@@ -53,10 +53,10 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
                 <img
                   src={currentSlide.image}
                   alt={currentSlide.title}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
-                <div className="absolute bottom-2.5 right-2.5 w-7 h-7 rounded-none bg-black/70 backdrop-blur-sm flex items-center justify-center text-white group-hover:bg-white group-hover:text-black transition-colors">
+                <div className="absolute bottom-2.5 right-2.5 w-7 h-7 rounded-none bg-stone-900 border border-white/10 flex items-center justify-center text-white group-hover:bg-white group-hover:text-black transition-colors">
                   <ArrowUpRight className="w-4 h-4" />
                 </div>
               </Link>

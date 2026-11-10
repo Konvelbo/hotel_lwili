@@ -202,7 +202,7 @@ body {
   }
 }
 
-/* Animations GPU légères à 60 FPS (Swipe Right cinématique) */
+/* Animations GPU ultra-légères à 60 FPS (Swipe Right rapide, fluide et sans saccade) */
 @keyframes swipeRightIn {
   from {
     transform: translate3d(-100%, 0, 0);
@@ -222,9 +222,9 @@ body {
 }
 
 .animate-swipe-right {
-  animation: swipeRightIn 1.1s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  animation: swipeRightIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-swipe-exit {
-  animation: swipeRightOut 1.1s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  animation: swipeRightOut 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }

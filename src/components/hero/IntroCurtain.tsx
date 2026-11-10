@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, useCallback } from "react"
 import gsap from "gsap"
 
 interface IntroCurtainProps {
+  onStartReveal?: () => void
   onFinished: () => void
 }
 
-const TARGET_SCROLL_DELTA = 340 // Distance de geste pour ouvrir le rideau en douceur
+const TARGET_SCROLL_DELTA = 130 // Réactivité immédiate sans saccade ni lourdeur
 
-export function IntroCurtain({ onFinished }: IntroCurtainProps) {
+export function IntroCurtain({ onStartReveal, onFinished }: IntroCurtainProps) {
   const [isDeactivated, setIsDeactivated] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const leftPanelRef = useRef<HTMLDivElement>(null)
@@ -18,30 +19,49 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
   const animatingRef = useRef(false)
   const isFinishedRef = useRef(false)
   const touchStartY = useRef(0)
+  const rafId = useRef<number | null>(null)
 
-  // Mise à jour cinématique directe sur le GPU Compositor (60 FPS constants)
+  // Mise à jour cinématique directe sur le GPU Compositor (ultra-légère, zéro layout thrashing)
   const applyStyles = useCallback((progress: number) => {
     const clamped = Math.min(1, Math.max(0, progress))
+    const percent = clamped * 101
 
     // 1. Les battants gauche et droit emportent chacun leur moitié d'image et de texte vers l'extérieur
     if (leftPanelRef.current) {
-      leftPanelRef.current.style.transform = `translate3d(${-clamped * 102}%, 0, 0)`
+      leftPanelRef.current.style.transform = `translate3d(-${percent}%, 0, 0)`
     }
     if (rightPanelRef.current) {
-      rightPanelRef.current.style.transform = `translate3d(${clamped * 102}%, 0, 0)`
+      rightPanelRef.current.style.transform = `translate3d(${percent}%, 0, 0)`
     }
 
-    // 2. L'indicateur de défilement central s'estompe dès le début de l'ouverture
+    // 2. L'indicateur de défilement central s'estompe rapidement pour dégager la vue
     if (scrollIndicatorRef.current) {
-      const indOpacity = Math.max(0, 1 - clamped * 4)
+      const indOpacity = Math.max(0, 1 - clamped * 3)
       scrollIndicatorRef.current.style.opacity = indOpacity.toString()
     }
   }, [])
 
-  // Désactivation totale de l'animation une fois terminée avec sortie cinématique soyeuse
+  // Throttle des mises à jour à l'aide de requestAnimationFrame pour 60 FPS constants
+  const queueApply = useCallback((progress: number) => {
+    if (rafId.current !== null) return
+    rafId.current = requestAnimationFrame(() => {
+      applyStyles(progress)
+      rafId.current = null
+    })
+  }, [applyStyles])
+
+  // Désactivation totale de l'animation une fois terminée avec sortie cinématique ultra-rapide
   const completeAnimation = useCallback(() => {
     if (isFinishedRef.current) return
     isFinishedRef.current = true
+
+    if (rafId.current !== null) {
+      cancelAnimationFrame(rafId.current)
+      rafId.current = null
+    }
+
+    // Déclencher immédiatement l'apparition synchronisée de la navbar et des textes (zéro attente)
+    onStartReveal?.()
 
     // Déverrouiller et synchroniser le défilement fluide Lenis
     const unlockScroll = () => {
@@ -66,17 +86,17 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       onFinished()
     }
 
-    // Animer la sortie des deux battants vers les côtés
+    // Sortie vive et légère des deux battants (0.24s)
     if (leftPanelRef.current && rightPanelRef.current) {
       gsap.to(leftPanelRef.current, {
         xPercent: -105,
-        duration: 0.45,
+        duration: 0.24,
         ease: "power2.out",
         force3D: true,
       })
       gsap.to(rightPanelRef.current, {
         xPercent: 105,
-        duration: 0.45,
+        duration: 0.24,
         ease: "power2.out",
         force3D: true,
         onComplete: unlockScroll,
@@ -84,22 +104,22 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     } else {
       unlockScroll()
     }
-  }, [onFinished])
+  }, [onFinished, onStartReveal])
 
-  // Clic ou déclenchement assisté : ouverture fluide jusqu'à la fin
+  // Clic ou déclenchement assisté : ouverture fluide, vive et immédiate (240ms)
   const triggerSmoothOpen = useCallback(() => {
     if (animatingRef.current || isFinishedRef.current) return
     animatingRef.current = true
 
     const startProgress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
     const startTime = performance.now()
-    const duration = 750
+    const duration = 240 // Animation vive et légère
 
     const animate = (currentTime: number) => {
       const elapsed = currentTime - startTime
       const t = Math.min(1, elapsed / duration)
-      // Ease-in-out cubic
-      const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+      // Ease-out quad léger
+      const ease = t * (2 - t)
       const currentP = startProgress + (1 - startProgress) * ease
 
       applyStyles(currentP)
@@ -171,7 +191,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       if (accumulatedDelta.current < 0) accumulatedDelta.current = 0
 
       const progress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
-      applyStyles(progress)
+      queueApply(progress)
 
       if (progress >= 1) {
         completeAnimation()
@@ -191,11 +211,11 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       const diff = touchStartY.current - currentY
       touchStartY.current = currentY
 
-      accumulatedDelta.current += diff * 1.5
+      accumulatedDelta.current += diff * 2.0
       if (accumulatedDelta.current < 0) accumulatedDelta.current = 0
 
       const progress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
-      applyStyles(progress)
+      queueApply(progress)
 
       if (progress >= 1) {
         completeAnimation()
@@ -207,14 +227,14 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
 
       if (["ArrowDown", "PageDown", " ", "Enter"].includes(e.key)) {
         e.preventDefault()
-        accumulatedDelta.current += 90
+        accumulatedDelta.current += 75
         const progress = Math.min(1, Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA))
-        applyStyles(progress)
+        queueApply(progress)
         if (progress >= 1) completeAnimation()
       } else if (["ArrowUp", "PageUp"].includes(e.key)) {
         e.preventDefault()
-        accumulatedDelta.current = Math.max(0, accumulatedDelta.current - 90)
-        applyStyles(accumulatedDelta.current / TARGET_SCROLL_DELTA)
+        accumulatedDelta.current = Math.max(0, accumulatedDelta.current - 75)
+        queueApply(accumulatedDelta.current / TARGET_SCROLL_DELTA)
       }
     }
 
@@ -224,6 +244,9 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     window.addEventListener("keydown", handleKeyDown)
 
     return () => {
+      if (rafId.current !== null) {
+        cancelAnimationFrame(rafId.current)
+      }
       clearTimeout(timer1)
       clearTimeout(timer2)
       document.documentElement.style.overflow = origHtmlOverflow
@@ -235,7 +258,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       window.removeEventListener("touchmove", handleTouchMove)
       window.removeEventListener("keydown", handleKeyDown)
     }
-  }, [applyStyles, completeAnimation, isDeactivated])
+  }, [applyStyles, completeAnimation, isDeactivated, queueApply])
 
   // Lorsque l'animation est totalement finie, elle se désactive totalement
   if (isDeactivated) {
@@ -269,9 +292,12 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
           />
           <div className="absolute inset-0 bg-black/65" />
 
-          {/* Moitié Gauche du Titre Imposant */}
+          {/* Moitié Gauche du Titre Imposant (GPU-léger, sans filtre lourd) */}
           <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-            <h1 className="font-serif text-white tracking-[-0.04em] leading-none drop-shadow-[0_20px_45px_rgba(0,0,0,0.95)] max-w-6xl flex flex-wrap items-baseline justify-center gap-x-4 sm:gap-x-6 gap-y-2">
+            <h1
+              className="font-serif text-white tracking-[-0.04em] leading-none max-w-6xl flex flex-wrap items-baseline justify-center gap-x-4 sm:gap-x-6 gap-y-2"
+              style={{ textShadow: "0 2px 14px rgba(0,0,0,0.9)" }}
+            >
               <span className="font-medium text-7xl sm:text-9xl md:text-[10rem] lg:text-[12rem] xl:text-[14rem] text-white">
                 Lwili
               </span>
@@ -280,7 +306,10 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
               </span>
             </h1>
 
-            <p className="mt-6 sm:mt-8 text-base sm:text-xl md:text-2xl text-stone-200 font-sans max-w-2xl font-light tracking-wide px-4 drop-shadow-lg leading-relaxed">
+            <p
+              className="mt-6 sm:mt-8 text-base sm:text-xl md:text-2xl text-stone-200 font-sans max-w-2xl font-light tracking-wide px-4 leading-relaxed"
+              style={{ textShadow: "0 1px 6px rgba(0,0,0,0.85)" }}
+            >
               L’élégance authentique d’un sanctuaire soudano-sahélien.
             </p>
           </div>
@@ -305,9 +334,12 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
           />
           <div className="absolute inset-0 bg-black/65" />
 
-          {/* Moitié Droite du Titre Imposant */}
+          {/* Moitié Droite du Titre Imposant (GPU-léger, sans filtre lourd) */}
           <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-            <h1 className="font-serif text-white tracking-[-0.04em] leading-none drop-shadow-[0_20px_45px_rgba(0,0,0,0.95)] max-w-6xl flex flex-wrap items-baseline justify-center gap-x-4 sm:gap-x-6 gap-y-2">
+            <h1
+              className="font-serif text-white tracking-[-0.04em] leading-none max-w-6xl flex flex-wrap items-baseline justify-center gap-x-4 sm:gap-x-6 gap-y-2"
+              style={{ textShadow: "0 2px 14px rgba(0,0,0,0.9)" }}
+            >
               <span className="font-medium text-7xl sm:text-9xl md:text-[10rem] lg:text-[12rem] xl:text-[14rem] text-white">
                 Lwili
               </span>
@@ -316,7 +348,10 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
               </span>
             </h1>
 
-            <p className="mt-6 sm:mt-8 text-base sm:text-xl md:text-2xl text-stone-200 font-sans max-w-2xl font-light tracking-wide px-4 drop-shadow-lg leading-relaxed">
+            <p
+              className="mt-6 sm:mt-8 text-base sm:text-xl md:text-2xl text-stone-200 font-sans max-w-2xl font-light tracking-wide px-4 leading-relaxed"
+              style={{ textShadow: "0 1px 6px rgba(0,0,0,0.85)" }}
+            >
               L’élégance authentique d’un sanctuaire soudano-sahélien.
             </p>
           </div>
@@ -330,7 +365,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
         style={{ opacity: 1 }}
       >
         <div className="flex flex-col items-center gap-2.5">
-          <div className="w-5 h-9 border border-white/60 flex items-start justify-center p-1 bg-black/40 backdrop-blur-sm rounded-none">
+          <div className="w-5 h-9 border border-white/60 flex items-start justify-center p-1 bg-black/60 rounded-none">
             <div className="w-1 h-2.5 bg-amber-400 animate-bounce rounded-none" />
           </div>
           <span className="text-[10px] sm:text-xs uppercase tracking-[0.25em] font-mono text-stone-300/80 font-medium">

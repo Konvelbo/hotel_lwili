@@ -75,11 +75,11 @@ export function HeroBackground({ onSlideChange }: HeroBackgroundProps) {
       onSlideChange(HERO_SLIDES[next], next)
     }
 
-    // Déverrouiller la transition après le swipe GSAP
+    // Déverrouiller la transition après le swipe rapide et léger
     setTimeout(() => {
       isTransitioningRef.current = false
       setPrevIndex(null)
-    }, 1100)
+    }, 580)
   }, [currentIndex, onSlideChange])
 
   // Défilement automatique toutes les 7 secondes
@@ -95,7 +95,7 @@ export function HeroBackground({ onSlideChange }: HeroBackgroundProps) {
       ref={slidesContainerRef}
       className="absolute inset-0 overflow-hidden select-none bg-stone-950"
     >
-      {/* Slides empilées optimisées avec Swipe Right hardware-accelerated */}
+      {/* Slides empilées optimisées avec Swipe Right hardware-accelerated ultra-léger */}
       {HERO_SLIDES.map((slide, idx) => {
         const isCurrent = idx === currentIndex
         const isPrev = idx === prevIndex
@@ -117,7 +117,7 @@ export function HeroBackground({ onSlideChange }: HeroBackgroundProps) {
             <img
               src={slide.image}
               alt={slide.title}
-              className="w-full h-full object-cover object-center transform scale-105 transition-transform duration-[8000ms] ease-out will-change-transform"
+              className="w-full h-full object-cover object-center"
               loading={idx === 0 ? "eager" : "lazy"}
               decoding="async"
             />
@@ -141,7 +141,7 @@ export function HeroBackground({ onSlideChange }: HeroBackgroundProps) {
                 setTimeout(() => {
                   isTransitioningRef.current = false
                   setPrevIndex(null)
-                }, 1100)
+                }, 580)
               }
             }}
             className="group py-2 px-1 focus:outline-none"

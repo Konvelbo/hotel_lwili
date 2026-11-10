@@ -95,7 +95,7 @@ function ChambresPage() {
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
                   
                   {/* Badge statut disponibilité */}
-                  <div className="absolute top-4 left-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-none bg-stone-950/80 backdrop-blur-md border border-white/10 text-xs font-mono">
+                  <div className="absolute top-4 left-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-none bg-stone-950/95 border border-white/10 text-xs font-mono">
                     <span className={`w-2 h-2 rounded-none ${room.statusColor}`} />
                     <span>{room.status}</span>
                   </div>
