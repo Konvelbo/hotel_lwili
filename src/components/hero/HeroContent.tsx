@@ -21,13 +21,13 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
         className="relative z-20 min-h-screen w-full px-8 sm:px-14 flex flex-col justify-end pb-12 sm:pb-16 pt-32 pointer-events-none font-sans"
       >
         <div className="w-full flex flex-col lg:flex-row lg:items-end justify-between gap-10">
-          {/* Bas Gauche : Typographie Monumentale Pure (Animation progressive et soyeuse) */}
+          {/* Bas Gauche : Typographie Monumentale Pure (Arrive depuis la gauche avec un fade) */}
           <div
             ref={textContentRef}
             className="max-w-2xl pointer-events-auto will-change-transform"
             style={{
               opacity: isVisible ? 1 : 0,
-              transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, 50px, 0)",
+              transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(-90px, 0, 0)",
             }}
           >
             <h1 className="text-5xl sm:text-7xl lg:text-[80px] font-medium text-white tracking-[-0.04em] leading-[0.94] drop-shadow-sm">
@@ -40,13 +40,13 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
             </p>
           </div>
 
-          {/* Bas Droite : Petite Bannière Réservation (Animation progressive et soyeuse, décalée) */}
+          {/* Bas Droite : Petite Bannière Réservation (Apparaît ensuite avec un fade délicat) */}
           <div
             ref={cardWidgetRef}
             className="w-full sm:w-[360px] lg:w-[380px] pointer-events-auto will-change-transform"
             style={{
               opacity: isVisible ? 1 : 0,
-              transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, 60px, 0)",
+              transform: isVisible ? "translate3d(0, 0, 0)" : "translate3d(0, 20px, 0)",
             }}
           >
             <div className="w-full p-5 text-white bg-stone-950/95 border border-white/15 shadow-xl rounded-none">

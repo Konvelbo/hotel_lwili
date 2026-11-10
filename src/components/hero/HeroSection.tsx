@@ -13,61 +13,63 @@ export function HeroSection() {
   const textContentRef = useRef<HTMLDivElement>(null)
   const cardWidgetRef = useRef<HTMLDivElement>(null)
 
-  // À la fin de l'ouverture du rideau : apparition progressive, lente, feutrée et soyeuse
+  // À la fin du rideau : séquence chronologique ordonnée (Navbar -> Texte depuis la gauche -> Bannière en fade)
   const handleCurtainFinished = useCallback(() => {
     setIsCurtainActive(false)
 
-    // 1. La Navbar descend gracieusement du haut (délicat, smooth, durée 1.1s, délai 0.15s)
+    const tl = gsap.timeline({ defaults: { ease: "power2.out" } })
+
+    // 1. D'abord : La navbar apparaît de façon lente en descendant du haut (durée: 1.1s, délai: 0.1s)
     if (navbarRef.current) {
-      gsap.fromTo(
+      tl.fromTo(
         navbarRef.current,
         { y: -70, opacity: 0 },
         {
           y: 0,
           opacity: 1,
           duration: 1.1,
-          delay: 0.15,
-          ease: "power3.out",
           force3D: true,
           onComplete: () => {
             if (navbarRef.current) navbarRef.current.style.pointerEvents = "auto"
           },
-        }
+        },
+        0.1
       )
     }
 
-    // 2. Les textes (titre majestueux + description) montent délicatement du bas (durée 1.25s, délai 0.35s)
+    // 2. Ensuite : Le texte à gauche apparaît en quittant la gauche pour venir à sa position initiale avec un fade (durée: 1.15s, démarre à 0.85s)
     if (textContentRef.current) {
-      gsap.fromTo(
+      tl.fromTo(
         textContentRef.current,
-        { y: 55, opacity: 0 },
+        { x: -90, opacity: 0 },
         {
-          y: 0,
+          x: 0,
           opacity: 1,
-          duration: 1.25,
-          delay: 0.35,
-          ease: "power3.out",
+          duration: 1.15,
           force3D: true,
-        }
+          onComplete: () => {
+            if (textContentRef.current) textContentRef.current.style.pointerEvents = "auto"
+          },
+        },
+        0.85
       )
     }
 
-    // 3. La petite bannière en bas à droite monte à son tour avec élégance (durée 1.25s, délai 0.55s)
+    // 3. Ensuite, après ça : La bannière en bas à droite apparaît avec un délicat effet de fade (durée: 1.1s, démarre à 1.75s)
     if (cardWidgetRef.current) {
-      gsap.fromTo(
+      tl.fromTo(
         cardWidgetRef.current,
-        { y: 65, opacity: 0 },
+        { opacity: 0, y: 20 },
         {
-          y: 0,
           opacity: 1,
-          duration: 1.25,
-          delay: 0.55,
-          ease: "power3.out",
+          y: 0,
+          duration: 1.1,
           force3D: true,
           onComplete: () => {
             if (cardWidgetRef.current) cardWidgetRef.current.style.pointerEvents = "auto"
           },
-        }
+        },
+        1.75
       )
     }
   }, [])
