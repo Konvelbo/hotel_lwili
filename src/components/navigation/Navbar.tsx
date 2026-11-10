@@ -40,7 +40,7 @@ const DROPDOWNS: Record<"hotel" | "chambres", DropdownSection> = {
     card: {
       category: "Architecture & Sérénité",
       title: "L'esprit Lwili au cœur d'Ouagadougou",
-      image: "/images/image-pertinant/01-hero-et-architecture/01_hero_huttes_traditionnelles_nuit_4k.jpg",
+      image: "/images/hero_slide_01.webp",
       linkText: "Explorer le sanctuaire",
       href: "/",
     },
@@ -57,7 +57,7 @@ const DROPDOWNS: Record<"hotel" | "chambres", DropdownSection> = {
     card: {
       category: "Collection d'Hébergements",
       title: "Réservez directement votre chambre en 1 clic",
-      image: "/images/image-pertinant/02-chambres-et-suites/01_suite_luxe_chambre_violette_4k.jpg",
+      image: "/images/hero_slide_02.webp",
       linkText: "Voir toutes les chambres",
       href: "/chambres",
     },
