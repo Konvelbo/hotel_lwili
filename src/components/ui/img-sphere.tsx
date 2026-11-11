@@ -509,18 +509,18 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
         onClick={() => handleCardClick(image)}
         title={`${image.author || image.title || 'Client'}: "${image.review || image.description || ''}"`}
       >
-        {/* Frame with strict 0px border-radius and warm ochre border */}
-        <div className="relative w-full h-full rounded-none overflow-hidden shadow-md border border-amber-500/40 bg-stone-900 group">
+        {/* Vignette sphérique circulaire avec rounded-full par exception demandée */}
+        <div className="relative w-full h-full rounded-full overflow-hidden shadow-lg border-2 border-amber-400/60 bg-stone-900 group">
           <img
             src={image.src}
             alt={image.alt || image.author || 'Avis client'}
-            className="w-full h-full object-cover rounded-none"
+            className="w-full h-full object-cover rounded-full"
             draggable={false}
             loading={index < 4 ? 'eager' : 'lazy'}
           />
 
           {/* Star badge on hover */}
-          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
+          <div className="absolute inset-0 rounded-full bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
             <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
           </div>
         </div>
@@ -559,12 +559,12 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
             </button>
 
             <div className="flex items-center gap-4 sm:gap-5">
-              {/* Photo du client (rounded-none strict) */}
-              <div className="w-20 h-20 sm:w-22 sm:h-22 shrink-0 border-2 border-amber-500/40 rounded-none overflow-hidden bg-stone-900 shadow-lg">
+              {/* Photo du client (rounded-full par exception) */}
+              <div className="w-20 h-20 sm:w-22 sm:h-22 shrink-0 border-2 border-amber-400/60 rounded-full overflow-hidden bg-stone-900 shadow-lg">
                 <img
                   src={selectedImage.src}
                   alt={selectedImage.alt || selectedImage.author || 'Portrait du client'}
-                  className="w-full h-full object-cover rounded-none"
+                  className="w-full h-full object-cover rounded-full"
                 />
               </div>
 

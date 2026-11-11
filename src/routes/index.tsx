@@ -7,7 +7,8 @@ import { ZoomParallax, type ParallaxImage } from '../components/ui/zoom-parallax
 import { Hero04 } from '../components/ui/hero-04'
 import { SphereImageGrid, type ImageData } from '../components/ui/img-sphere'
 import { SPHERE_REVIEWS, CLIENT_REVIEWS } from '../components/ui/img-sphere-demo'
-import { ArrowUpRight, Compass, Utensils, Palette, Star, Quote, Sparkles } from 'lucide-react'
+import { PhotoGallery } from '../components/ui/gallery'
+import { ArrowUpRight, Star, Quote, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/')({
@@ -299,7 +300,7 @@ function HomePage() {
         secondaryImage="/images/lwili-pattern.png"
         primaryAlt="Architecture traditionnelle des bungalows Hôtel Lwili"
         secondaryAlt="Pagne traditionnel burkinabè Lwili Peendé aux colombes sacrées"
-        animation="subtle"
+        animation="none"
         primaryCTA={{
           ctaEnabled: true,
           text: 'Découvrir nos Chambres',
@@ -314,68 +315,6 @@ function HomePage() {
         }}
         variant="standard"
       />
-
-      {/* 4bis. LES 3 PILIERS DE L'EXPÉRIENCE SAHÉLIENNE */}
-      <section className="relative z-20 pb-24 sm:pb-32 pt-12 sm:pt-16 px-6 sm:px-10 bg-[#faf8f5] text-[#181513] border-t border-stone-200/60">
-        <div className="max-w-6xl mx-auto">
-          <div className="text-center max-w-2xl mx-auto mb-16">
-            <span className="text-xs font-mono uppercase tracking-[0.2em] text-[#b45309] block mb-2 font-medium">
-              L'Expérience Lwili
-            </span>
-            <h2 className="text-2xl sm:text-4xl font-serif text-[#181513] font-normal">L'Art de Vivre Sahélien au Quotidien</h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="bg-white border border-stone-200 rounded-none p-8 hover:border-[#181513]/40 shadow-sm transition-all duration-300 flex flex-col justify-between">
-              <div>
-                <div className="w-12 h-12 rounded-none bg-amber-50 text-[#b45309] flex items-center justify-center mb-6 border border-amber-200/60">
-                  <Utensils className="w-6 h-6" />
-                </div>
-                <h3 className="text-xl font-serif text-[#181513] mb-3">Table Gourmande &amp; Paillotes</h3>
-                <p className="text-stone-600 text-sm leading-relaxed font-light mb-6">
-                  Petits-déjeuners tropicaux complets, jus naturels de fruits locaux, spécialités du terroir et bar extérieur sous les arbres pour des soirées conviviales.
-                </p>
-              </div>
-              <Link to="/chambres" className="inline-flex items-center gap-1.5 text-xs font-mono text-[#b45309] hover:text-black uppercase tracking-wider font-medium">
-                <span>Découvrir</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            <div className="bg-white border border-stone-200 rounded-none p-8 hover:border-[#181513]/40 shadow-sm transition-all duration-300 flex flex-col justify-between">
-              <div>
-                <div className="w-12 h-12 rounded-none bg-amber-50 text-[#b45309] flex items-center justify-center mb-6 border border-amber-200/60">
-                  <Palette className="w-6 h-6" />
-                </div>
-                <h3 className="text-xl font-serif text-[#181513] mb-3">Galerie d’Art &amp; Bronzes</h3>
-                <p className="text-stone-600 text-sm leading-relaxed font-light mb-6">
-                  Exposition permanente de statues en bronze coulé à la cire perdue, portes Dogon monumentales et peintures contemporaines d’artistes burkinabés.
-                </p>
-              </div>
-              <Link to="/chambres" className="inline-flex items-center gap-1.5 text-xs font-mono text-[#b45309] hover:text-black uppercase tracking-wider font-medium">
-                <span>Explorer la galerie</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            <div className="bg-white border border-stone-200 rounded-none p-8 hover:border-[#181513]/40 shadow-sm transition-all duration-300 flex flex-col justify-between">
-              <div>
-                <div className="w-12 h-12 rounded-none bg-amber-50 text-[#b45309] flex items-center justify-center mb-6 border border-amber-200/60">
-                  <Compass className="w-6 h-6" />
-                </div>
-                <h3 className="text-xl font-serif text-[#181513] mb-3">Rooftop &amp; Coucher de Soleil</h3>
-                <p className="text-stone-600 text-sm leading-relaxed font-light mb-6">
-                  Terrasse panoramique sur les toits pour admirer les spectaculaires crépuscules dorés du Sahel et la canopée arborée du quartier résidentiel.
-                </p>
-              </div>
-              <Link to="/reservation" className="inline-flex items-center gap-1.5 text-xs font-mono text-[#b45309] hover:text-black uppercase tracking-wider font-medium">
-                <span>Planifier un séjour</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
 
       {/* 5. SECTION AVIS CLIENTS & SPHÈRE 3D INTERACTIVE (IMG-SPHERE) */}
       <section className="relative z-20 py-24 sm:py-32 px-6 sm:px-12 bg-[#12100e] text-white border-t border-stone-800 overflow-hidden">
@@ -494,6 +433,9 @@ function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* 6. SECTION L'EXPÉRIENCE LWILI (GALERIE PHOTO INTERACTIVE) */}
+      <PhotoGallery />
 
       {/* FOOTER NOIR ÉLÉGANT STELLAR STYLE */}
       <footer className="relative z-20 bg-[#181513] border-t border-stone-800 py-16 px-6 sm:px-12 text-xs font-mono text-stone-400">
