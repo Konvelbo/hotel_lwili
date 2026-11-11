@@ -8,7 +8,12 @@ const TARGET_SCROLL_DELTA = 260 // Distance de scroll naturel pour ouvrir compl�
 const AUTO_FINISH_THRESHOLD = 0.65 // Au-delà de 65% d'ouverture, achèvement fluide automatique
 
 export function IntroCurtain({ onFinished }: IntroCurtainProps) {
-  const [isDeactivated, setIsDeactivated] = useState(false)
+  const [isDeactivated, setIsDeactivated] = useState(() => {
+    if (typeof window !== "undefined" && window.location.search.includes("opened=1")) {
+      return true
+    }
+    return false
+  })
   const containerRef = useRef<HTMLDivElement>(null)
   const leftPanelRef = useRef<HTMLDivElement>(null)
   const rightPanelRef = useRef<HTMLDivElement>(null)
@@ -233,6 +238,10 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       document.documentElement.style.height = origHtmlHeight
       document.body.style.overflow = origBodyOverflow
       document.body.style.height = origBodyHeight
+      const win = window as unknown as { __lenis?: { start: () => void } }
+      if (win.__lenis) {
+        win.__lenis.start()
+      }
       window.removeEventListener("wheel", handleWheel)
       window.removeEventListener("touchstart", handleTouchStart)
       window.removeEventListener("touchmove", handleTouchMove)

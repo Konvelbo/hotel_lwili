@@ -11,7 +11,12 @@ interface HeroSectionProps {
 }
 
 export function HeroSection({ externalNavbarRef, onCurtainFinished }: HeroSectionProps = {}) {
-  const [isCurtainActive, setIsCurtainActive] = useState(true)
+  const [isCurtainActive, setIsCurtainActive] = useState(() => {
+    if (typeof window !== "undefined" && window.location.search.includes("opened=1")) {
+      return false
+    }
+    return true
+  })
   const [currentSlide, setCurrentSlide] = useState<SlideData>(HERO_SLIDES[0])
 
   const internalNavbarRef = useRef<HTMLElement>(null)

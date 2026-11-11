@@ -1,7 +1,6 @@
 'use client';
 
-import { useScroll, useTransform, motion } from 'framer-motion';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
 export interface ParallaxImage {
 	src: string;
@@ -16,32 +15,96 @@ export interface ZoomParallaxProps {
 	className?: string;
 }
 
+// Facteurs de zoom cinématographiques calibrés pour un effet équilibré et ultra-léger
+const SCALE_FACTORS = [3.6, 4.2, 4.8, 4.4, 4.8, 5.2, 5.5];
+
 export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
-	const container = useRef<HTMLDivElement>(null);
-	const { scrollYProgress } = useScroll({
-		target: container,
-		offset: ['start start', 'end end'],
-	});
+	const containerRef = useRef<HTMLDivElement>(null);
+	const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-	const scale4 = useTransform(scrollYProgress, [0, 1], [1, 4]);
-	const scale5 = useTransform(scrollYProgress, [0, 1], [1, 5]);
-	const scale6 = useTransform(scrollYProgress, [0, 1], [1, 6]);
-	const scale8 = useTransform(scrollYProgress, [0, 1], [1, 8]);
-	const scale9 = useTransform(scrollYProgress, [0, 1], [1, 9]);
+	useEffect(() => {
+		const container = containerRef.current;
+		if (!container) return;
 
-	const scales = [scale4, scale5, scale6, scale5, scale6, scale8, scale9];
+		let containerTop = 0;
+		let scrollDistance = 1;
+
+		// Mesures mises en cache : calculées uniquement au montage et au redimensionnement (0 layout thrashing au scroll)
+		const measure = () => {
+			if (!container) return;
+			const rect = container.getBoundingClientRect();
+			const scrollTop = window.scrollY || document.documentElement.scrollTop;
+			containerTop = rect.top + scrollTop;
+			scrollDistance = Math.max(1, container.offsetHeight - window.innerHeight);
+		};
+
+		measure();
+		window.addEventListener('resize', measure, { passive: true });
+
+		// Mise à jour directe 100% GPU Compositor (scale3d + opacity) ultra-légère (zéro saccade, 60 FPS constants)
+		const updateTransforms = (scrollPos: number) => {
+			const rawProgress = (scrollPos - containerTop) / scrollDistance;
+			const progress = Math.min(1, Math.max(0, rawProgress));
+
+			for (let idx = 0; idx < layerRefs.current.length; idx++) {
+				const layer = layerRefs.current[idx];
+				if (!layer) continue;
+
+				const maxScale = SCALE_FACTORS[idx % SCALE_FACTORS.length];
+				const currentScale = 1 + progress * (maxScale - 1);
+
+				layer.style.transform = `scale3d(${currentScale.toFixed(4)}, ${currentScale.toFixed(4)}, 1)`;
+
+				// Optimisation de la VRAM : les couches périphériques (1 à 6)
+				// s'estompent doucement vers la fin du zoom quand elles sortent de l'écran
+				if (idx !== 0) {
+					if (progress > 0.55) {
+						const fadeProgress = (progress - 0.55) / 0.35;
+						const opacity = Math.max(0, 1 - fadeProgress * 1.3);
+						layer.style.opacity = opacity.toFixed(3);
+					} else {
+						layer.style.opacity = '1';
+					}
+				}
+			}
+		};
+
+		// Boucle de rendu RAF ultra-légère synchronisée avec chaque frame du navigateur
+		let rafId: number;
+		let lastScroll = -1;
+
+		const tick = () => {
+			const currentScroll = window.scrollY || document.documentElement.scrollTop;
+			if (currentScroll !== lastScroll) {
+				lastScroll = currentScroll;
+				updateTransforms(currentScroll);
+			}
+			rafId = requestAnimationFrame(tick);
+		};
+
+		// Rendu initial immédiat
+		measure();
+		updateTransforms(window.scrollY || document.documentElement.scrollTop);
+		rafId = requestAnimationFrame(tick);
+
+		return () => {
+			window.removeEventListener('resize', measure);
+			cancelAnimationFrame(rafId);
+		};
+	}, []);
 
 	return (
-		<div ref={container} className={`relative h-[300vh] ${className}`}>
+		<div ref={containerRef} className={`relative h-[250vh] ${className}`}>
 			<div className="sticky top-0 h-screen overflow-hidden flex items-center justify-center">
 				{images.map(({ src, alt, title, category }, index) => {
-					const scale = scales[index % scales.length];
-
 					return (
-						<motion.div
+						<div
 							key={index}
-							style={{ scale }}
-							className={`pointer-events-none absolute top-0 flex h-full w-full items-center justify-center ${
+							ref={(el) => {
+								layerRefs.current[index] = el;
+							}}
+							style={{ transform: 'scale3d(1, 1, 1)' }}
+							className={`pointer-events-none absolute top-0 flex h-full w-full items-center justify-center will-change-transform ${
 								index === 1
 									? '[&>div]:!-top-[30vh] [&>div]:!left-[5vw] [&>div]:!h-[30vh] [&>div]:!w-[35vw]'
 									: ''
@@ -69,7 +132,7 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 						>
 							<div
 								data-parallax-card={index}
-								className="pointer-events-auto cursor-pointer relative h-[25vh] w-[25vw] overflow-hidden rounded-none shadow-[0_20px_50px_rgba(0,0,0,0.6)] border border-white/10 group transition-[border-color,box-shadow] duration-300 hover:border-amber-400/70 hover:shadow-[0_25px_60px_rgba(245,158,11,0.25)] transform-gpu"
+								className="pointer-events-auto cursor-pointer relative h-[25vh] w-[25vw] overflow-hidden rounded-none shadow-[0_12px_36px_rgba(0,0,0,0.5)] border border-white/10 group transition-[border-color,box-shadow] duration-300 hover:border-amber-400/80 hover:shadow-[0_20px_50px_rgba(245,158,11,0.25)] transform-gpu"
 								style={{
 									backfaceVisibility: 'hidden',
 									WebkitBackfaceVisibility: 'hidden',
@@ -108,7 +171,7 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 									</div>
 								)}
 							</div>
-						</motion.div>
+						</div>
 					);
 				})}
 			</div>
