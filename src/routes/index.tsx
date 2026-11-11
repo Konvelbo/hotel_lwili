@@ -5,7 +5,10 @@ import { HeroSection } from '../components/hero/HeroSection'
 import { Navbar } from '../components/navigation/Navbar'
 import { ZoomParallax, type ParallaxImage } from '../components/ui/zoom-parallax'
 import { Hero04 } from '../components/ui/hero-04'
-import { ArrowUpRight, Compass, Utensils, Palette } from 'lucide-react'
+import { SphereImageGrid, type ImageData } from '../components/ui/img-sphere'
+import { SPHERE_REVIEWS, CLIENT_REVIEWS } from '../components/ui/img-sphere-demo'
+import { ArrowUpRight, Compass, Utensils, Palette, Star, Quote, Sparkles } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/')({
   component: HomePage,
@@ -67,6 +70,7 @@ function HomePage() {
     }
     return true
   })
+  const [spotlightReview, setSpotlightReview] = useState<ImageData>(CLIENT_REVIEWS[0])
 
   // Moteur de défilement ultra-fluide et réactif (zéro saccade, vitesse naturelle et soyeuse)
   useEffect(() => {
@@ -368,6 +372,124 @@ function HomePage() {
                 <span>Planifier un séjour</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. SECTION AVIS CLIENTS & SPHÈRE 3D INTERACTIVE (IMG-SPHERE) */}
+      <section className="relative z-20 py-24 sm:py-32 px-6 sm:px-12 bg-[#12100e] text-white border-t border-stone-800 overflow-hidden">
+        {/* Voile d'ambiance et motif de points subtils */}
+        <div
+          aria-hidden
+          className="absolute inset-0 opacity-10 pointer-events-none select-none bg-[radial-gradient(#b45309_1px,transparent_1px)] [background-size:24px_24px]"
+        />
+
+        <div className="max-w-7xl mx-auto relative z-10">
+          {/* En-tête de section */}
+          <div className="text-center max-w-3xl mx-auto mb-16 sm:mb-20">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 bg-amber-950/60 border border-amber-500/30 text-amber-400 text-[11px] font-mono uppercase tracking-[0.22em] mb-4">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Avis Vérifiés • Paroles de Voyageurs</span>
+            </div>
+            <h2 className="text-3xl sm:text-5xl font-serif text-white font-normal tracking-tight mb-4">
+              L'Expérience Vécue par nos Hôtes
+            </h2>
+            <p className="text-stone-400 text-sm sm:text-base font-light max-w-xl mx-auto leading-relaxed">
+              Faites pivoter la sphère 3D interactive et touchez le portrait d’un voyageur pour découvrir son témoignage, ses impressions et sa note étoilée.
+            </p>
+          </div>
+
+          {/* Grille : Colonne Avis Sélectionné (Gauche) + Sphère 3D (Droite) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+            {/* Colonne Gauche : Card de l'avis sélectionné */}
+            <div className="lg:col-span-5 flex flex-col justify-between space-y-6">
+              {/* Note globale & confiance */}
+              <div className="flex items-center gap-6 p-4 bg-stone-900/80 border border-stone-800 rounded-none">
+                <div>
+                  <div className="text-3xl font-serif text-white font-medium">
+                    4.9<span className="text-amber-400 text-lg">/5</span>
+                  </div>
+                  <div className="flex items-center gap-1 mt-0.5">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                    ))}
+                  </div>
+                </div>
+                <div className="h-10 w-[1px] bg-stone-800" />
+                <div className="text-xs font-mono text-stone-400 space-y-0.5">
+                  <div className="text-white font-medium">Excellence Recommandée</div>
+                  <div>Basé sur plus de 1 250 séjours</div>
+                </div>
+              </div>
+
+              {/* Card Témoignage Actif */}
+              <div className="bg-[#181513] border border-amber-500/30 p-7 sm:p-8 rounded-none shadow-[0_20px_60px_rgba(0,0,0,0.5)] transition-all duration-300 relative group">
+                <div className="flex items-center gap-4 mb-6">
+                  <div className="w-16 h-16 shrink-0 border-2 border-amber-500/50 rounded-none overflow-hidden bg-stone-900 shadow-md">
+                    <img
+                      src={spotlightReview.src}
+                      alt={spotlightReview.author || ''}
+                      className="w-full h-full object-cover rounded-none"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1 mb-1">
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <Star
+                          key={i}
+                          className={cn(
+                            "w-4 h-4",
+                            i < (spotlightReview.rating ?? 5)
+                              ? "fill-amber-400 text-amber-400"
+                              : "text-stone-700"
+                          )}
+                        />
+                      ))}
+                      <span className="text-xs font-mono text-amber-400 font-semibold ml-2">
+                        {spotlightReview.rating ?? 5}.0 / 5.0
+                      </span>
+                    </div>
+                    <h3 className="text-lg font-serif text-white font-medium">
+                      {spotlightReview.author}
+                    </h3>
+                    <p className="text-xs font-mono text-amber-400/80 uppercase tracking-wider">
+                      {spotlightReview.role}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <Quote className="w-7 h-7 text-amber-500/30 shrink-0 -mt-1" />
+                  <p className="text-sm sm:text-base text-stone-300 italic font-light leading-relaxed">
+                    « {spotlightReview.review} »
+                  </p>
+                </div>
+
+                <div className="mt-6 pt-4 border-t border-stone-800/80 flex items-center justify-between text-[11px] font-mono text-stone-400">
+                  <span className="text-amber-400/80">Chambre : {spotlightReview.room}</span>
+                  <span>{spotlightReview.date}</span>
+                </div>
+              </div>
+
+              {/* Guide d'interaction */}
+              <div className="flex items-center gap-2 text-xs font-mono text-stone-400">
+                <span className="w-2 h-2 bg-amber-500 rounded-none animate-pulse"></span>
+                <span>Faites glisser la sphère pour explorer les 36 avis de nos voyageurs</span>
+              </div>
+            </div>
+
+            {/* Colonne Droite : La Sphère 3D Interactive */}
+            <div className="lg:col-span-7 flex justify-center items-center overflow-visible">
+              <SphereImageGrid
+                images={SPHERE_REVIEWS}
+                containerSize={560}
+                sphereRadius={220}
+                autoRotate={true}
+                autoRotateSpeed={0.2}
+                dragSensitivity={0.7}
+                onSelectReview={(img) => setSpotlightReview(img)}
+              />
             </div>
           </div>
         </div>
