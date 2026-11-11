@@ -4,6 +4,7 @@ import Lenis from '@studio-freight/lenis'
 import { HeroSection } from '../components/hero/HeroSection'
 import { Navbar } from '../components/navigation/Navbar'
 import { ZoomParallax, type ParallaxImage } from '../components/ui/zoom-parallax'
+import { Hero04 } from '../components/ui/hero-04'
 import { ArrowUpRight, Compass, Utensils, Palette } from 'lucide-react'
 
 export const Route = createFileRoute('/')({
@@ -267,20 +268,63 @@ function HomePage() {
         <ZoomParallax images={PARALLAX_IMAGES} />
       </section>
 
-      {/* 4. APERÇU DES 3 PILIERS DE L'EXPÉRIENCE (FOND ÉLÉGANT IVOIRE CHAUD) */}
-      <section className="relative z-20 py-24 sm:py-32 px-6 sm:px-10 bg-[#faf8f5] text-[#181513] border-t border-stone-200">
-        <div className="max-w-7xl mx-auto">
+      {/* 4. SECTION MAÎTRESSE : L'HÔTEL LWILI & LE SYMBOLE DU LWILI PEENDÉ (HERO-04) */}
+      <Hero04
+        kicker="HÉRITAGE CULTUREL & HOSPITALITÉ SACRÉE"
+        title="L'Hôtel Lwili"
+        titleLine2="& la Noblesse du Lwili Peendé"
+        description={
+          <div className="space-y-4 text-stone-600 text-sm sm:text-base leading-relaxed font-light">
+            <p>
+              Né d’une fervente passion pour la terre du Burkina Faso et ses traditions séculaires,{' '}
+              <strong className="text-stone-900 font-medium">l’Hôtel Lwili</strong> s’érige comme un véritable sanctuaire de sérénité au cœur de Ouagadougou. Inspiré des concessions traditionnelles soudano-sahéliennes, notre établissement privilégie les matériaux nobles du terroir : des bungalows circulaires maçonnés en terre cuite stabilisée et coiffés de majestueuses toitures coniques de chaume naturel. Cette architecture bioclimatique garantit une fraîcheur bienfaisante sans artifice, dans un cadre enchanteur composé de patios arborés, de bougainvilliers éclatants et d’une piscine oasis rafraîchissante.
+            </p>
+            <p>
+              Notre maison tire son identité du <strong className="text-stone-900 font-medium">Lwili Peendé</strong> (ou <em>Lwili Pèènde</em> en langue Mooré parlée par les Mossi). Dans la riche cosmogonie burkinabè, <em>« Lwili »</em> désigne l'oiseau ou la colombe — symbole universel de paix (<em>laafia</em>), d'intentions pures, de protection divine et de félicité. <em>« Peendé »</em> désigne le pagne d'apparat tissé à la main sur les métiers traditionnels.
+            </p>
+            <div className="border-l-2 border-[#b45309] pl-4 py-2 bg-amber-50/60 rounded-none text-stone-700 italic text-xs sm:text-sm">
+              « Arboré lors des réceptions solennelles à la cour du Mogho Naaba et offert aux personnalités d’honneur, le Lwili Peendé aux colombes en plein vol est l'emblème par excellence de la fraternité et de l'alliance sacrée. »
+            </div>
+            <p>
+              En choisissant l’Hôtel Lwili, chaque voyageur est accueilli non pas comme un simple visiteur, mais comme un messager de paix reçu sous la bienveillance de la colombe. Une expérience singulière où l'art de vivre sahélien se savoure à travers une gastronomie locale parfumée, une galerie d'art aux bronzes à la cire perdue et la contemplation paisible des crépuscules ouagalais.
+            </p>
+          </div>
+        }
+        washImage="/images/lwili-pattern.png"
+        primaryImage="/images/gm_09_architecture_traditionnelle.jpg"
+        secondaryImage="/images/lwili-pattern.png"
+        primaryAlt="Architecture traditionnelle des bungalows Hôtel Lwili"
+        secondaryAlt="Pagne traditionnel burkinabè Lwili Peendé aux colombes sacrées"
+        animation="subtle"
+        primaryCTA={{
+          ctaEnabled: true,
+          text: 'Découvrir nos Chambres',
+          link: '/chambres',
+          variant: 'default',
+        }}
+        secondaryCTA={{
+          ctaEnabled: true,
+          text: 'Réserver un Séjour',
+          link: '/reservation',
+          variant: 'outline',
+        }}
+        variant="standard"
+      />
+
+      {/* 4bis. LES 3 PILIERS DE L'EXPÉRIENCE SAHÉLIENNE */}
+      <section className="relative z-20 pb-24 sm:pb-32 pt-12 sm:pt-16 px-6 sm:px-10 bg-[#faf8f5] text-[#181513] border-t border-stone-200/60">
+        <div className="max-w-6xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-16">
-            <span className="text-xs font-mono uppercase tracking-[0.2em] text-amber-700 block mb-2 font-medium">
+            <span className="text-xs font-mono uppercase tracking-[0.2em] text-[#b45309] block mb-2 font-medium">
               L'Expérience Lwili
             </span>
-            <h2 className="text-3xl sm:text-5xl font-serif text-[#181513] font-normal">L'art de vivre sahélien</h2>
+            <h2 className="text-2xl sm:text-4xl font-serif text-[#181513] font-normal">L'Art de Vivre Sahélien au Quotidien</h2>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <div className="bg-white border border-stone-200 rounded-none p-8 hover:border-[#181513]/40 shadow-sm transition-all duration-300 flex flex-col justify-between">
               <div>
-                <div className="w-12 h-12 rounded-none bg-amber-50 text-amber-800 flex items-center justify-center mb-6 border border-amber-200/60">
+                <div className="w-12 h-12 rounded-none bg-amber-50 text-[#b45309] flex items-center justify-center mb-6 border border-amber-200/60">
                   <Utensils className="w-6 h-6" />
                 </div>
                 <h3 className="text-xl font-serif text-[#181513] mb-3">Table Gourmande &amp; Paillotes</h3>
@@ -288,7 +332,7 @@ function HomePage() {
                   Petits-déjeuners tropicaux complets, jus naturels de fruits locaux, spécialités du terroir et bar extérieur sous les arbres pour des soirées conviviales.
                 </p>
               </div>
-              <Link to="/chambres" className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-800 hover:text-black uppercase tracking-wider font-medium">
+              <Link to="/chambres" className="inline-flex items-center gap-1.5 text-xs font-mono text-[#b45309] hover:text-black uppercase tracking-wider font-medium">
                 <span>Découvrir</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
@@ -296,7 +340,7 @@ function HomePage() {
 
             <div className="bg-white border border-stone-200 rounded-none p-8 hover:border-[#181513]/40 shadow-sm transition-all duration-300 flex flex-col justify-between">
               <div>
-                <div className="w-12 h-12 rounded-none bg-amber-50 text-amber-800 flex items-center justify-center mb-6 border border-amber-200/60">
+                <div className="w-12 h-12 rounded-none bg-amber-50 text-[#b45309] flex items-center justify-center mb-6 border border-amber-200/60">
                   <Palette className="w-6 h-6" />
                 </div>
                 <h3 className="text-xl font-serif text-[#181513] mb-3">Galerie d’Art &amp; Bronzes</h3>
@@ -304,7 +348,7 @@ function HomePage() {
                   Exposition permanente de statues en bronze coulé à la cire perdue, portes Dogon monumentales et peintures contemporaines d’artistes burkinabés.
                 </p>
               </div>
-              <Link to="/chambres" className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-800 hover:text-black uppercase tracking-wider font-medium">
+              <Link to="/chambres" className="inline-flex items-center gap-1.5 text-xs font-mono text-[#b45309] hover:text-black uppercase tracking-wider font-medium">
                 <span>Explorer la galerie</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
@@ -312,7 +356,7 @@ function HomePage() {
 
             <div className="bg-white border border-stone-200 rounded-none p-8 hover:border-[#181513]/40 shadow-sm transition-all duration-300 flex flex-col justify-between">
               <div>
-                <div className="w-12 h-12 rounded-none bg-amber-50 text-amber-800 flex items-center justify-center mb-6 border border-amber-200/60">
+                <div className="w-12 h-12 rounded-none bg-amber-50 text-[#b45309] flex items-center justify-center mb-6 border border-amber-200/60">
                   <Compass className="w-6 h-6" />
                 </div>
                 <h3 className="text-xl font-serif text-[#181513] mb-3">Rooftop &amp; Coucher de Soleil</h3>
@@ -320,7 +364,7 @@ function HomePage() {
                   Terrasse panoramique sur les toits pour admirer les spectaculaires crépuscules dorés du Sahel et la canopée arborée du quartier résidentiel.
                 </p>
               </div>
-              <Link to="/reservation" className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-800 hover:text-black uppercase tracking-wider font-medium">
+              <Link to="/reservation" className="inline-flex items-center gap-1.5 text-xs font-mono text-[#b45309] hover:text-black uppercase tracking-wider font-medium">
                 <span>Planifier un séjour</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
