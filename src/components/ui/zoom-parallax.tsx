@@ -41,7 +41,7 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 						<motion.div
 							key={index}
 							style={{ scale }}
-							className={`pointer-events-none absolute top-0 flex h-full w-full items-center justify-center will-change-transform ${
+							className={`pointer-events-none absolute top-0 flex h-full w-full items-center justify-center ${
 								index === 1
 									? '[&>div]:!-top-[30vh] [&>div]:!left-[5vw] [&>div]:!h-[30vh] [&>div]:!w-[35vw]'
 									: ''
@@ -69,23 +69,40 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 						>
 							<div
 								data-parallax-card={index}
-								className="pointer-events-auto cursor-pointer relative h-[25vh] w-[25vw] overflow-hidden rounded-none shadow-[0_20px_50px_rgba(0,0,0,0.6)] border border-white/10 group transition-all duration-300 hover:border-amber-400/60 hover:shadow-[0_25px_60px_rgba(245,158,11,0.25)]"
+								className="pointer-events-auto cursor-pointer relative h-[25vh] w-[25vw] overflow-hidden rounded-none shadow-[0_20px_50px_rgba(0,0,0,0.6)] border border-white/10 group transition-[border-color,box-shadow] duration-300 hover:border-amber-400/70 hover:shadow-[0_25px_60px_rgba(245,158,11,0.25)] transform-gpu"
+								style={{
+									backfaceVisibility: 'hidden',
+									WebkitBackfaceVisibility: 'hidden',
+									transform: 'translateZ(0)',
+								}}
 							>
 								<img
 									src={src || '/placeholder.svg'}
 									alt={alt || `Parallax image ${index + 1}`}
-									className="h-full w-full object-cover rounded-none select-none transition-transform duration-700 ease-out group-hover:scale-110"
+									className="h-full w-full object-cover rounded-none select-none transition-transform duration-500 ease-out group-hover:scale-105 will-change-transform transform-gpu"
 									loading="eager"
 									decoding="async"
+									style={{
+										backfaceVisibility: 'hidden',
+										WebkitBackfaceVisibility: 'hidden',
+										transform: 'translateZ(0)',
+										imageRendering: '-webkit-optimize-contrast',
+									}}
 								/>
 								{title && (
-									<div className="absolute inset-x-0 bottom-0 p-3 sm:p-4 bg-gradient-to-t from-black/95 via-black/60 to-transparent pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end">
+									<div className="absolute inset-x-0 bottom-0 pt-8 pb-3.5 px-3.5 sm:px-4 bg-gradient-to-t from-black/95 via-black/70 to-transparent pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end">
 										{category && (
-											<span className="text-[10px] font-mono tracking-widest text-amber-300 uppercase mb-0.5 font-medium">
+											<span
+												className="text-[10px] font-mono tracking-widest text-amber-300 uppercase mb-0.5 font-medium"
+												style={{ textShadow: '0 1px 2px rgba(0,0,0,0.95)' }}
+											>
 												{category}
 											</span>
 										)}
-										<p className="text-white text-xs sm:text-sm font-mono uppercase tracking-wider font-semibold truncate drop-shadow-md">
+										<p
+											className="text-white text-xs sm:text-sm font-mono uppercase tracking-wider font-semibold truncate antialiased"
+											style={{ textShadow: '0 1px 2px rgba(0,0,0,0.95), 0 0 1px rgba(0,0,0,0.9)' }}
+										>
 											{title}
 										</p>
 									</div>

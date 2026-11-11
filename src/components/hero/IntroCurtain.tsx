@@ -40,15 +40,6 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     }
   }, [])
 
-  // Throttle des mises à jour à l'aide de requestAnimationFrame pour 60 FPS constants
-  const queueApply = useCallback((progress: number) => {
-    if (rafId.current !== null) return
-    rafId.current = requestAnimationFrame(() => {
-      applyStyles(progress)
-      rafId.current = null
-    })
-  }, [applyStyles])
-
   // Désactivation totale de l'animation une fois terminée avec déverrouillage de Lenis
   const completeAnimation = useCallback(() => {
     if (isFinishedRef.current) return

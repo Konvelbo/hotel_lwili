@@ -157,30 +157,48 @@ function HomePage() {
             Des{" "}
             <i className="font-serif italic font-normal tracking-[-0.01em]">briques</i>{" "}
             de terre cuite{" "}
-            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-32 h-10 sm:h-14 md:h-18 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em]">
+            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-32 h-10 sm:h-14 md:h-18 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em] transform-gpu">
               <img
                 src="/images/image-pertinant/01-hero-et-architecture/07_bungalow_rond_briques_palmier_4k.jpg"
                 alt="Bungalows ronds en terre cuite"
-                className="w-full h-full object-cover hover:scale-110 transition-transform duration-500 rounded-none"
+                className="w-full h-full object-cover hover:scale-105 transition-transform duration-500 rounded-none will-change-transform transform-gpu"
+                style={{
+                  backfaceVisibility: 'hidden',
+                  WebkitBackfaceVisibility: 'hidden',
+                  transform: 'translateZ(0)',
+                  imageRendering: '-webkit-optimize-contrast',
+                }}
               />
             </span>{" "}
             aux toitures de{" "}
             <i className="font-serif italic font-normal tracking-[-0.01em]">chaume</i>{" "}
             ancestrales, nous sculptons le{" "}
             <i className="font-serif italic font-normal tracking-[-0.01em]">sanctuaire</i>{" "}
-            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-32 h-10 sm:h-14 md:h-18 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em]">
+            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-32 h-10 sm:h-14 md:h-18 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em] transform-gpu">
               <img
                 src="/images/gm_02_jardin_patio_ombre.jpg"
                 alt="Patio ombragé et jardin tropical"
-                className="w-full h-full object-cover hover:scale-110 transition-transform duration-500 rounded-none"
+                className="w-full h-full object-cover hover:scale-105 transition-transform duration-500 rounded-none will-change-transform transform-gpu"
+                style={{
+                  backfaceVisibility: 'hidden',
+                  WebkitBackfaceVisibility: 'hidden',
+                  transform: 'translateZ(0)',
+                  imageRendering: '-webkit-optimize-contrast',
+                }}
               />
             </span>{" "}
             où l’esprit du Sahel respire, vit{" "}
-            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-32 h-10 sm:h-14 md:h-18 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em]">
+            <span className="inline-flex align-middle mx-1.5 sm:mx-3.5 w-16 sm:w-24 md:w-32 h-10 sm:h-14 md:h-18 overflow-hidden border border-black/15 shadow-sm rounded-none align-[-0.15em] sm:align-[-0.18em] transform-gpu">
               <img
                 src="/images/booking-photos/booking_03_209378677.jpg"
                 alt="Piscine turquoise et transats"
-                className="w-full h-full object-cover hover:scale-110 transition-transform duration-500 rounded-none"
+                className="w-full h-full object-cover hover:scale-105 transition-transform duration-500 rounded-none will-change-transform transform-gpu"
+                style={{
+                  backfaceVisibility: 'hidden',
+                  WebkitBackfaceVisibility: 'hidden',
+                  transform: 'translateZ(0)',
+                  imageRendering: '-webkit-optimize-contrast',
+                }}
               />
             </span>{" "}
             &amp; s’épanouit
