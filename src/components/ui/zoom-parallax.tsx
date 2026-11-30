@@ -15,7 +15,6 @@ export interface ZoomParallaxProps {
 	className?: string;
 }
 
-// Facteurs de zoom cinématographiques calibrés pour un effet équilibré et ultra-léger
 const SCALE_FACTORS = [3.6, 4.2, 4.8, 4.4, 4.8, 5.2, 5.5];
 
 export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
@@ -28,23 +27,24 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 
 		let containerTop = 0;
 		let scrollDistance = 1;
+		let isNearViewport = false;
+		let pendingRaf: number | null = null;
+		let lastProgress = -1;
 
-		// Mesures mises en cache : calculées uniquement au montage et au redimensionnement (0 layout thrashing au scroll)
 		const measure = () => {
-			if (!container) return;
 			const rect = container.getBoundingClientRect();
 			const scrollTop = window.scrollY || document.documentElement.scrollTop;
 			containerTop = rect.top + scrollTop;
 			scrollDistance = Math.max(1, container.offsetHeight - window.innerHeight);
 		};
 
-		measure();
-		window.addEventListener('resize', measure, { passive: true });
-
-		// Mise à jour directe 100% GPU Compositor (scale3d + opacity) ultra-légère (zéro saccade, 60 FPS constants)
-		const updateTransforms = (scrollPos: number) => {
+		const applyTransforms = () => {
+			pendingRaf = null;
+			const scrollPos = window.scrollY || document.documentElement.scrollTop;
 			const rawProgress = (scrollPos - containerTop) / scrollDistance;
 			const progress = Math.min(1, Math.max(0, rawProgress));
+			if (Math.abs(progress - lastProgress) < 0.0005) return;
+			lastProgress = progress;
 
 			for (let idx = 0; idx < layerRefs.current.length; idx++) {
 				const layer = layerRefs.current[idx];
@@ -52,44 +52,52 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 
 				const maxScale = SCALE_FACTORS[idx % SCALE_FACTORS.length];
 				const currentScale = 1 + progress * (maxScale - 1);
-
 				layer.style.transform = `scale3d(${currentScale.toFixed(4)}, ${currentScale.toFixed(4)}, 1)`;
 
-				// Optimisation de la VRAM : les couches périphériques (1 à 6)
-				// s'estompent doucement vers la fin du zoom quand elles sortent de l'écran
 				if (idx !== 0) {
 					if (progress > 0.55) {
 						const fadeProgress = (progress - 0.55) / 0.35;
-						const opacity = Math.max(0, 1 - fadeProgress * 1.3);
-						layer.style.opacity = opacity.toFixed(3);
-					} else {
+						layer.style.opacity = Math.max(0, 1 - fadeProgress * 1.3).toFixed(3);
+					} else if (layer.style.opacity !== '1') {
 						layer.style.opacity = '1';
 					}
 				}
 			}
 		};
 
-		// Boucle de rendu RAF ultra-légère synchronisée avec chaque frame du navigateur
-		let rafId: number;
-		let lastScroll = -1;
-
-		const tick = () => {
-			const currentScroll = window.scrollY || document.documentElement.scrollTop;
-			if (currentScroll !== lastScroll) {
-				lastScroll = currentScroll;
-				updateTransforms(currentScroll);
-			}
-			rafId = requestAnimationFrame(tick);
+		// Mise à jour sur scroll UNIQUEMENT lorsque la section est visible (0 boucle rAF au repos)
+		const scheduleUpdate = () => {
+			if (!isNearViewport || pendingRaf !== null) return;
+			pendingRaf = requestAnimationFrame(applyTransforms);
 		};
 
-		// Rendu initial immédiat
+		const observer = new IntersectionObserver(
+			(entries) => {
+				isNearViewport = entries.some((e) => e.isIntersecting);
+				if (isNearViewport) {
+					measure();
+					scheduleUpdate();
+				}
+			},
+			{ rootMargin: '250px' },
+		);
+		observer.observe(container);
+
+		const handleResize = () => {
+			measure();
+			scheduleUpdate();
+		};
+
 		measure();
-		updateTransforms(window.scrollY || document.documentElement.scrollTop);
-		rafId = requestAnimationFrame(tick);
+		applyTransforms();
+		window.addEventListener('scroll', scheduleUpdate, { passive: true });
+		window.addEventListener('resize', handleResize, { passive: true });
 
 		return () => {
-			window.removeEventListener('resize', measure);
-			cancelAnimationFrame(rafId);
+			observer.disconnect();
+			window.removeEventListener('scroll', scheduleUpdate);
+			window.removeEventListener('resize', handleResize);
+			if (pendingRaf !== null) cancelAnimationFrame(pendingRaf);
 		};
 	}, []);
 
@@ -104,7 +112,7 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 								layerRefs.current[index] = el;
 							}}
 							style={{ transform: 'scale3d(1, 1, 1)' }}
-							className={`pointer-events-none absolute top-0 flex h-full w-full items-center justify-center will-change-transform ${
+							className={`pointer-events-none absolute top-0 flex h-full w-full items-center justify-center ${
 								index === 1
 									? '[&>div]:!-top-[30vh] [&>div]:!left-[5vw] [&>div]:!h-[30vh] [&>div]:!w-[35vw]'
 									: ''
@@ -132,40 +140,23 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 						>
 							<div
 								data-parallax-card={index}
-								className="pointer-events-auto cursor-pointer relative h-[25vh] w-[25vw] overflow-hidden rounded-none shadow-[0_12px_36px_rgba(0,0,0,0.5)] border border-white/10 group transition-[border-color,box-shadow] duration-300 hover:border-amber-400/80 hover:shadow-[0_20px_50px_rgba(245,158,11,0.25)] transform-gpu"
-								style={{
-									backfaceVisibility: 'hidden',
-									WebkitBackfaceVisibility: 'hidden',
-									transform: 'translateZ(0)',
-								}}
+								className="pointer-events-auto cursor-pointer relative h-[25vh] w-[25vw] overflow-hidden rounded-none shadow-[0_12px_36px_rgba(0,0,0,0.45)] border border-white/10 group transition-[border-color,box-shadow] duration-300 hover:border-amber-400/80"
 							>
 								<img
 									src={src || '/placeholder.svg'}
 									alt={alt || `Parallax image ${index + 1}`}
-									className="h-full w-full object-cover rounded-none select-none transition-transform duration-500 ease-out group-hover:scale-105 will-change-transform transform-gpu"
-									loading="eager"
+									className="h-full w-full object-cover rounded-none select-none transition-transform duration-500 ease-out group-hover:scale-105"
+									loading="lazy"
 									decoding="async"
-									style={{
-										backfaceVisibility: 'hidden',
-										WebkitBackfaceVisibility: 'hidden',
-										transform: 'translateZ(0)',
-										imageRendering: '-webkit-optimize-contrast',
-									}}
 								/>
 								{title && (
 									<div className="absolute inset-x-0 bottom-0 pt-8 pb-3.5 px-3.5 sm:px-4 bg-gradient-to-t from-black/95 via-black/70 to-transparent pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end">
 										{category && (
-											<span
-												className="text-[10px] font-mono tracking-widest text-amber-300 uppercase mb-0.5 font-medium"
-												style={{ textShadow: '0 1px 2px rgba(0,0,0,0.95)' }}
-											>
+											<span className="text-[11px] font-sans tracking-widest text-amber-300 uppercase mb-0.5 font-medium">
 												{category}
 											</span>
 										)}
-										<p
-											className="text-white text-xs sm:text-sm font-mono uppercase tracking-wider font-semibold truncate antialiased"
-											style={{ textShadow: '0 1px 2px rgba(0,0,0,0.95), 0 0 1px rgba(0,0,0,0.9)' }}
-										>
+										<p className="text-white text-xs sm:text-sm font-sans uppercase tracking-wider font-semibold truncate">
 											{title}
 										</p>
 									</div>

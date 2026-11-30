@@ -101,7 +101,6 @@ export function Hero04({
   primaryCTA,
   secondaryCTA,
   variant = 'standard',
-  kicker,
 }: Readonly<Hero04Props>) {
   const reduce = useReducedMotion()
   const animate = animation === 'subtle' && !reduce
@@ -110,24 +109,20 @@ export function Hero04({
   const backgroundElement = washImage && (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-0 z-0 aspect-2/3 opacity-15 blur-sm md:aspect-square lg:aspect-video select-none overflow-hidden"
+      className="pointer-events-none absolute inset-0 z-0 opacity-[0.06] select-none overflow-hidden"
     >
       <img
         src={washImage}
         alt=""
-        className="h-full w-full object-cover object-top opacity-40 mix-blend-multiply"
+        loading="lazy"
+        decoding="async"
+        className="h-full w-full object-cover object-top"
       />
     </div>
   )
 
-  const kickerElement = kicker && (
-    <span className="text-[11px] font-mono uppercase tracking-[0.22em] text-[#b45309] font-medium block">
-      {kicker}
-    </span>
-  )
-
   const titleElement = title && (
-    <h1
+    <h2
       className={cn(
         'text-[#181513] font-serif font-normal tracking-tight text-balance leading-[1.15]',
         vs.title,
@@ -137,16 +132,16 @@ export function Hero04({
       {titleLine2 && (
         <>
           <br />
-          <span className="italic font-light text-stone-700">
+          <span className="font-normal text-[#b45309]">
             <Balancer>{titleLine2}</Balancer>
           </span>
         </>
       )}
-    </h1>
+    </h2>
   )
 
   const descriptionElement = description && (
-    <div className={cn('text-stone-600 font-light', vs.description)}>
+    <div className={cn('text-stone-700 font-normal', vs.description)}>
       {typeof description === 'string' ? (
         <Balancer>{description}</Balancer>
       ) : (
@@ -176,7 +171,7 @@ export function Hero04({
   )
 
   return (
-    <section className="bg-[#faf8f5] relative isolate w-full overflow-hidden border-t border-stone-200">
+    <section className="bg-[#faf8f5] relative isolate w-full overflow-hidden border-t border-stone-200 [content-visibility:auto] [contain-intrinsic-size:auto_760px]">
       {backgroundElement}
 
       <motion.div
@@ -194,7 +189,6 @@ export function Hero04({
           active={animate}
           className={cn('flex flex-col items-start', vs.header)}
         >
-          {kickerElement}
           {titleElement}
           {descriptionElement}
           {ctasElement}

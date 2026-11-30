@@ -60,15 +60,27 @@ interface HeroBackgroundProps {
 
 export function HeroBackground({ isAutoPlayActive = true, onSlideChange }: HeroBackgroundProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
+  // Charge uniquement la diapositive 0 au premier affichage (LCP immédiat),
+  // puis précharge la suivante juste avant la transition (économie > 950 Ko au chargement)
+  const [loadedSlides, setLoadedSlides] = useState<number[]>([0])
+  const containerRef = useRef<HTMLDivElement>(null)
+  const isInViewRef = useRef(true)
   const currentIndexRef = useRef(0)
   const slideRefs = useRef<(HTMLDivElement | null)[]>([])
   const isTransitioningRef = useRef(false)
   const currentTimelineRef = useRef<gsap.core.Timeline | null>(null)
 
+  const ensureSlideLoaded = useCallback((idx: number) => {
+    setLoadedSlides((prev) => (prev.includes(idx) ? prev : [...prev, idx]))
+  }, [])
+
   // Transition cinématique GSAP : réponse instantanée (zéro latence) et glissement ultra-soyeux
   const goToSlide = useCallback((targetIndex: number) => {
     const current = currentIndexRef.current
     if (targetIndex === current) return
+
+    ensureSlideLoaded(targetIndex)
+    ensureSlideLoaded((targetIndex + 1) % HERO_SLIDES.length)
 
     const currentSlideEl = slideRefs.current[current]
     const nextSlideEl = slideRefs.current[targetIndex]
@@ -122,26 +134,53 @@ export function HeroBackground({ isAutoPlayActive = true, onSlideChange }: HeroB
 
     // La diapositive actuelle glisse légèrement en retrait dessous
     tl.to(currentSlideEl, { xPercent: 8, autoAlpha: 0.3, force3D: true }, 0)
-  }, [onSlideChange])
+  }, [ensureSlideLoaded, onSlideChange])
 
   const goToNextSlide = useCallback(() => {
     const next = (currentIndexRef.current + 1) % HERO_SLIDES.length
     goToSlide(next)
   }, [goToSlide])
 
-  // Défilement automatique uniquement quand le rideau est ouvert (5 secondes par slide)
+  // Précharge discrètement la diapositive suivante 2,5s après affichage (hors chemin critique LCP)
+  useEffect(() => {
+    if (!isAutoPlayActive) return
+    const preloadTimer = window.setTimeout(() => {
+      if (isInViewRef.current && !document.hidden) {
+        ensureSlideLoaded((currentIndex + 1) % HERO_SLIDES.length)
+      }
+    }, 2500)
+    return () => window.clearTimeout(preloadTimer)
+  }, [currentIndex, ensureSlideLoaded, isAutoPlayActive])
+
+  // Met en pause le diaporama dès que le visiteur a défilé sous le hero (0 animation inutile hors écran)
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        isInViewRef.current = entries.some((e) => e.isIntersecting)
+      },
+      { threshold: 0.05 },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  // Défilement automatique uniquement quand le rideau est ouvert et le hero visible
   useEffect(() => {
     if (!isAutoPlayActive) return
 
     const timer = setInterval(() => {
-      goToNextSlide()
+      if (isInViewRef.current && !document.hidden) {
+        goToNextSlide()
+      }
     }, 5000)
     return () => clearInterval(timer)
   }, [goToNextSlide, isAutoPlayActive])
 
   return (
-    <div className="absolute inset-0 overflow-hidden select-none bg-stone-950">
-      {/* 5 Slides optimisées pour 60 FPS constants sans surcharge GPU */}
+    <div ref={containerRef} className="absolute inset-0 overflow-hidden select-none bg-stone-950">
+      {/* Slide 0 prioritaire pour LCP instantané, slides suivantes chargées à la demande */}
       {HERO_SLIDES.map((slide, idx) => (
         <div
           key={slide.id}
@@ -155,13 +194,16 @@ export function HeroBackground({ isAutoPlayActive = true, onSlideChange }: HeroB
             opacity: idx === 0 ? 1 : 0,
           }}
         >
-          <img
-            src={slide.image}
-            alt={slide.title}
-            className="w-full h-full object-cover object-center"
-            loading="eager"
-            decoding="async"
-          />
+          {loadedSlides.includes(idx) && (
+            <img
+              src={slide.image}
+              alt={slide.title}
+              className="w-full h-full object-cover object-center"
+              loading={idx === 0 ? "eager" : "lazy"}
+              fetchPriority={idx === 0 ? "high" : "low"}
+              decoding="async"
+            />
+          )}
           {/* Voile sobre pour garantir la lisibilité absolue des textes */}
           <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/40 pointer-events-none" />
         </div>

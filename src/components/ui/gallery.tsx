@@ -1,7 +1,8 @@
 "use client";
 
-import { forwardRef, useState, useEffect, type Ref } from "react";
-import { motion, useMotionValue } from "framer-motion";
+import { forwardRef, useState, useEffect, useRef, type Ref } from "react";
+import { Link } from "@tanstack/react-router";
+import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ArrowUpRight } from "lucide-react";
@@ -17,32 +18,40 @@ export interface PhotoGalleryProps {
 }
 
 export const PhotoGallery = ({
-  animationDelay = 0.3,
-  kicker = "L'ART DE VIVRE SAHÉLIEN • GALERIE VIVANTE",
+  animationDelay = 0.15,
   title = "L'Expérience",
   highlightWord = "Lwili",
   description = "Une immersion visuelle au cœur de notre oasis ouagalaise. Manipulez et faites glisser librement les clichés pour explorer l'intimité de nos espaces.",
   buttonText = "Réserver votre Séjour",
   buttonLink = "/reservation",
 }: PhotoGalleryProps) => {
-  const [isVisible, setIsVisible] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
   const [isLoaded, setIsLoaded] = useState(false);
 
+  // Déclenche le dépliage uniquement lorsque la section approche du viewport (zéro CPU hors-écran au chargement)
   useEffect(() => {
-    const visibilityTimer = setTimeout(() => {
-      setIsVisible(true);
-    }, animationDelay * 1000);
+    const el = sectionRef.current;
+    if (!el) return;
 
-    const animationTimer = setTimeout(
-      () => {
-        setIsLoaded(true);
+    let timerId: number | null = null;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          timerId = window.setTimeout(
+            () => setIsLoaded(true),
+            animationDelay * 1000
+          );
+          observer.disconnect();
+        }
       },
-      (animationDelay + 0.4) * 1000
+      { rootMargin: "200px 0px", threshold: 0.05 }
     );
 
+    observer.observe(el);
+
     return () => {
-      clearTimeout(visibilityTimer);
-      clearTimeout(animationTimer);
+      observer.disconnect();
+      if (timerId !== null) window.clearTimeout(timerId);
     };
   }, [animationDelay]);
 
@@ -79,7 +88,7 @@ export const PhotoGallery = ({
     }),
   };
 
-  // 5 photos emblématiques de l'Hôtel Lwili
+  // 5 photos emblématiques de l'Hôtel Lwili (optimisées WebP 560px Retina)
   const photos = [
     {
       id: 1,
@@ -88,7 +97,7 @@ export const PhotoGallery = ({
       y: "15px",
       zIndex: 50,
       direction: "left" as Direction,
-      src: "/images/gm_09_architecture_traditionnelle.jpg",
+      src: "/images/optimized/gallery-01.webp",
       title: "Bungalows Soudano-Sahéliens",
       caption: "Architecture de terre crue et toits de chaume",
     },
@@ -99,7 +108,7 @@ export const PhotoGallery = ({
       y: "32px",
       zIndex: 40,
       direction: "left" as Direction,
-      src: "/images/gm_02_jardin_patio_ombre.jpg",
+      src: "/images/optimized/gallery-02.webp",
       title: "Jardin Patio & Bougainvilliers",
       caption: "Oasis de fraîcheur sous la canopée",
     },
@@ -110,7 +119,7 @@ export const PhotoGallery = ({
       y: "8px",
       zIndex: 30,
       direction: "right" as Direction,
-      src: "/images/gm_04_entree_chambre_poterie.jpg",
+      src: "/images/optimized/gallery-03.webp",
       title: "Poteries & Chambres de Charme",
       caption: "Artisanat et quiétude feutrée",
     },
@@ -121,7 +130,7 @@ export const PhotoGallery = ({
       y: "22px",
       zIndex: 20,
       direction: "right" as Direction,
-      src: "/images/gm_01_terrasse_panoramique.jpg",
+      src: "/images/optimized/gallery-04.webp",
       title: "Rooftop au Crépuscule",
       caption: "Vue panoramique sur les couchers de soleil dorés",
     },
@@ -132,14 +141,17 @@ export const PhotoGallery = ({
       y: "44px",
       zIndex: 10,
       direction: "left" as Direction,
-      src: "/images/gm_05_artisanat_meuble_bois.jpg",
+      src: "/images/optimized/gallery-05.webp",
       title: "Galerie d'Art & Bronzes",
       caption: "Sculptures à la cire perdue et portes Dogon",
     },
   ];
 
   return (
-    <section className="py-24 sm:py-32 relative bg-[#faf8f5] text-[#181513] border-t border-stone-200 overflow-hidden select-none">
+    <section
+      ref={sectionRef}
+      className="py-24 sm:py-32 relative bg-[#faf8f5] text-[#181513] border-t border-stone-200 overflow-hidden select-none [content-visibility:auto] [contain-intrinsic-size:auto_680px]"
+    >
       {/* Grille de fond subtile */}
       <div
         aria-hidden
@@ -147,18 +159,13 @@ export const PhotoGallery = ({
       />
 
       <div className="max-w-7xl mx-auto px-6 text-center">
-        {/* Kicker */}
-        <p className="my-2 text-xs font-mono uppercase tracking-[0.22em] text-[#b45309] font-medium">
-          {kicker}
-        </p>
-
         {/* Grand Titre */}
         <h2 className="z-20 mx-auto max-w-3xl font-serif py-3 text-center text-3xl sm:text-5xl md:text-6xl text-[#181513] font-normal tracking-tight">
-          {title} <span className="text-[#b45309] italic font-normal">{highlightWord}</span>
+          {title} <span className="text-[#b45309] font-normal">{highlightWord}</span>
         </h2>
 
         {/* Descriptif */}
-        <p className="max-w-xl mx-auto text-stone-600 text-sm sm:text-base font-light mb-10 leading-relaxed">
+        <p className="max-w-[58ch] mx-auto text-stone-600 text-sm sm:text-base font-normal mb-10 leading-relaxed">
           {description}
         </p>
 
@@ -166,8 +173,8 @@ export const PhotoGallery = ({
         <div className="relative mb-12 h-[340px] sm:h-[380px] w-full flex items-center justify-center">
           <motion.div
             className="relative mx-auto flex w-full max-w-7xl justify-center"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: isVisible ? 1 : 0 }}
+            initial={{ opacity: 1 }}
+            animate={{ opacity: 1 }}
             transition={{ duration: 0.4, ease: "easeOut" }}
           >
             <motion.div
@@ -208,17 +215,24 @@ export const PhotoGallery = ({
 
         {/* Légende interactive & Bouton d'action */}
         <div className="flex flex-col items-center gap-4">
-          <span className="text-xs font-mono text-stone-500 flex items-center gap-2">
+          <span className="text-xs font-sans text-stone-600 flex items-center gap-2">
             <span className="w-1.5 h-1.5 bg-[#b45309] rounded-none inline-block"></span>
             Attrapez et faites glisser n'importe quelle photo pour la déplacer
           </span>
 
           <div className="mt-2">
             <Button asChild size="lg">
-              <a href={buttonLink} className="inline-flex items-center gap-2">
-                <span>{buttonText}</span>
-                <ArrowUpRight className="w-4 h-4" />
-              </a>
+              {buttonLink.startsWith("/") ? (
+                <Link to={buttonLink} className="inline-flex items-center gap-2">
+                  <span>{buttonText}</span>
+                  <ArrowUpRight className="w-4 h-4" />
+                </Link>
+              ) : (
+                <a href={buttonLink} className="inline-flex items-center gap-2">
+                  <span>{buttonText}</span>
+                  <ArrowUpRight className="w-4 h-4" />
+                </a>
+              )}
             </Button>
           </div>
         </div>
@@ -277,29 +291,12 @@ export const Photo = ({
   caption?: string;
 }) => {
   const [rotation, setRotation] = useState<number>(0);
-  const x = useMotionValue(200);
-  const y = useMotionValue(200);
 
   useEffect(() => {
     const randomRotation =
       getRandomNumberInRange(1, 4) * (direction === "left" ? -1 : 1);
     setRotation(randomRotation);
   }, [direction]);
-
-  function handleMouse(event: {
-    currentTarget: { getBoundingClientRect: () => DOMRect };
-    clientX: number;
-    clientY: number;
-  }) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    x.set(event.clientX - rect.left);
-    y.set(event.clientY - rect.top);
-  }
-
-  const resetMouse = () => {
-    x.set(200);
-    y.set(200);
-  };
 
   return (
     <motion.div
@@ -321,7 +318,6 @@ export const Photo = ({
         width,
         height,
         perspective: 400,
-        transform: `rotate(0deg) rotateX(0deg) rotateY(0deg)`,
         zIndex: 1,
         WebkitTouchCallout: "none",
         WebkitUserSelect: "none",
@@ -332,17 +328,17 @@ export const Photo = ({
         className,
         "relative mx-auto shrink-0 cursor-grab active:cursor-grabbing group select-none"
       )}
-      onMouseMove={handleMouse}
-      onMouseLeave={resetMouse}
       draggable={false}
       tabIndex={0}
     >
-      <div className="relative h-full w-full overflow-hidden rounded-none shadow-[0_15px_40px_rgba(0,0,0,0.2)] border-4 border-white bg-stone-900 transition-all duration-300 group-hover:shadow-[0_20px_50px_rgba(0,0,0,0.3)]">
+      <div className="relative h-full w-full overflow-hidden rounded-none shadow-[0_15px_40px_rgba(0,0,0,0.2)] border-4 border-white bg-stone-900 transition-shadow duration-300 group-hover:shadow-[0_20px_50px_rgba(0,0,0,0.3)]">
         <MotionImage
           className="object-cover rounded-none w-full h-full"
           fill
           src={src}
           alt={alt}
+          loading="lazy"
+          decoding="async"
           {...props}
           draggable={false}
         />
@@ -351,12 +347,12 @@ export const Photo = ({
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent pointer-events-none opacity-90 group-hover:opacity-100 transition-opacity" />
         <div className="absolute bottom-2.5 left-2.5 right-2.5 pointer-events-none text-left">
           {title && (
-            <span className="text-[11px] font-serif text-white font-medium block leading-tight line-clamp-1">
+            <span className="text-xs font-serif text-white font-medium block leading-tight line-clamp-1">
               {title}
             </span>
           )}
           {caption && (
-            <span className="text-[9px] font-mono text-stone-300 block line-clamp-1 mt-0.5 opacity-80">
+            <span className="text-xs font-sans text-stone-200 block line-clamp-1 mt-0.5">
               {caption}
             </span>
           )}
