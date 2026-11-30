@@ -25,7 +25,7 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
           {/* Bas Gauche : Typographie Monumentale Pure (Arrive depuis la gauche avec un fade) */}
           <div
             ref={textContentRef}
-            className="max-w-2xl pointer-events-auto will-change-transform"
+            className="max-w-2xl pointer-events-auto"
             style={
               isAnimated
                 ? {
@@ -39,12 +39,12 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
                   }
             }
           >
-            <h1 className="text-5xl sm:text-7xl lg:text-[80px] font-medium text-white tracking-[-0.04em] leading-[0.94] drop-shadow-sm">
+            <h1 className="text-5xl sm:text-7xl lg:text-[80px] font-medium text-white tracking-[-0.035em] leading-[0.96] drop-shadow-sm">
               L'âme du Sahel au cœur d’un{" "}
-              <i className="font-serif italic font-normal tracking-[-0.01em]">sanctuaire</i>
+              <span className="font-serif font-normal text-amber-300 tracking-[-0.01em]">sanctuaire</span>
             </h1>
 
-            <p className="mt-6 text-sm sm:text-base text-white/80 font-normal leading-relaxed max-w-lg">
+            <p className="mt-6 text-sm sm:text-base text-white/90 font-normal leading-relaxed max-w-[54ch]">
               Depuis Ouagadougou, une résidence d'exception mêlant architecture bioclimatique en briques de terre crue, toits de chaume séculaires et hospitalité burkinabé.
             </p>
           </div>
@@ -52,7 +52,7 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
           {/* Bas Droite : Petite Bannière Réservation (Apparaît ensuite avec un fade délicat) */}
           <div
             ref={cardWidgetRef}
-            className="w-full sm:w-[360px] lg:w-[380px] pointer-events-auto will-change-transform"
+            className="w-full sm:w-[360px] lg:w-[380px] pointer-events-auto"
             style={
               isAnimated
                 ? {
@@ -68,14 +68,14 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
           >
             <div className="w-full p-5 text-white bg-stone-950/95 border border-white/15 shadow-xl rounded-none">
               {/* Tag catégorie */}
-              <span className="text-[11px] font-mono uppercase tracking-[0.15em] text-white/60 block mb-2">
+              <span className="text-[11px] font-sans uppercase tracking-[0.14em] text-stone-300 block mb-1.5">
                 {currentSlide.category}
               </span>
 
               {/* Titre du widget */}
-              <h3 className="text-lg font-medium text-white leading-snug mb-3.5">
+              <h2 className="text-lg font-medium text-white leading-snug mb-3.5">
                 {currentSlide.title}
-              </h3>
+              </h2>
 
               {/* Miniature avec icône flèche en bas à droite (0px radius) */}
               <Link

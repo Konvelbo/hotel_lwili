@@ -1,5 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react"
-import { IntroCurtain } from "./IntroCurtain"
+import { useState, useRef, useEffect } from "react"
 import { HeroBackground, HERO_SLIDES, type SlideData } from "./HeroBackground"
 import { HeroContent } from "./HeroContent"
 import { Navbar } from "../navigation/Navbar"
@@ -7,36 +6,30 @@ import gsap from "gsap"
 
 interface HeroSectionProps {
   externalNavbarRef?: React.RefObject<HTMLElement | null>
-  onCurtainFinished?: () => void
+  isCurtainActive?: boolean
+  animateEntrance?: boolean
 }
 
-export function HeroSection({ externalNavbarRef, onCurtainFinished }: HeroSectionProps = {}) {
-  const [isCurtainActive, setIsCurtainActive] = useState(() => {
-    if (typeof window !== "undefined" && window.location.search.includes("opened=1")) {
-      return false
-    }
-    return true
-  })
+export function HeroSection({
+  externalNavbarRef,
+  isCurtainActive = false,
+  animateEntrance = false,
+}: HeroSectionProps = {}) {
   const [currentSlide, setCurrentSlide] = useState<SlideData>(HERO_SLIDES[0])
 
   const internalNavbarRef = useRef<HTMLElement>(null)
   const navbarRef = externalNavbarRef || internalNavbarRef
   const textContentRef = useRef<HTMLDivElement>(null)
   const cardWidgetRef = useRef<HTMLDivElement>(null)
+  const hasPlayedEntranceRef = useRef(false)
 
-  // Prévisualisation immédiate en mode ?opened=1
+  // À la fin du rideau (uniquement si la page a démarré avec le rideau) :
+  // séquence chronologique ordonnée (Navbar -> Texte depuis la gauche -> Bannière en fade)
   useEffect(() => {
-    if (typeof window !== "undefined" && window.location.search.includes("opened=1")) {
-      setIsCurtainActive(false)
-      if (navbarRef.current) gsap.set(navbarRef.current, { y: 0, opacity: 1, pointerEvents: "auto" })
-      if (textContentRef.current) gsap.set(textContentRef.current, { x: 0, opacity: 1, pointerEvents: "auto" })
-      if (cardWidgetRef.current) gsap.set(cardWidgetRef.current, { y: 0, opacity: 1, pointerEvents: "auto" })
+    if (!animateEntrance || isCurtainActive || hasPlayedEntranceRef.current) {
+      return
     }
-  }, [])
-
-  // À la fin du rideau : séquence chronologique ordonnée (Navbar -> Texte depuis la gauche -> Bannière en fade)
-  const handleCurtainFinished = useCallback(() => {
-    setIsCurtainActive(false)
+    hasPlayedEntranceRef.current = true
 
     const navEl = navbarRef.current
     const textEl = textContentRef.current
@@ -44,15 +37,16 @@ export function HeroSection({ externalNavbarRef, onCurtainFinished }: HeroSectio
 
     const tl = gsap.timeline({ defaults: { ease: "power2.out" } })
 
-    // 1. D'abord : La navbar apparaît de façon lente en descendant du haut (durée: 1.1s, délai: 0.15s)
+    // 1. D'abord : La navbar apparaît de façon lente en descendant du haut
     if (navEl) {
       tl.fromTo(
         navEl,
-        { y: -70, opacity: 0 },
+        { y: -40, opacity: 0 },
         {
           y: 0,
           opacity: 1,
           duration: 1.1,
+          ease: "expo.out",
           force3D: true,
           onComplete: () => {
             navEl.style.pointerEvents = "auto"
@@ -60,9 +54,28 @@ export function HeroSection({ externalNavbarRef, onCurtainFinished }: HeroSectio
         },
         0.15
       )
+
+      // Puis ses éléments ondulent en vague de gauche à droite, comme portés par l'eau
+      const navItems = navEl.querySelectorAll<HTMLElement>("[data-nav-item]")
+      if (navItems.length > 0) {
+        tl.fromTo(
+          navItems,
+          { y: -14, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.95,
+            ease: "expo.out",
+            stagger: { each: 0.07, from: "start" },
+            force3D: true,
+            clearProps: "transform",
+          },
+          0.3
+        )
+      }
     }
 
-    // 2. Ensuite : Le texte à gauche apparaît en quittant la gauche pour venir à sa position initiale avec un fade (durée: 1.2s, démarre à 0.9s)
+    // 2. Ensuite : Le texte à gauche apparaît depuis la gauche avec un fade
     if (textEl) {
       tl.fromTo(
         textEl,
@@ -80,7 +93,7 @@ export function HeroSection({ externalNavbarRef, onCurtainFinished }: HeroSectio
       )
     }
 
-    // 3. Ensuite, après ça : La bannière en bas à droite apparaît avec un délicat effet de fade (durée: 1.1s, démarre à 1.85s)
+    // 3. Enfin : La bannière en bas à droite apparaît avec un délicat effet de fade
     if (cardEl) {
       tl.fromTo(
         cardEl,
@@ -98,24 +111,24 @@ export function HeroSection({ externalNavbarRef, onCurtainFinished }: HeroSectio
       )
     }
 
-    if (onCurtainFinished) {
-      onCurtainFinished()
+    return () => {
+      tl.kill()
     }
-  }, [onCurtainFinished])
+  }, [animateEntrance, isCurtainActive, navbarRef])
 
   return (
     <section className="relative w-full min-h-screen h-screen overflow-hidden bg-stone-950">
-      {/* 1. Le Carrousel Plein Écran WebP optimisé (Auto-play actif uniquement après l'ouverture du rideau) */}
+      {/* 1. Le Carrousel Plein Écran WebP optimisé (Auto-play actif dès que le rideau est ouvert) */}
       <HeroBackground
         isAutoPlayActive={!isCurtainActive}
         onSlideChange={(slide) => setCurrentSlide(slide)}
       />
 
-      {/* 2. Le Contenu de la Hero Section (Textes & Petite Bannière contrôlés par GSAP avec isAnimated={true}) */}
+      {/* 2. Le Contenu de la Hero Section */}
       <HeroContent
         textContentRef={textContentRef}
         cardWidgetRef={cardWidgetRef}
-        isAnimated={true}
+        isAnimated={animateEntrance}
         isVisible={!isCurtainActive}
         currentSlide={currentSlide}
       />
@@ -124,15 +137,8 @@ export function HeroSection({ externalNavbarRef, onCurtainFinished }: HeroSectio
       {!externalNavbarRef && (
         <Navbar
           ref={navbarRef}
-          isAnimated={true}
+          isAnimated={animateEntrance}
           isVisible={!isCurtainActive}
-        />
-      )}
-
-      {/* 4. Le Rideau d'Ouverture Lwili (Sans bande noire centrale, se sépare en deux) */}
-      {isCurtainActive && (
-        <IntroCurtain
-          onFinished={handleCurtainFinished}
         />
       )}
     </section>
