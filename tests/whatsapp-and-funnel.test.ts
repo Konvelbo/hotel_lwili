@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildBookingWhatsAppMessage,
+  buildWhatsAppUrl,
+  normalizeWhatsAppDigits,
+} from '../src/lib/whatsapp'
+import {
+  LWILI_EXTRAS,
+  LWILI_PHYSICAL_ROOMS,
+  LWILI_ROOM_TYPES,
+  buildInitialDemoLocks,
+  getRateRulesForRoomType,
+} from '../src/lib/booking/lwili-catalog'
+import { filterAvailableRooms } from '../convex/lib/booking/availability'
+import { calculateStayPricing } from '../convex/lib/booking/pricing'
+
+describe('WhatsApp & scénario complet du tunnel Hôtel Lwili', () => {
+  it('normalise le numéro WhatsApp et génère un lien wa.me encodé avec le code résa', () => {
+    expect(normalizeWhatsAppDigits('+226 70 12 34 56')).toBe('22670123456')
+    const msg = buildBookingWhatsAppMessage({
+      bookingCode: 'LWL-4821',
+      roomName: 'Bungalow Rond Toit de Chaume (B02)',
+      checkIn: '2026-12-10',
+      checkOut: '2026-12-12',
+      nights: 2,
+      adults: 2,
+      children: 0,
+      guestName: 'Aminata Ouédraogo',
+      totalXof: 100000,
+      paymentLabel: "Paiement à l'arrivée",
+    })
+    const url = buildWhatsAppUrl(msg, '+226 70 00 00 00')
+    expect(url.startsWith('https://wa.me/22670000000?text=')).toBe(true)
+    expect(decodeURIComponent(url)).toContain('LWL-4821')
+    expect(decodeURIComponent(url)).toContain('100 000 FCFA')
+  })
+
+  it('filtre correctement les chambres disponibles du catalogue Lwili et calcule le devis avec options', () => {
+    const locks = buildInitialDemoLocks('2026-11-25')
+    // Sur 2026-11-25 → 2026-11-27, B01 est occupé (-1..+2), donc B02 et B03 doivent être libres
+    const freeBungalows = filterAvailableRooms(
+      LWILI_PHYSICAL_ROOMS,
+      locks,
+      '2026-11-25',
+      '2026-11-27',
+      'bungalow-chaume',
+    )
+    expect(freeBungalows.map((r) => r.roomNumber)).toEqual(['B02', 'B03'])
+
+    const bungalowType = LWILI_ROOM_TYPES.find((r) => r.slug === 'bungalow-chaume')!
+    const shuttle = LWILI_EXTRAS.find((e) => e.code === 'airport_shuttle')!
+
+    const quote = calculateStayPricing({
+      checkIn: '2026-11-25',
+      checkOut: '2026-11-27',
+      adults: 2,
+      children: 0,
+      basePriceXof: bungalowType.basePriceXof,
+      rates: getRateRulesForRoomType(bungalowType),
+      extras: [
+        {
+          code: shuttle.code,
+          label: shuttle.labelFr,
+          pricingMode: shuttle.pricingMode,
+          priceXof: shuttle.priceXof,
+          quantity: 1,
+        },
+      ],
+      depositPercent: 30,
+    })
+
+    // 25 nov (mer) 48 000 + 26 nov (jeu) 48 000 + navette 10 000 = 106 000 FCFA
+    expect(quote.nights).toBe(2)
+    expect(quote.roomsSubtotalXof).toBe(96000)
+    expect(quote.extrasSubtotalXof).toBe(10000)
+    expect(quote.totalXof).toBe(106000)
+    expect(quote.depositRequiredXof).toBe(31800)
+  })
+})
