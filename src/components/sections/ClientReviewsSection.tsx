@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
+import gsap from 'gsap'
 import {
   ArrowUpRight,
   ChevronLeft,
@@ -14,35 +15,297 @@ import {
 } from '@/lib/reviews/google-maps-reviews'
 import { cn } from '@/lib/utils'
 
+const useIsoLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
+/** Transition smooth GSAP (1.2s ease) + délai d'attente (2.5s) avant le message suivant */
+const REVIEW_TRANSITION_DURATION = 1.2
+const REVIEW_DELAY_DURATION = 2.5
+const REVIEW_EASE = 'power2.inOut'
+
+type ReviewItem = (typeof GOOGLE_CLIENT_REVIEWS)[number]
+
+function ReviewCardBody({ review }: { review: ReviewItem }) {
+  const ratingValue = review.rating ?? 5
+
+  return (
+    <div className="flex flex-col justify-between flex-1">
+      <div>
+        <div className="flex items-center gap-4 mb-6">
+          <div className="w-16 h-16 shrink-0 border-2 border-amber-500/50 rounded-none overflow-hidden bg-stone-900 shadow-md">
+            <img
+              src={review.src}
+              alt={review.alt || review.author || ''}
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover rounded-none"
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1 mb-1">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Star
+                  key={i}
+                  className={cn(
+                    'w-4 h-4',
+                    i < ratingValue
+                      ? 'fill-amber-400 text-amber-400'
+                      : 'text-stone-700',
+                  )}
+                />
+              ))}
+              <span className="text-xs font-sans tabular-nums text-amber-400 font-semibold ml-2">
+                {ratingValue}.0 / 5.0
+              </span>
+            </div>
+            <h3 className="text-lg font-serif text-white font-medium leading-snug">
+              {review.author}
+            </h3>
+            {review.role && (
+              <p className="text-xs font-sans text-amber-400/90 tracking-[0.04em] font-normal mt-0.5">
+                {review.role}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {review.review ? (
+          <div className="flex items-start gap-3">
+            <Quote className="w-7 h-7 text-amber-500/30 shrink-0 -mt-1" />
+            <p className="text-sm sm:text-base text-stone-200 italic font-light leading-relaxed">
+              « {review.review} »
+            </p>
+          </div>
+        ) : (
+          <p className="text-sm text-stone-300 font-normal leading-relaxed">
+            Note attribuée directement sur la fiche Google Maps de l’Hôtel Lwili
+            :
+          </p>
+        )}
+
+        {review.details && review.details.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {review.details.map((detail) => (
+              <span
+                key={detail}
+                className="inline-block border border-stone-700 bg-stone-900/90 px-2.5 py-1 text-xs font-sans tabular-nums text-stone-300 rounded-none"
+              >
+                {detail}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-6 pt-4 border-t border-stone-800/80 flex items-center justify-between gap-3 text-xs font-sans tabular-nums text-stone-400">
+        <span className="text-amber-400/90">
+          {review.source ?? 'Google Maps'}
+        </span>
+        <span>{review.date}</span>
+      </div>
+    </div>
+  )
+}
+
 export function ClientReviewsSection() {
   const [activeIndex, setActiveIndex] = useState(0)
-  const spotlightReview = GOOGLE_CLIENT_REVIEWS[activeIndex] ?? GOOGLE_CLIENT_REVIEWS[0]
+  const [outgoingIndex, setOutgoingIndex] = useState<number | null>(null)
+  const [transitionDir, setTransitionDir] = useState<1 | -1>(1)
+  const [isTransitioning, setIsTransitioning] = useState(false)
+  const [isPaused, setIsPaused] = useState(false)
+  const [isInView, setIsInView] = useState(true)
+  const [isTabHidden, setIsTabHidden] = useState(false)
+
+  const sectionRef = useRef<HTMLElement>(null)
+  const incomingRef = useRef<HTMLDivElement>(null)
+  const outgoingRef = useRef<HTMLDivElement>(null)
+
+  const transitionTlRef = useRef<gsap.core.Timeline | null>(null)
+  const delayTlRef = useRef<gsap.core.Timeline | null>(null)
+
+  const activeIndexRef = useRef(activeIndex)
+  const isPausedRef = useRef(isPaused)
+  const isInViewRef = useRef(isInView)
+  const isTabHiddenRef = useRef(isTabHidden)
+  const pointerHoverRef = useRef(false)
+  const touchHoldRef = useRef(false)
+  const focusWithinRef = useRef(false)
+
+  activeIndexRef.current = activeIndex
+  isPausedRef.current = isPaused
+  isInViewRef.current = isInView
+  isTabHiddenRef.current = isTabHidden
+
+  const spotlightReview =
+    GOOGLE_CLIENT_REVIEWS[activeIndex] ?? GOOGLE_CLIENT_REVIEWS[0]
+  const outgoingReview =
+    outgoingIndex !== null ? GOOGLE_CLIENT_REVIEWS[outgoingIndex] : null
+
+  const syncPauseState = useCallback(() => {
+    setIsPaused(
+      pointerHoverRef.current ||
+        touchHoldRef.current ||
+        focusWithinRef.current,
+    )
+  }, [])
+
+  const goToIndex = useCallback((nextIdx: number, dir: 1 | -1 = 1) => {
+    const total = GOOGLE_CLIENT_REVIEWS.length
+    if (total === 0) return
+    const normalized = ((nextIdx % total) + total) % total
+    if (normalized === activeIndexRef.current) return
+
+    setOutgoingIndex(activeIndexRef.current)
+    setTransitionDir(dir)
+    setIsTransitioning(true)
+    setActiveIndex(normalized)
+  }, [])
+
+  // Observation de visibilité de la section + onglet actif + relâchement tactile global
+  useEffect(() => {
+    const section = sectionRef.current
+    if (!section) return
+
+    const checkVisibleNow = () => {
+      const rect = section.getBoundingClientRect()
+      setIsInView(rect.bottom > -120 && rect.top < window.innerHeight + 120)
+    }
+    checkVisibleNow()
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setIsInView(entries.some((e) => e.isIntersecting))
+      },
+      { rootMargin: '120px', threshold: 0 },
+    )
+    observer.observe(section)
+
+    const onVisChange = () => setIsTabHidden(document.hidden)
+    const onGlobalTouchEnd = () => {
+      if (touchHoldRef.current) {
+        touchHoldRef.current = false
+        syncPauseState()
+      }
+    }
+
+    document.addEventListener('visibilitychange', onVisChange)
+    window.addEventListener('touchend', onGlobalTouchEnd, { passive: true })
+    window.addEventListener('touchcancel', onGlobalTouchEnd, { passive: true })
+
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', onVisChange)
+      window.removeEventListener('touchend', onGlobalTouchEnd)
+      window.removeEventListener('touchcancel', onGlobalTouchEnd)
+    }
+  }, [syncPauseState])
+
+  // Phase 1 — Délai automatique GSAP de 2.5s avant de passer au message suivant
+  // Compatible React Strict Mode (recréation + nettoyage propres à chaque cycle)
+  useEffect(() => {
+    if (isTransitioning || GOOGLE_CLIENT_REVIEWS.length <= 1) return
+
+    const tl = gsap.timeline({
+      paused:
+        isPausedRef.current || !isInViewRef.current || isTabHiddenRef.current,
+      onComplete: () => {
+        goToIndex(activeIndexRef.current + 1, 1)
+      },
+    })
+    tl.to({}, { duration: REVIEW_DELAY_DURATION })
+
+    delayTlRef.current = tl
+
+    return () => {
+      tl.kill()
+      if (delayTlRef.current === tl) {
+        delayTlRef.current = null
+      }
+    }
+  }, [activeIndex, isTransitioning, goToIndex])
+
+  // Phase 2 — Transition smooth GSAP (1.2s ease) entre le message sortant et entrant
+  useIsoLayoutEffect(() => {
+    if (!isTransitioning || outgoingIndex === null) return
+
+    const inEl = incomingRef.current
+    const outEl = outgoingRef.current
+
+    const offset = 18 * transitionDir
+    const tl = gsap.timeline({
+      onComplete: () => {
+        transitionTlRef.current = null
+        setOutgoingIndex(null)
+        setIsTransitioning(false)
+      },
+    })
+
+    if (outEl) {
+      tl.fromTo(
+        outEl,
+        { opacity: 1, y: 0 },
+        {
+          opacity: 0,
+          y: -offset,
+          duration: REVIEW_TRANSITION_DURATION,
+          ease: REVIEW_EASE,
+          force3D: true,
+        },
+        0,
+      )
+    }
+
+    if (inEl) {
+      tl.fromTo(
+        inEl,
+        { opacity: 0, y: offset },
+        {
+          opacity: 1,
+          y: 0,
+          duration: REVIEW_TRANSITION_DURATION,
+          ease: REVIEW_EASE,
+          force3D: true,
+        },
+        0,
+      )
+    }
+
+    transitionTlRef.current = tl
+
+    return () => {
+      tl.kill()
+      if (transitionTlRef.current === tl) {
+        transitionTlRef.current = null
+      }
+    }
+  }, [activeIndex, outgoingIndex, isTransitioning, transitionDir])
+
+  // Pause / reprise instantanée au survol souris, maintien du doigt mobile ou hors écran
+  useEffect(() => {
+    const shouldPause = isPaused || !isInView || isTabHidden
+    const delayTl = delayTlRef.current
+    if (!delayTl) return
+    if (shouldPause) delayTl.pause()
+    else delayTl.resume()
+  }, [isPaused, isInView, isTabHidden])
 
   const handleSelectFromSphere = (img: ImageData) => {
     const matchIndex = GOOGLE_CLIENT_REVIEWS.findIndex(
       (r) => r.author === img.author && r.date === img.date,
     )
     if (matchIndex >= 0) {
-      setActiveIndex(matchIndex)
+      goToIndex(matchIndex, matchIndex >= activeIndexRef.current ? 1 : -1)
     }
   }
 
-  const handlePrev = () => {
-    setActiveIndex((prev) =>
-      prev === 0 ? GOOGLE_CLIENT_REVIEWS.length - 1 : prev - 1,
-    )
-  }
-
-  const handleNext = () => {
-    setActiveIndex((prev) => (prev + 1) % GOOGLE_CLIENT_REVIEWS.length)
-  }
-
-  const ratingValue = spotlightReview.rating ?? 5
+  const handlePrev = () => goToIndex(activeIndexRef.current - 1, -1)
+  const handleNext = () => goToIndex(activeIndexRef.current + 1, 1)
 
   return (
     <section
+      ref={sectionRef}
       id="avis-clients"
-      className="relative z-20 py-24 sm:py-32 px-6 sm:px-12 bg-[#12100e] text-white border-t border-stone-800 overflow-hidden [content-visibility:auto] [contain-intrinsic-size:auto_760px]"
+      className="relative z-20 py-24 sm:py-32 px-6 sm:px-12 bg-[#12100e] text-white border-t border-stone-800 overflow-hidden"
     >
       {/* Voile d'ambiance et motif de points subtils */}
       <div
@@ -58,7 +321,8 @@ export function ClientReviewsSection() {
           </h2>
           <p className="text-stone-300 text-sm sm:text-base font-normal max-w-[58ch] mx-auto leading-relaxed">
             Découvrez les avis authentiques publiés par nos voyageurs sur Google
-            Maps. Faites pivoter la sphère 3D ou parcourez les profils ci-contre.
+            Maps. Faites pivoter la sphère 3D ou parcourez les profils
+            ci-contre.
           </p>
         </div>
 
@@ -117,78 +381,67 @@ export function ClientReviewsSection() {
               </a>
             </div>
 
-            {/* Card Témoignage Actif */}
-            <div className="bg-[#181513] border border-amber-500/30 p-7 sm:p-8 rounded-none shadow-[0_20px_60px_rgba(0,0,0,0.5)] transition-all duration-300 relative">
-              <div className="flex items-center gap-4 mb-6">
-                <div className="w-16 h-16 shrink-0 border-2 border-amber-500/50 rounded-none overflow-hidden bg-stone-900 shadow-md">
-                  <img
-                    src={spotlightReview.src}
-                    alt={spotlightReview.alt || spotlightReview.author || ''}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover rounded-none"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1 mb-1">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <Star
-                        key={i}
-                        className={cn(
-                          'w-4 h-4',
-                          i < ratingValue
-                            ? 'fill-amber-400 text-amber-400'
-                            : 'text-stone-700',
-                        )}
-                      />
-                    ))}
-                    <span className="text-xs font-sans tabular-nums text-amber-400 font-semibold ml-2">
-                      {ratingValue}.0 / 5.0
-                    </span>
+            {/* Card Témoignage Actif : défilement auto GSAP (1.2s ease + délai 1s), pause au survol / doigt mobile */}
+            <div
+              data-review-spotlight
+              data-paused={isPaused ? 'true' : 'false'}
+              onPointerEnter={(e) => {
+                if (e.pointerType !== 'touch') {
+                  pointerHoverRef.current = true
+                  syncPauseState()
+                }
+              }}
+              onPointerLeave={(e) => {
+                if (e.pointerType !== 'touch') {
+                  pointerHoverRef.current = false
+                  syncPauseState()
+                }
+              }}
+              onTouchStart={() => {
+                pointerHoverRef.current = false
+                touchHoldRef.current = true
+                syncPauseState()
+              }}
+              onTouchEnd={() => {
+                touchHoldRef.current = false
+                syncPauseState()
+              }}
+              onTouchCancel={() => {
+                touchHoldRef.current = false
+                syncPauseState()
+              }}
+              onFocus={() => {
+                focusWithinRef.current = true
+                syncPauseState()
+              }}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  focusWithinRef.current = false
+                  syncPauseState()
+                }
+              }}
+              className="bg-[#181513] border border-amber-500/30 p-7 sm:p-8 rounded-none shadow-[0_20px_60px_rgba(0,0,0,0.5)] relative overflow-hidden"
+            >
+              {/* Scène de transition croisée GSAP (hauteur stable, zéro saut vertical) */}
+              <div className="relative min-h-[265px] sm:min-h-[280px] flex flex-col">
+                {outgoingReview && (
+                  <div
+                    ref={outgoingRef}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 flex flex-col will-change-transform"
+                  >
+                    <ReviewCardBody review={outgoingReview} />
                   </div>
-                  <h3 className="text-lg font-serif text-white font-medium leading-snug">
-                    {spotlightReview.author}
-                  </h3>
-                  {spotlightReview.role && (
-                    <p className="text-xs font-sans text-amber-400/90 tracking-[0.04em] font-normal mt-0.5">
-                      {spotlightReview.role}
-                    </p>
-                  )}
-                </div>
-              </div>
+                )}
 
-              {spotlightReview.review ? (
-                <div className="flex items-start gap-3">
-                  <Quote className="w-7 h-7 text-amber-500/30 shrink-0 -mt-1" />
-                  <p className="text-sm sm:text-base text-stone-200 italic font-light leading-relaxed">
-                    « {spotlightReview.review} »
-                  </p>
+                <div
+                  key={activeIndex}
+                  ref={incomingRef}
+                  data-active-review-index={activeIndex}
+                  className="relative flex-1 flex flex-col will-change-transform"
+                >
+                  <ReviewCardBody review={spotlightReview} />
                 </div>
-              ) : (
-                <p className="text-sm text-stone-300 font-normal leading-relaxed">
-                  Note attribuée directement sur la fiche Google Maps de l’Hôtel
-                  Lwili :
-                </p>
-              )}
-
-              {spotlightReview.details && spotlightReview.details.length > 0 && (
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {spotlightReview.details.map((detail) => (
-                    <span
-                      key={detail}
-                      className="inline-block border border-stone-700 bg-stone-900/90 px-2.5 py-1 text-xs font-sans tabular-nums text-stone-300 rounded-none"
-                    >
-                      {detail}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-6 pt-4 border-t border-stone-800/80 flex items-center justify-between gap-3 text-xs font-sans tabular-nums text-stone-400">
-                <span className="text-amber-400/90">
-                  {spotlightReview.source ?? 'Google Maps'}
-                </span>
-                <span>{spotlightReview.date}</span>
               </div>
             </div>
 
@@ -200,8 +453,8 @@ export function ClientReviewsSection() {
                   className="w-2 h-2 bg-amber-400 rounded-none shrink-0"
                 />
                 <span>
-                  Touchez un profil sur la sphère ou parcourez les{' '}
-                  {GOOGLE_CLIENT_REVIEWS.length} avis affichés
+                  Touchez un profil sur la sphère ou maintenez l’avis pour
+                  mettre en pause
                 </span>
               </div>
 
@@ -229,15 +482,17 @@ export function ClientReviewsSection() {
             </div>
           </div>
 
-          {/* Colonne Droite : La Sphère 3D Interactive */}
+          {/* Colonne Droite : La Sphère 3D Interactive (spin auto + précession 3D + respiration radiale + lévitation GSAP) */}
           <div className="lg:col-span-7 flex justify-center items-center overflow-visible">
             <SphereImageGrid
               images={GOOGLE_SPHERE_REVIEWS}
               containerSize={560}
               sphereRadius={220}
               autoRotate={true}
-              autoRotateSpeed={0.2}
+              autoRotateSpeed={0.32}
               dragSensitivity={0.7}
+              activeAuthor={spotlightReview.author}
+              activeDate={spotlightReview.date}
               onSelectReview={handleSelectFromSphere}
             />
           </div>

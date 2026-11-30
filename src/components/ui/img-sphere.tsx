@@ -1,14 +1,18 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import gsap from 'gsap';
 import { X, Star, Quote } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
  * SphereImageGrid - Interactive 3D Image Sphere Component for Client Reviews
  *
- * Optimisé haute performance (60 FPS GPU pur) :
- * - Aucun `setState` React par frame (mutations directes `transform: translate3d(...) scale(...)` sur refs).
- * - Aucun reflow layout (`width`/`height`/`left`/`top` figés, uniquement `transform`/`opacity`).
- * - Arrêt total du `requestAnimationFrame` hors écran (IntersectionObserver + visibilitychange).
+ * Animations combinées directement sur la sphère (sans effet d'arrière-plan, 60 FPS GPU pur) :
+ * - Spin horizontal automatique continu (axe Y).
+ * - Précession orbitale 3D douce sur l'axe X (inclinaison organique).
+ * - Respiration 3D radiale ondulant par latitude (effet de sphère vivante).
+ * - Lévitation verticale douce (GSAP) sur la sphère.
+ * - Mise en lumière synchronisée du voyageur actuellement affiché à gauche.
+ * - Arrêt total (rAF + GSAP) hors écran via IntersectionObserver + visibilitychange.
  */
 
 export interface Position3D {
@@ -52,6 +56,8 @@ export interface SphereImageGridProps {
   perspective?: number;
   autoRotate?: boolean;
   autoRotateSpeed?: number;
+  activeAuthor?: string;
+  activeDate?: string;
   className?: string;
   onSelectReview?: (image: ImageData) => void;
 }
@@ -82,7 +88,9 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
   hoverScale = 1.25,
   perspective = 1000,
   autoRotate = true,
-  autoRotateSpeed = 0.25,
+  autoRotateSpeed = 0.32,
+  activeAuthor,
+  activeDate,
   className = '',
   onSelectReview,
 }) => {
@@ -92,13 +100,15 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
   const [activeSize, setActiveSize] = useState(containerSize);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const floatStageRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<(HTMLDivElement | null)[]>([]);
   const rotationRef = useRef({ x: 15, y: 15 });
   const velocityRef = useRef({ x: 0, y: 0 });
+  const animPhaseRef = useRef(0);
   const isDraggingRef = useRef(false);
   const hoveredIndexRef = useRef<number | null>(null);
   const lastPointerPosRef = useRef({ x: 0, y: 0 });
-  const isInViewRef = useRef(false);
+  const isInViewRef = useRef(true);
   const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -126,6 +136,17 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
   const scaleFactor = activeSize / containerSize;
   const actualSphereRadius = (sphereRadius || containerSize * 0.45) * scaleFactor;
   const baseImageSize = activeSize * baseImageScale;
+
+  // Indice du profil correspondant à l'avis actif affiché à gauche
+  const highlightedIndex = useMemo(() => {
+    if (!activeAuthor) return -1;
+    return images.findIndex(
+      (img) =>
+        img.author === activeAuthor && (!activeDate || img.date === activeDate),
+    );
+  }, [images, activeAuthor, activeDate]);
+  const highlightedIndexRef = useRef(highlightedIndex);
+  highlightedIndexRef.current = highlightedIndex;
 
   // Positions sphériques Fibonacci précalculées (sans recréation par frame)
   const spherePositions = useMemo<SphericalPosition[]>(() => {
@@ -160,7 +181,10 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
     const count = spherePositions.length;
     if (count === 0) return;
 
-    const rotXRad = rotationRef.current.x * DEG_TO_RAD;
+    const phase = animPhaseRef.current;
+    // Précession douce sur l'axe X en plus du spin Y automatique
+    const tiltOffset = isDraggingRef.current ? 0 : Math.sin(phase * 0.55) * 13;
+    const rotXRad = (rotationRef.current.x + tiltOffset) * DEG_TO_RAD;
     const rotYRad = rotationRef.current.y * DEG_TO_RAD;
     const cosY = Math.cos(rotYRad);
     const sinY = Math.sin(rotYRad);
@@ -171,6 +195,7 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
     const fadeZoneStart = -15;
     const fadeZoneEnd = -35;
     const hoveredIdx = hoveredIndexRef.current;
+    const activeIdx = highlightedIndexRef.current;
 
     for (let i = 0; i < count; i++) {
       const el = nodeRefs.current[i];
@@ -181,9 +206,13 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
       const phiRad = pos.phi * DEG_TO_RAD;
       const sinPhi = Math.sin(phiRad);
 
-      let x = pos.radius * sinPhi * Math.cos(thetaRad);
-      let y = pos.radius * Math.cos(phiRad);
-      let z = pos.radius * sinPhi * Math.sin(thetaRad);
+      // Onde de respiration 3D radiale par latitude (animation complémentaire au spin)
+      const breathFactor = 1 + Math.sin(phase * 1.25 + phiRad * 2.2) * 0.055;
+      const r = pos.radius * breathFactor;
+
+      let x = r * sinPhi * Math.cos(thetaRad);
+      let y = r * Math.cos(phiRad);
+      let z = r * sinPhi * Math.sin(thetaRad);
 
       const x1 = x * cosY + z * sinY;
       const z1 = -x * sinY + z * cosY;
@@ -214,6 +243,9 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
       const depthScale = (z + maxDistance) / (2 * maxDistance);
       let scale = centerScale * Math.max(0.5, 0.78 + depthScale * 0.32);
 
+      if (activeIdx === i && z > 0) {
+        scale *= 1.12;
+      }
       if (hoveredIdx === i) {
         scale = Math.min(hoverScale, scale * hoverScale);
       }
@@ -226,40 +258,71 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
       }
       el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
       el.style.opacity = fadeOpacity.toFixed(2);
-      el.style.zIndex = hoveredIdx === i ? '2000' : String(Math.round(1000 + z));
+      el.style.zIndex =
+        hoveredIdx === i
+          ? '2000'
+          : activeIdx === i && z > 0
+            ? '1850'
+            : String(Math.round(1000 + z));
     }
   }, [spherePositions, baseImageSize, actualSphereRadius, hoverScale]);
+
+  // Repeint immédiatement quand l'avis sélectionné à gauche change
+  useEffect(() => {
+    if (isMounted) paintNodes();
+  }, [highlightedIndex, isMounted, paintNodes]);
 
   const clampSpeed = useCallback(
     (speed: number) => Math.max(-maxRotationSpeed, Math.min(maxRotationSpeed, speed)),
     [maxRotationSpeed],
   );
 
-  // Boucle rAF active UNIQUEMENT lorsque la sphère est visible à l'écran et l'onglet actif
+  // Boucle rAF (spin auto + précession + respiration 3D) + lévitation GSAP sur la sphère
+  // Actives UNIQUEMENT lorsque la sphère est visible à l'écran et l'onglet actif
   useEffect(() => {
     if (!isMounted || spherePositions.length === 0) return;
 
     const container = containerRef.current;
     if (!container) return;
 
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
     paintNodes();
+
+    // Lévitation verticale GSAP directement sur la sphère
+    const floatTween = floatStageRef.current
+      ? gsap.fromTo(
+          floatStageRef.current,
+          { y: -11 },
+          {
+            y: 11,
+            duration: 3.1,
+            ease: 'sine.inOut',
+            repeat: -1,
+            yoyo: true,
+            paused: true,
+            force3D: true,
+          },
+        )
+      : null;
 
     const stopLoop = () => {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
+      floatTween?.pause();
     };
 
-    const tick = () => {
+    let lastTs = 0;
+
+    const tick = (ts: number) => {
       if (!isInViewRef.current || document.hidden) {
         rafRef.current = null;
+        floatTween?.pause();
         return;
       }
+
+      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+      lastTs = ts;
 
       if (!isDraggingRef.current) {
         const vx = velocityRef.current.x * momentumDecay;
@@ -267,16 +330,16 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
         velocityRef.current.x = Math.abs(vx) < 0.005 ? 0 : vx;
         velocityRef.current.y = Math.abs(vy) < 0.005 ? 0 : vy;
 
-        const spinY = autoRotate && !reducedMotion ? autoRotateSpeed : 0;
-        if (spinY !== 0 || velocityRef.current.x !== 0 || velocityRef.current.y !== 0) {
-          rotationRef.current.x = normalizeAngle(
-            rotationRef.current.x + clampSpeed(velocityRef.current.x),
-          );
-          rotationRef.current.y = normalizeAngle(
-            rotationRef.current.y + spinY + clampSpeed(velocityRef.current.y),
-          );
-          paintNodes();
-        }
+        const spinY = autoRotate ? autoRotateSpeed * (dt * 60) : 0;
+        animPhaseRef.current += dt;
+
+        rotationRef.current.x = normalizeAngle(
+          rotationRef.current.x + clampSpeed(velocityRef.current.x),
+        );
+        rotationRef.current.y = normalizeAngle(
+          rotationRef.current.y + spinY + clampSpeed(velocityRef.current.y),
+        );
+        paintNodes();
       }
 
       rafRef.current = requestAnimationFrame(tick);
@@ -284,10 +347,20 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
 
     const startLoop = () => {
       if (rafRef.current === null && isInViewRef.current && !document.hidden) {
+        lastTs = 0;
+        floatTween?.play();
         paintNodes();
         rafRef.current = requestAnimationFrame(tick);
       }
     };
+
+    // Vérification immédiate si la sphère est déjà dans le viewport au montage
+    const rect = container.getBoundingClientRect();
+    isInViewRef.current =
+      rect.bottom > -160 && rect.top < window.innerHeight + 160;
+    if (isInViewRef.current && !document.hidden) {
+      startLoop();
+    }
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -299,7 +372,7 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
           stopLoop();
         }
       },
-      { rootMargin: '140px' },
+      { rootMargin: '160px', threshold: 0 },
     );
     observer.observe(container);
 
@@ -316,6 +389,7 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
       observer.disconnect();
       document.removeEventListener('visibilitychange', handleVisibility);
       stopLoop();
+      floatTween?.kill();
     };
   }, [
     isMounted,
@@ -567,48 +641,65 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
         onMouseDown={handleMouseDown}
         onTouchStart={handleTouchStart}
       >
-        <div className="relative w-full h-full" style={{ zIndex: 10 }}>
-          {images.map((image, index) => (
-            <div
-              key={image.id}
-              ref={(el) => {
-                nodeRefs.current[index] = el;
-              }}
-              className="absolute top-1/2 left-1/2 cursor-pointer select-none"
-              style={{
-                width: `${baseImageSize}px`,
-                height: `${baseImageSize}px`,
-                visibility: 'hidden',
-                opacity: 0,
-              }}
-              onMouseEnter={() => {
-                hoveredIndexRef.current = index;
-                paintNodes();
-              }}
-              onMouseLeave={() => {
-                if (hoveredIndexRef.current === index) {
-                  hoveredIndexRef.current = null;
+        {/* Scène de la sphère 3D avec lévitation GSAP + spin + précession + respiration radiale */}
+        <div
+          ref={floatStageRef}
+          data-sphere-float-stage
+          className="relative w-full h-full will-change-transform"
+          style={{ zIndex: 10 }}
+        >
+          {images.map((image, index) => {
+            const isSpotlighted = highlightedIndex === index;
+            return (
+              <div
+                key={image.id}
+                ref={(el) => {
+                  nodeRefs.current[index] = el;
+                }}
+                data-sphere-node={index}
+                className="absolute top-1/2 left-1/2 cursor-pointer select-none"
+                style={{
+                  width: `${baseImageSize}px`,
+                  height: `${baseImageSize}px`,
+                  visibility: 'hidden',
+                  opacity: 0,
+                }}
+                onMouseEnter={() => {
+                  hoveredIndexRef.current = index;
                   paintNodes();
-                }
-              }}
-              onClick={() => handleCardClick(image)}
-              title={`${image.author || image.title || 'Voyageur'}${image.review ? ` : "${image.review}"` : ''}`}
-            >
-              <div className="relative w-full h-full rounded-full overflow-hidden shadow-lg border-2 border-amber-400/60 bg-stone-900 group">
-                <img
-                  src={image.src}
-                  alt={image.alt || image.author || 'Avis client'}
-                  className="w-full h-full object-cover rounded-full"
-                  draggable={false}
-                  loading="lazy"
-                  decoding="async"
-                />
-                <div className="absolute inset-0 rounded-full bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                }}
+                onMouseLeave={() => {
+                  if (hoveredIndexRef.current === index) {
+                    hoveredIndexRef.current = null;
+                    paintNodes();
+                  }
+                }}
+                onClick={() => handleCardClick(image)}
+                title={`${image.author || image.title || 'Voyageur'}${image.review ? ` : "${image.review}"` : ''}`}
+              >
+                <div
+                  className={cn(
+                    'relative w-full h-full rounded-full overflow-hidden shadow-lg border-2 bg-stone-900 group',
+                    isSpotlighted
+                      ? 'border-amber-400 ring-2 ring-amber-400/45 shadow-[0_0_24px_rgba(245,158,11,0.5)]'
+                      : 'border-amber-400/60',
+                  )}
+                >
+                  <img
+                    src={image.src}
+                    alt={image.alt || image.author || 'Avis client'}
+                    className="w-full h-full object-cover rounded-full"
+                    draggable={false}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <div className="absolute inset-0 rounded-full bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
