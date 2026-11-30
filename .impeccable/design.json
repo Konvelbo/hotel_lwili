@@ -1,0 +1,234 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-27T20:50:00Z",
+  "title": "Design System: Résidence Hôtel Lwili",
+  "extensions": {
+    "colorMeta": {
+      "terracotta-primary": {
+        "role": "primary",
+        "displayName": "Terre Cuite Signature",
+        "canonical": "oklch(0.4650 0.1470 24.9381)",
+        "tonalRamp": [
+          "oklch(0.24 0.09 25)",
+          "oklch(0.32 0.12 25)",
+          "oklch(0.40 0.14 25)",
+          "oklch(0.465 0.147 24.94)",
+          "oklch(0.56 0.14 25)",
+          "oklch(0.68 0.11 28)",
+          "oklch(0.82 0.06 32)",
+          "oklch(0.95 0.02 36)"
+        ]
+      },
+      "terracotta-action": {
+        "role": "primary",
+        "displayName": "Ocre Action",
+        "canonical": "#b45309",
+        "tonalRamp": [
+          "#451a03",
+          "#78350f",
+          "#92400e",
+          "#b45309",
+          "#d97706",
+          "#f59e0b",
+          "#fcd34d",
+          "#fef3c7"
+        ]
+      },
+      "sahel-gold": {
+        "role": "secondary",
+        "displayName": "Or Crépusculaire",
+        "canonical": "#fcd34d",
+        "tonalRamp": [
+          "#422006",
+          "#713f12",
+          "#a16207",
+          "#ca8a04",
+          "#eab308",
+          "#facc15",
+          "#fcd34d",
+          "#fef9c3"
+        ]
+      },
+      "sand-canvas": {
+        "role": "neutral",
+        "displayName": "Sable Clair",
+        "canonical": "#faf8f5",
+        "tonalRamp": [
+          "#141210",
+          "#292524",
+          "#44403c",
+          "#57534e",
+          "#78716c",
+          "#d6d3d1",
+          "#e7e5e4",
+          "#faf8f5"
+        ]
+      },
+      "ebony-ink": {
+        "role": "neutral",
+        "displayName": "Encre Ébène",
+        "canonical": "#181513",
+        "tonalRamp": [
+          "#0c0a09",
+          "#141210",
+          "#181513",
+          "#2c2622",
+          "#44403c",
+          "#57534e",
+          "#a8a29e",
+          "#f5f5f4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Titres H1 d'en-tête éditorial et manifeste."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Titres H2 de sections publiques et étapes de réservation."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Titres de cartes chambres, services et fenêtres modales."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Texte courant, descriptions de chambres et réponses FAQ (60-68ch)."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Libellés de formulaire, boutons, filtres et badges (plancher 11px)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "subtle-surface",
+        "value": "1px 1px 16px -2px hsl(0 63% 18% / 0.06)",
+        "purpose": "Légère profondeur sur champs de saisie et cartes éditoriales."
+      },
+      {
+        "name": "floating-control",
+        "value": "0 20px 25px -5px rgba(0, 0, 0, 0.18)",
+        "purpose": "Navigation fixe après défilement, modales et bouton WhatsApp flottant."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Décélération organique des transitions d'interface et repère de scroll."
+      },
+      {
+        "name": "duration-ui",
+        "value": "200ms",
+        "purpose": "Changements d'état des boutons, liens et bordures."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button (Encre Ébène)",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Bouton principal à fort contraste pour la navigation éditoriale et les actions de confirmation neutres.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Explorer les chambres</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 10px 24px; background: #181513; color: #ffffff; border: 1px solid #181513; border-radius: 0px; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 13px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.12em; cursor: pointer; transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-primary:hover { background: #2c2622; } .ds-btn-primary:focus-visible { outline: 2px solid #b45309; outline-offset: 2px; }"
+    },
+    {
+      "name": "Terracotta CTA Button",
+      "kind": "button",
+      "refersTo": "button-terracotta",
+      "description": "Action de conversion directe (vérification de disponibilités, réservation et validation d'étape).",
+      "html": "<button class=\"ds-btn-terracotta\" type=\"button\">Réserver un séjour</button>",
+      "css": ".ds-btn-terracotta { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 10px 24px; background: #b45309; color: #ffffff; border: 1px solid #b45309; border-radius: 0px; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 13px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.12em; cursor: pointer; transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-terracotta:hover { background: #92400e; } .ds-btn-terracotta:focus-visible { outline: 2px solid #181513; outline-offset: 2px; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Action secondaire nette sur fond clair avec inversion complète au survol.",
+      "html": "<button class=\"ds-btn-outline\" type=\"button\">Voir le calendrier</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 10px 24px; background: transparent; color: #181513; border: 1px solid #181513; border-radius: 0px; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 13px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.12em; cursor: pointer; transition: background-color 200ms ease, color 200ms ease; } .ds-btn-outline:hover { background: #181513; color: #ffffff; } .ds-btn-outline:focus-visible { outline: 2px solid #b45309; outline-offset: 2px; }"
+    },
+    {
+      "name": "Editorial Input Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Champ de saisie orthogonal 0px sur fond sable clair avec placeholder contrasté WCAG AA.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-label\" for=\"ds-code\">Code de réservation</label><input id=\"ds-code\" class=\"ds-input\" placeholder=\"Ex : LWL-4821\" /></div>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; font-family: 'Plus Jakarta Sans', sans-serif; } .ds-label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.12em; color: #57534e; } .ds-input { height: 44px; padding: 8px 12px; background: #faf8f5; color: #181513; border: 1px solid #d6d3d1; border-radius: 0px; font-size: 14px; font-variant-numeric: tabular-nums; caret-color: #b45309; } .ds-input::placeholder { color: #57534e; opacity: 1; } .ds-input:focus { outline: none; border-color: #b45309; box-shadow: 0 0 0 2px rgba(180, 83, 9, 0.2); }"
+    },
+    {
+      "name": "Room / Service Editorial Card",
+      "kind": "card",
+      "refersTo": "card-editorial",
+      "description": "Carte d'hébergement ou prestation à filet pierre 1px, typographie Lora et tarif tabulaire XOF.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-head\"><span class=\"ds-cat\">Bungalow Rond</span><span class=\"ds-badge\">Disponible</span></div><h3 class=\"ds-card-title\">Suite Prestige Traditionnelle</h3><p class=\"ds-card-desc\">Briques de terre cuite, toiture conique en chaume et terrasse privative sur jardin.</p><div class=\"ds-card-foot\"><span>45 000 FCFA / nuit</span></div></article>",
+      "css": ".ds-card { background: #ffffff; border: 1px solid #e7e5e4; border-radius: 0px; padding: 24px; color: #181513; font-family: 'Plus Jakarta Sans', sans-serif; max-width: 340px; } .ds-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; } .ds-cat { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: #b45309; } .ds-badge { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.08em; padding: 2px 8px; background: #ecfdf5; border: 1px solid rgba(4, 120, 87, 0.25); color: #065f46; } .ds-card-title { margin: 0 0 8px; font-family: 'Lora', serif; font-size: 20px; font-weight: 400; color: #181513; } .ds-card-desc { margin: 0 0 16px; font-size: 13px; line-height: 1.6; color: #57534e; } .ds-card-foot { border-top: 1px solid #f5f5f4; padding-top: 12px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Le Sanctuaire de Terre Cuite",
+    "overview": "Le système visuel de la Résidence Hôtel Lwili traduit dans le numérique la matérialité de l'architecture soudano-sahélienne d'Ouagadougou : murs de briques de terre cuite aux arêtes nettes, fraîcheur des cours intérieures sable et écru, obscurité feutrée des soirées sous paillote et lumière dorée du crépuscule. Les surfaces publiques (vitrine, chambres, calendrier, réservation) privilégient l'immersion éditoriale et la sérénité, tandis que l'espace d'administration mise sur la densité lisible, la précision tabulaire et la réactivité opérationnelle.\n\nChaque surface rejette les arrondis génériques, les effets néon, les dégradés décoratifs sur le texte et les étiquettes marketing au-dessus des titres. La photographie architecturale 4K, les bordures minces en pierre chaude et la hiérarchie typographique portent seules l'autorité visuelle.",
+    "keyCharacteristics": [
+      "Géométrie architecturale stricte à angles droits (0px partout, hors sphère 3D de portraits).",
+      "Alternance assumée entre en-têtes nocturnes profonds et surfaces diurnes sable/ivoire à contraste élevé.",
+      "Typographie éditoriale douce associant sérif humaniste (Lora) et sans-sérif tabulaire sans zéro barré (Plus Jakarta Sans).",
+      "Micro-interactions retenues, à décélération exponentielle, respectueuses de prefers-reduced-motion."
+    ],
+    "rules": [
+      {
+        "name": "The Clay & Ink Rule",
+        "body": "Les accents terre cuite et or restent limités aux actions primaires, prix totaux et états actifs (< 10 % de la surface visible).",
+        "section": "colors"
+      },
+      {
+        "name": "The Accessible Stone Rule",
+        "body": "Sur fond clair (#ffffff ou #faf8f5), aucun texte fonctionnel ou placeholder ne descend sous #57534e (warm-slate) afin de garantir WCAG AA (≥ 4.5:1) partout.",
+        "section": "colors"
+      },
+      {
+        "name": "The No-Kicker Rule",
+        "body": "Aucun bandeau ou micro-label majuscule flottant au-dessus d'un titre de section ou de hero ; utiliser un fil d'Ariane <nav> ou laisser le titre porter seul sa hiérarchie.",
+        "section": "typography"
+      },
+      {
+        "name": "The Clean Numerals Rule",
+        "body": "Tout tarif en FCFA/EUR, horaire, compteur de nuits ou code de réservation utilise tabular-nums en Plus Jakarta Sans sans zéro barré.",
+        "section": "typography"
+      },
+      {
+        "name": "The 11px Legibility Floor",
+        "body": "Aucun texte fonctionnel, badge, compteur ou légende ne descend sous 11px (12px recommandé).",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline-First Rule",
+        "body": "Structurer les blocs par changement de surface (#faf8f5 vs #ffffff) et bordure 1px plutôt que par ombres empilées ou cartes imbriquées.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do appliquer 0px (rounded-none) sur chaque nouveau composant, bouton, badge, champ et conteneur.",
+      "Do maintenir un contraste ≥ 4.5:1 sur tous les textes, compteurs, jours hors-mois et placeholders (utiliser #57534e minimum sur fond clair).",
+      "Do utiliser Lora en romain équilibré (text-wrap: balance) pour les titres et Plus Jakarta Sans avec tabular-nums pour le corps et les chiffres.",
+      "Do contraindre les paragraphes descriptifs à 60–68ch (max-w-[65ch]) et garantir une taille plancher ≥ 11px (12px idéal) pour tout texte fonctionnel.",
+      "Do réserver des cibles tactiles ≥ 44px et fournir un vrai menu mobile ainsi que des états clavier :focus-visible."
+    ],
+    "donts": [
+      "Don't ajouter de bordures arrondies (rounded-md, rounded-lg, rounded-full) hors portraits de la sphère 3D.",
+      "Don't placer de micro-étiquette / eyebrow chip majuscule au-dessus d'un <h1> ou d'un <h2> de section.",
+      "Don't utiliser animate-bounce, des pastilles animate-pulse décoratives ou des glyphes Unicode (↓, ›) à la place d'icônes Lucide.",
+      "Don't laisser du contenu masqué dans le DOM à opacity: 0 au repos (monter conditionnellement les menus déroulants et rendre le contenu visible par défaut).",
+      "Don't afficher de bouton, lien ou indice vers /admin sur une interface publique."
+    ]
+  }
+}

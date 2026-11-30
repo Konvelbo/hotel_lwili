@@ -11,3 +11,8 @@ dist-ssr
 .vinxi
 __unconfig*
 todos.json
+.agent/
+.agents/
+.impeccable/config.local.json
+.impeccable/hook.cache.json
+.impeccable/review/
