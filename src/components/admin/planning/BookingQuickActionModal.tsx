@@ -1,0 +1,233 @@
+import { useState } from 'react'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { formatXof } from '@/lib/booking/pricing'
+import {
+  BOOKING_STATUS_LABELS_FR,
+  canTransitionBookingStatus,
+} from '@/lib/booking/status-machine'
+import { adminStoreActions } from '@/lib/admin/admin-store'
+import {
+  BOOKING_SOURCE_LABELS_FR,
+  type AdminBlockItem,
+  type AdminBookingItem,
+} from '@/lib/admin/types'
+
+interface BookingQuickActionModalProps {
+  booking: AdminBookingItem | null
+  block: AdminBlockItem | null
+  onClose: () => void
+}
+
+/**
+ * Clic sur une barre du Planning CSS Grid : voir, marquer « confirmé », « arrivé »,
+ * « parti », « payé » ou « annulé » en moins de 2 clics.
+ */
+export function BookingQuickActionModal({
+  booking,
+  block,
+  onClose,
+}: BookingQuickActionModalProps) {
+  const [error, setError] = useState<string | null>(null)
+  const isOpen = Boolean(booking || block)
+
+  if (!isOpen) return null
+
+  const runAction = async (fn: () => Promise<unknown> | void) => {
+    setError(null)
+    try {
+      await fn()
+      onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Action impossible.')
+    }
+  }
+
+  return (
+    <Dialog onOpenChange={(open) => !open && onClose()} open={isOpen}>
+      <DialogContent className="rounded-none border-stone-200 bg-white font-sans sm:max-w-[460px]">
+        {block ? (
+          <>
+            <DialogHeader>
+              <DialogTitle className="font-serif text-xl font-normal text-[#181513]">
+                Blocage — Chambre {block.roomNumber}
+              </DialogTitle>
+              <DialogDescription className="text-xs tabular-nums text-stone-500">
+                Du {block.startDate} au {block.endDate} · {block.reason}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="mt-4">
+              <Button onClick={onClose} type="button" variant="outline">
+                Fermer
+              </Button>
+              <Button
+                onClick={() =>
+                  runAction(() => adminStoreActions.deleteBlock(block.id))
+                }
+                type="button"
+                variant="destructive"
+              >
+                Supprimer ce blocage
+              </Button>
+            </DialogFooter>
+          </>
+        ) : booking ? (
+          <>
+            <DialogHeader>
+              <DialogTitle className="font-serif text-xl font-normal text-[#181513]">
+                {booking.bookingCode} · {booking.guestName}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-stone-500">
+                Chambre {booking.roomNumber} ({booking.roomTypeName}) ·{' '}
+                {BOOKING_SOURCE_LABELS_FR[booking.source]}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-2 border border-stone-200 bg-[#faf8f5] p-4 text-xs tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-stone-500">Statut actuel</span>
+                <strong className="uppercase text-[#181513]">
+                  {BOOKING_STATUS_LABELS_FR[booking.status]}
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-stone-500">Séjour</span>
+                <strong>
+                  {booking.checkIn} → {booking.checkOut} ({booking.nights} nuit
+                  {booking.nights > 1 ? 's' : ''})
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-stone-500">Téléphone</span>
+                <strong>{booking.guestPhone}</strong>
+              </div>
+              <div className="flex justify-between border-t border-stone-200 pt-2">
+                <span className="text-stone-500">Total / Encaissé</span>
+                <strong>
+                  {formatXof(booking.totalXof)} ·{' '}
+                  <span className="text-emerald-700">
+                    {formatXof(booking.amountPaidXof)} payé
+                  </span>
+                </strong>
+              </div>
+              {booking.internalNotes && (
+                <p className="border-t border-stone-200 pt-2 italic text-stone-600">
+                  Note : {booking.internalNotes}
+                </p>
+              )}
+            </div>
+
+            {error && (
+              <p className="border-l-2 border-rose-600 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                {error}
+              </p>
+            )}
+
+            {/* Boutons d'actions terrain en 1 clic */}
+            <div className="grid grid-cols-2 gap-2">
+              {canTransitionBookingStatus(booking.status, 'confirmed') && (
+                <Button
+                  onClick={() =>
+                    runAction(() =>
+                      adminStoreActions.transitionBookingStatus(
+                        booking.id,
+                        'confirmed',
+                      ),
+                    )
+                  }
+                  size="sm"
+                  type="button"
+                  variant="default"
+                >
+                  Marquer Confirmée
+                </Button>
+              )}
+
+              {canTransitionBookingStatus(booking.status, 'checked_in') && (
+                <Button
+                  onClick={() =>
+                    runAction(() =>
+                      adminStoreActions.transitionBookingStatus(
+                        booking.id,
+                        'checked_in',
+                      ),
+                    )
+                  }
+                  size="sm"
+                  type="button"
+                  variant="terracotta"
+                >
+                  Marquer Arrivé
+                </Button>
+              )}
+
+              {canTransitionBookingStatus(booking.status, 'checked_out') && (
+                <Button
+                  onClick={() =>
+                    runAction(() =>
+                      adminStoreActions.transitionBookingStatus(
+                        booking.id,
+                        'checked_out',
+                      ),
+                    )
+                  }
+                  size="sm"
+                  type="button"
+                  variant="default"
+                >
+                  Marquer Parti
+                </Button>
+              )}
+
+              {booking.amountPaidXof < booking.totalXof &&
+                booking.status !== 'cancelled' && (
+                  <Button
+                    onClick={() =>
+                      runAction(() =>
+                        adminStoreActions.recordManualPayment({
+                          bookingId: booking.id,
+                          amountXof: booking.totalXof - booking.amountPaidXof,
+                          method: 'cash',
+                          note: 'Solde encaissé depuis le planning',
+                        }),
+                      )
+                    }
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    Marquer Payé (solde)
+                  </Button>
+                )}
+
+              {canTransitionBookingStatus(booking.status, 'cancelled') && (
+                <Button
+                  onClick={() =>
+                    runAction(() =>
+                      adminStoreActions.transitionBookingStatus(
+                        booking.id,
+                        'cancelled',
+                      ),
+                    )
+                  }
+                  size="sm"
+                  type="button"
+                  variant="destructive"
+                >
+                  Annuler
+                </Button>
+              )}
+            </div>
+          </>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  )
+}
