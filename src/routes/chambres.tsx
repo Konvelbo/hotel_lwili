@@ -1,148 +1,682 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { useEffect, useMemo, useState } from 'react'
 import { Navbar } from '../components/navigation/Navbar'
-import { ArrowUpRight } from 'lucide-react'
+import { Footer } from '#/components/sections/footer'
+import {
+  ExperienceSection,
+  defaultRoomHighlights,
+  defaultHeritageRooms,
+  defaultIncludedSpaces,
+  type ExperienceItem,
+} from '@/components/ui/carousel-cards'
+import {
+  applyLiveStatusToExperienceItems,
+  usePublicRoomStatus,
+} from '@/lib/booking/use-public-room-status'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  ArrowUpRight,
+  Check,
+  Heart,
+  MapPin,
+  Snowflake,
+  Star,
+  Tv,
+  Wifi,
+  Coffee,
+  X,
+} from 'lucide-react'
+import {
+  AvailabilitySearchBar,
+  type AvailabilitySearchValues,
+} from '@/components/booking/AvailabilitySearchBar'
+import { AvailabilityResultsGrid } from '@/components/booking/AvailabilityResultsGrid'
+import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/chambres')({
   component: ChambresPage,
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): {
+    chambre?: string
+    checkIn?: string
+    checkOut?: string
+    adults?: number
+    children?: number
+  } => ({
+    chambre: typeof search.chambre === 'string' ? search.chambre : undefined,
+    checkIn: typeof search.checkIn === 'string' ? search.checkIn : undefined,
+    checkOut: typeof search.checkOut === 'string' ? search.checkOut : undefined,
+    adults:
+      typeof search.adults === 'number'
+        ? search.adults
+        : typeof search.adults === 'string' && !Number.isNaN(Number(search.adults))
+          ? Number(search.adults)
+          : undefined,
+    children:
+      typeof search.children === 'number'
+        ? search.children
+        : typeof search.children === 'string' && !Number.isNaN(Number(search.children))
+          ? Number(search.children)
+          : undefined,
+  }),
 })
 
-const CHAMBRES = [
-  {
-    id: 'suite-prestige',
-    name: 'Suite Prestige Traditionnelle',
-    type: 'Bungalow Rond Supérieur',
-    price: '45 000 FCFA',
-    priceEur: '≈ 68 €',
-    image: '/images/image-pertinant/02-chambres-et-suites/01_suite_luxe_chambre_violette_4k.jpg',
-    status: 'Disponible',
-    statusColor: 'bg-emerald-500',
-    description: 'Grande chambre circulaire aux murs en briques de terre cuite, grand lit double avec voilages, tête de lit sculptée main et salle de bain privative avec douche à l’italienne.',
-    features: ['Lit King Size', 'Climatisation silencieuse', 'Wi-Fi Fibre', 'Salle de bain privée', 'Petit-déjeuner inclus', 'Terrasse ombragée'],
-  },
-  {
-    id: 'bungalow-briques',
-    name: 'Bungalow Confort Authentique',
-    type: 'Bungalow Briques Apparentes',
-    price: '38 000 FCFA',
-    priceEur: '≈ 58 €',
-    image: '/images/image-pertinant/02-chambres-et-suites/02_chambre_briques_rouges_lit_double_4k.jpg',
-    status: 'Disponible',
-    statusColor: 'bg-emerald-500',
-    description: 'Chambre spacieuse mariant la fraîcheur naturelle des briques sahéliennes et un mobilier exclusif en bois de rônier.',
-    features: ['Lit Queen Size', 'Climatisation', 'Wi-Fi Fibre', 'Bureau de travail', 'Petit-déjeuner inclus'],
-  },
-  {
-    id: 'chambre-danfani',
-    name: 'Chambre Charme Faso Dan Fani',
-    type: 'Chambre Patrimoine Burkinabé',
-    price: '40 000 FCFA',
-    priceEur: '≈ 61 €',
-    image: '/images/image-pertinant/02-chambres-et-suites/04_chambre_tissus_faso_dan_fani_4k.jpg',
-    status: 'Disponible',
-    statusColor: 'bg-emerald-500',
-    description: 'Parée de textiles nobles Faso Dan Fani tissés par les maîtres artisans du Burkina Faso. Ambiance feutrée et chaleureuse.',
-    features: ['Lit Double Confort', 'Climatisation', 'Tissus artisanaux', 'Wi-Fi Fibre', 'Vue Jardin'],
-  },
-  {
-    id: 'chambre-twin',
-    name: 'Chambre Double Twin',
-    type: 'Deux Lits Simples',
-    price: '35 000 FCFA',
-    priceEur: '≈ 53 €',
-    image: '/images/image-pertinant/02-chambres-et-suites/08_chambre_twin_deux_lits_4k.jpg',
-    status: 'Dernière chambre libre',
-    statusColor: 'bg-amber-500',
-    description: 'Idéale pour collègues ou amis en déplacement professionnel ou culturel à Ouagadougou. Deux lits simples indépendants et confort supérieur.',
-    features: ['2 Lits Simples', 'Climatisation', 'Wi-Fi Fibre', 'Coffre-fort', 'Espace Bagages'],
-  },
+type FilterKey = 'all' | 'signature' | 'patrimoine' | 'espaces' | 'favoris'
+
+const ALL_ITEMS: ExperienceItem[] = [
+  ...defaultRoomHighlights,
+  ...defaultHeritageRooms,
+  ...defaultIncludedSpaces,
+]
+
+function findRoomByParam(chambre?: string): ExperienceItem | null {
+  if (!chambre) return null
+  return (
+    ALL_ITEMS.find((item) => item.id === chambre) ??
+    ALL_ITEMS.find((item) => item.reservationRoomId === chambre) ??
+    null
+  )
+}
+
+const STANDARD_AMENITIES = [
+  { icon: Snowflake, label: 'Climatisation Split silencieuse' },
+  { icon: Wifi, label: 'Wi-Fi Fibre haut débit' },
+  { icon: Coffee, label: 'Petit-déjeuner sous paillote' },
+  { icon: Tv, label: 'TV écran plat & chaînes satellite' },
 ]
 
 function ChambresPage() {
+  const { chambre, checkIn, checkOut, adults, children } = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const { statusBySlug } = usePublicRoomStatus()
+
+  const liveRoomHighlights = useMemo(
+    () =>
+      applyLiveStatusToExperienceItems(
+        defaultRoomHighlights,
+        statusBySlug,
+        'signature',
+      ),
+    [statusBySlug],
+  )
+  const liveHeritageRooms = useMemo(
+    () =>
+      applyLiveStatusToExperienceItems(
+        defaultHeritageRooms,
+        statusBySlug,
+        'patrimoine',
+      ),
+    [statusBySlug],
+  )
+  const liveAllItems = useMemo(
+    () => [
+      ...liveRoomHighlights,
+      ...liveHeritageRooms,
+      ...defaultIncludedSpaces,
+    ],
+    [liveRoomHighlights, liveHeritageRooms],
+  )
+
+  const [activeFilter, setActiveFilter] = useState<FilterKey>('all')
+  const [availabilitySearch, setAvailabilitySearch] =
+    useState<AvailabilitySearchValues | null>(() =>
+      checkIn && checkOut
+        ? {
+            checkIn,
+            checkOut,
+            adults: adults ?? 2,
+            children: children ?? 0,
+          }
+        : null,
+    )
+  const [favorites, setFavorites] = useState<Set<string>>(() => new Set())
+  const [selectedItem, setSelectedItem] = useState<ExperienceItem | null>(() =>
+    findRoomByParam(chambre),
+  )
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0)
+
+  useEffect(() => {
+    if (checkIn && checkOut) {
+      setAvailabilitySearch({
+        checkIn,
+        checkOut,
+        adults: adults ?? 2,
+        children: children ?? 0,
+      })
+    }
+  }, [checkIn, checkOut, adults, children])
+
+  const handleAvailabilitySearch = (values: AvailabilitySearchValues) => {
+    setAvailabilitySearch(values)
+    navigate({
+      search: (prev) => ({
+        ...prev,
+        checkIn: values.checkIn,
+        checkOut: values.checkOut,
+        adults: values.adults,
+        children: values.children,
+      }),
+      replace: true,
+    })
+  }
+
+  const handleResetAvailability = () => {
+    setAvailabilitySearch(null)
+    navigate({ search: {}, replace: true })
+  }
+
+  // Synchroniser l'ouverture immédiate de la modale si un paramètre ?chambre= est présent (y compris chambres créées en admin)
+  useEffect(() => {
+    if (chambre) {
+      const matched =
+        liveAllItems.find((item) => item.id === chambre) ??
+        liveAllItems.find((item) => item.reservationRoomId === chambre) ??
+        findRoomByParam(chambre)
+      if (matched) {
+        setSelectedItem(matched)
+        setActivePhotoIndex(0)
+        window.scrollTo(0, 0)
+      }
+    }
+  }, [chambre, liveAllItems])
+
+  useEffect(() => {
+    setActivePhotoIndex(0)
+  }, [selectedItem?.id])
+
+  const handleCloseModal = () => {
+    setSelectedItem(null)
+    if (chambre) {
+      navigate({ search: {}, replace: true })
+    }
+  }
+
+  const toggleFavorite = (id: string) => {
+    setFavorites((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
+  }
+
+  // Fermer le modal de détails avec la touche Échap
+  useEffect(() => {
+    if (!selectedItem) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleCloseModal()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [selectedItem, chambre])
+
+  const favoriteItems = liveAllItems.filter((item) => favorites.has(item.id))
+
+  const liveSelectedItem = useMemo(() => {
+    if (!selectedItem) return null
+    return (
+      liveAllItems.find((item) => item.id === selectedItem.id) ?? selectedItem
+    )
+  }, [liveAllItems, selectedItem])
+
+  const filterButtons: { key: FilterKey; label: string }[] = [
+    { key: 'all', label: 'Toute la collection' },
+    { key: 'signature', label: 'Bungalows & Suites' },
+    { key: 'patrimoine', label: 'Chambres Patrimoine' },
+    { key: 'espaces', label: 'Espaces & Prestations' },
+    {
+      key: 'favoris',
+      label: `Favoris (${favorites.size})`,
+    },
+  ]
+
   return (
-    <div className="min-h-screen bg-stone-950 text-white">
+    <div className="min-h-screen bg-[#faf8f5] text-[#181513] font-sans">
       <Navbar isVisible={true} />
 
-      <main className="max-w-7xl mx-auto px-6 sm:px-10 pt-32 pb-24">
-        {/* En-tête de la Page Chambres */}
-        <div className="max-w-3xl mb-16">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-none bg-amber-400/10 border border-amber-400/20 text-amber-300 font-mono text-xs uppercase tracking-[0.2em] mb-4">
-            Collection d’Hébergements
-          </div>
-          <h1 className="text-4xl sm:text-6xl font-serif text-white tracking-tight">
-            Chambres, Suites & <span className="italic font-light text-amber-300">Bungalows</span>
-          </h1>
-          <p className="mt-4 text-stone-300 font-sans text-base sm:text-lg leading-relaxed">
-            Chaque chambre est une pièce unique alliant la fraîcheur de l’architecture bioclimatique sahélienne et les commodités hôtelières les plus exigeantes.
-          </p>
-        </div>
+      {/* En-tête éditorial sombre (garantit la parfaite lisibilité de la Navbar blanche en haut de page) */}
+      <header className="relative overflow-hidden bg-[#141210] text-white border-b border-stone-800 pt-28 sm:pt-36 pb-14 sm:pb-18">
+        {/* Motif subtil Lwili en arrière-plan */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-repeat bg-center opacity-15"
+          style={{
+            backgroundImage: "url('/images/lwili-pattern.png')",
+            backgroundSize: '260px auto',
+          }}
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#141210]/85 via-[#141210]/90 to-[#141210]"
+        />
 
-        {/* Grille des Chambres */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12">
-          {CHAMBRES.map((room) => (
-            <div
-              key={room.id}
-              className="group bg-stone-900/60 border border-white/10 rounded-none overflow-hidden hover:border-amber-400/40 transition-all duration-300 flex flex-col justify-between shadow-xl"
-            >
-              <div>
-                {/* Photo 4K de la chambre */}
-                <div className="relative w-full h-72 sm:h-80 overflow-hidden bg-black rounded-none">
-                  <img
-                    src={room.image}
-                    alt={room.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                    loading="lazy"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                  
-                  {/* Badge statut disponibilité */}
-                  <div className="absolute top-4 left-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-none bg-stone-950/95 border border-white/10 text-xs font-mono">
-                    <span className={`w-2 h-2 rounded-none ${room.statusColor}`} />
-                    <span>{room.status}</span>
-                  </div>
+        <div className="relative z-10 mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+            <div className="max-w-3xl">
+              <nav aria-label="Fil d'Ariane" className="mb-3 flex items-center gap-2 font-sans text-xs text-stone-300">
+                <Link className="hover:text-white transition-colors" to="/">
+                  Accueil
+                </Link>
+                <span aria-hidden="true" className="text-stone-500">/</span>
+                <span className="text-amber-300">Chambres &amp; Suites</span>
+              </nav>
+              <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-normal tracking-[-0.015em] text-white leading-[1.1]">
+                Chambres, Suites &amp;{' '}
+                <span className="font-normal text-amber-300">
+                  Bungalows
+                </span>
+              </h1>
+              <p className="mt-4 max-w-lg font-sans text-sm sm:text-[15.5px] text-stone-200 font-normal leading-relaxed">
+                Explorez nos pavillons en briques de terre cuite, toitures
+                coniques en chaume et chambres parées de Faso Dan Fani. Faites
+                glisser les rangées avec votre curseur ou cliquez sur une carte
+                pour découvrir les détails.
+              </p>
+            </div>
 
-                  {/* Prix en superposition */}
-                  <div className="absolute bottom-4 right-4 text-right">
-                    <span className="text-xs font-mono text-stone-300 block">Par nuitée</span>
-                    <span className="text-xl font-bold font-mono text-white">{room.price}</span>
-                    <span className="text-xs font-mono text-amber-300/80 block">{room.priceEur}</span>
-                  </div>
-                </div>
-
-                {/* Détails & Description */}
-                <div className="p-6 sm:p-8">
-                  <span className="text-xs font-mono uppercase tracking-[0.15em] text-amber-400 block mb-1">
-                    {room.type}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="rounded-none border border-white/15 bg-white/5 px-4 py-2.5 font-sans text-xs text-stone-200">
+                <span className="text-stone-300 block text-xs uppercase tracking-[0.1em]">
+                  Tarifs directs dès
+                </span>
+                <span className="text-base font-semibold tabular-nums text-white">
+                  35 000 FCFA{' '}
+                  <span className="text-xs font-normal text-amber-300">
+                    / nuit
                   </span>
-                  <h2 className="text-2xl font-serif text-white font-normal mb-3">{room.name}</h2>
-                  <p className="text-stone-300 text-sm leading-relaxed mb-6 font-light">{room.description}</p>
-
-                  {/* Équipements inclus */}
-                  <div className="grid grid-cols-2 gap-2.5 pt-4 border-t border-white/10 text-xs text-stone-300 font-sans">
-                    {room.features.map((feat, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <span className="w-1.5 h-1.5 rounded-none bg-amber-400" />
-                        <span>{feat}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                </span>
               </div>
 
-              {/* Bouton Réserver Directement cette chambre */}
-              <div className="p-6 sm:p-8 pt-0">
+              <Button asChild variant="terracotta" className="h-[54px] px-6 rounded-none">
                 <Link
                   to="/reservation"
-                  search={{ chambre: room.id }}
-                  className="w-full inline-flex items-center justify-center gap-2 py-3.5 rounded-none bg-white text-stone-950 hover:bg-amber-300 font-sans text-xs uppercase tracking-[0.15em] font-semibold transition-all duration-200 shadow-md"
+                  className="inline-flex items-center gap-2"
                 >
-                  <span>Réserver cette chambre</span>
+                  <span>Réserver un séjour</span>
                   <ArrowUpRight className="w-4 h-4" />
                 </Link>
+              </Button>
+            </div>
+          </div>
+
+          {/* Barre de recherche de disponibilité réelle (dates + hôtes) */}
+          <div className="mt-8">
+            <AvailabilitySearchBar
+              hasActiveSearch={Boolean(availabilitySearch)}
+              initialValues={availabilitySearch ?? undefined}
+              onReset={handleResetAvailability}
+              onSearch={handleAvailabilitySearch}
+              variant="dark"
+            />
+          </div>
+
+          {/* Barre de filtres strictement 0px border-radius */}
+          <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-white/10 pt-6">
+            {filterButtons.map((btn) => {
+              const isActive = activeFilter === btn.key
+              return (
+                <button
+                  key={btn.key}
+                  type="button"
+                  onClick={() => setActiveFilter(btn.key)}
+                  className={cn(
+                    'cursor-pointer rounded-none border px-4 py-2 font-sans text-[12px] font-medium tracking-[0.06em] uppercase tabular-nums transition-colors',
+                    isActive
+                      ? 'border-amber-400 bg-amber-400 text-[#141210] font-semibold'
+                      : 'border-white/15 bg-white/5 text-stone-300 hover:border-white/40 hover:text-white',
+                  )}
+                >
+                  {btn.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </header>
+
+      {/* Bandeau équipements inclus de série (0px border-radius) */}
+      <div className="border-b border-stone-200 bg-white">
+        <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12 py-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {STANDARD_AMENITIES.map((item, idx) => {
+              const Icon = item.icon
+              return (
+                <div
+                  key={idx}
+                  className="flex items-center gap-3 font-sans text-xs sm:text-sm text-stone-700"
+                >
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-none border border-stone-200 bg-[#faf8f5] text-[#b45309]">
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <span className="font-light">{item.label}</span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Contenu principal : Résultats de disponibilité réelle OU Carrousels horizontaux */}
+      <main className="py-10 sm:py-14 space-y-10">
+        {availabilitySearch && (
+          <AvailabilityResultsGrid
+            onReset={handleResetAvailability}
+            search={availabilitySearch}
+          />
+        )}
+
+        {(activeFilter === 'all' || activeFilter === 'signature') &&
+          liveRoomHighlights.length > 0 && (
+          <ExperienceSection
+            title="Bungalows & Suites Signature"
+            subtitle="Pavillons circulaires en terre crue, toits de chaume coniques et suites spacieuses"
+            items={liveRoomHighlights}
+            favorites={favorites}
+            onToggleFavorite={toggleFavorite}
+            onSelectItem={setSelectedItem}
+          />
+        )}
+
+        {(activeFilter === 'all' || activeFilter === 'patrimoine') &&
+          liveHeritageRooms.length > 0 && (
+          <ExperienceSection
+            title="Chambres Patrimoine & Artisanat"
+            subtitle="Textiles Faso Dan Fani tissés main, briques apparentes et confort contemporain"
+            items={liveHeritageRooms}
+            favorites={favorites}
+            onToggleFavorite={toggleFavorite}
+            onSelectItem={setSelectedItem}
+          />
+        )}
+
+        {(activeFilter === 'all' || activeFilter === 'espaces') && (
+          <ExperienceSection
+            title="Espaces & Prestations Incluses"
+            subtitle="Salles d'eau modernes, petit-déjeuner sous paillote, patio fleuri, rooftop et galerie d'art"
+            items={defaultIncludedSpaces}
+            favorites={favorites}
+            onToggleFavorite={toggleFavorite}
+            onSelectItem={setSelectedItem}
+          />
+        )}
+
+        {activeFilter === 'favoris' && (
+          <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
+            {favoriteItems.length > 0 ? (
+              <ExperienceSection
+                title={`Vos Coups de Cœur (${favoriteItems.length})`}
+                subtitle="Retrouvez ici les hébergements et espaces que vous avez sélectionnés"
+                items={favoriteItems}
+                favorites={favorites}
+                onToggleFavorite={toggleFavorite}
+                onSelectItem={setSelectedItem}
+              />
+            ) : (
+              <div className="rounded-none border border-stone-200 bg-white p-12 text-center">
+                <Heart className="mx-auto mb-3 h-8 w-8 text-stone-300" />
+                <h2 className="font-serif text-2xl text-[#181513] mb-2">
+                  Aucun favori enregistré
+                </h2>
+                <p className="font-sans text-sm text-stone-500 max-w-md mx-auto mb-6">
+                  Cliquez sur l'icône cœur en haut à droite d'une chambre ou
+                  d'un bungalow pour l'ajouter à votre sélection personnelle.
+                </p>
+                <Button
+                  type="button"
+                  onClick={() => setActiveFilter('all')}
+                  className="rounded-none"
+                >
+                  Explorer toute la collection
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Modal Aperçu Rapide & Réservation Directe (0px border-radius strict) */}
+      {liveSelectedItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={handleCloseModal}
+          role="dialog"
+          aria-modal="true"
+          aria-label={liveSelectedItem.title}
+        >
+          <div
+            className="relative grid w-full max-w-4xl grid-cols-1 overflow-hidden rounded-none border border-stone-300 bg-white text-[#181513] shadow-2xl md:grid-cols-12 max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Bouton fermer (0px border-radius) */}
+            <button
+              type="button"
+              onClick={handleCloseModal}
+              aria-label="Fermer les détails"
+              className="absolute top-3 right-3 z-20 flex h-9 w-9 cursor-pointer items-center justify-center rounded-none border border-stone-300 bg-white/95 text-[#181513] transition-colors hover:bg-[#181513] hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            {/* Colonne Photo (galerie multi-photos si plusieurs visuels uploadés) */}
+            <div className="relative flex flex-col bg-stone-900 md:col-span-6">
+              <div className="relative h-64 flex-1 md:h-auto min-h-[260px]">
+                <img
+                  src={
+                    liveSelectedItem.photos && liveSelectedItem.photos.length > 0
+                      ? (liveSelectedItem.photos[activePhotoIndex] ??
+                        liveSelectedItem.image)
+                      : liveSelectedItem.image
+                  }
+                  alt={liveSelectedItem.title}
+                  className={cn(
+                    'h-full w-full rounded-none object-cover',
+                    liveSelectedItem.availabilityStatus === 'taken' &&
+                      'grayscale-[40%] opacity-85',
+                  )}
+                />
+                {(liveSelectedItem.availabilityStatus === 'taken' ||
+                  liveSelectedItem.badge) && (
+                  <Badge
+                    className={cn(
+                      'absolute top-3 left-3 rounded-none border px-2.5 py-1 font-sans text-[11px] font-semibold uppercase tracking-[0.1em]',
+                      liveSelectedItem.availabilityStatus === 'taken'
+                        ? 'border-rose-950 bg-rose-900 text-white'
+                        : 'border-black/10 bg-white/95 text-[#181513]',
+                    )}
+                  >
+                    {liveSelectedItem.availabilityStatus === 'taken'
+                      ? 'Déjà prise'
+                      : liveSelectedItem.badge}
+                  </Badge>
+                )}
+                <button
+                  type="button"
+                  onClick={() => toggleFavorite(liveSelectedItem.id)}
+                  aria-label="Ajouter aux favoris"
+                  className={cn(
+                    'absolute bottom-3 left-3 flex items-center gap-1.5 cursor-pointer rounded-none border px-3 py-1.5 font-sans text-[11px] font-medium uppercase tracking-[0.1em] transition-colors',
+                    favorites.has(liveSelectedItem.id)
+                      ? 'border-[#b45309] bg-[#b45309] text-white'
+                      : 'border-white/30 bg-black/70 text-white hover:bg-black',
+                  )}
+                >
+                  <Heart
+                    className={cn(
+                      'h-3.5 w-3.5',
+                      favorites.has(liveSelectedItem.id) && 'fill-current',
+                    )}
+                  />
+                  <span>
+                    {favorites.has(liveSelectedItem.id)
+                      ? 'Enregistré'
+                      : 'Favori'}
+                  </span>
+                </button>
+              </div>
+
+              {liveSelectedItem.photos && liveSelectedItem.photos.length > 1 && (
+                <div className="flex gap-1.5 overflow-x-auto border-t border-white/15 bg-[#141210] p-2">
+                  {liveSelectedItem.photos.map((url, idx) => (
+                    <button
+                      aria-label={`Photo ${idx + 1}`}
+                      className={cn(
+                        'h-12 w-16 shrink-0 cursor-pointer overflow-hidden border transition-opacity',
+                        idx === activePhotoIndex
+                          ? 'border-amber-400 opacity-100'
+                          : 'border-white/15 opacity-60 hover:opacity-100',
+                      )}
+                      key={`${url}-${idx}`}
+                      onClick={() => setActivePhotoIndex(idx)}
+                      type="button"
+                    >
+                      <img
+                        alt={`${liveSelectedItem.title} ${idx + 1}`}
+                        className="h-full w-full object-cover"
+                        src={url}
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Colonne Détails & Réservation */}
+            <div className="flex flex-col justify-between overflow-y-auto p-6 sm:p-8 md:col-span-6">
+              <div>
+                <div className="flex items-center gap-2 font-sans text-xs text-stone-500 mb-2">
+                  <MapPin className="h-3.5 w-3.5 text-[#b45309]" />
+                  <span>{liveSelectedItem.location}</span>
+                </div>
+
+                <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#181513] leading-tight">
+                  {liveSelectedItem.title}
+                </h2>
+
+                {liveSelectedItem.availabilityStatus === 'taken' && (
+                  <div className="mt-3 border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900">
+                    <strong>Chambre actuellement prise</strong> — toutes les
+                    unités de cette catégorie sont occupées pour le moment. Vous
+                    pouvez vérifier les prochaines disponibilités sur le
+                    calendrier.
+                  </div>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center gap-3 font-sans text-xs tabular-nums">
+                  {liveSelectedItem.rating && (
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#181513]">
+                      <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
+                      {liveSelectedItem.rating.toFixed(2)}
+                    </span>
+                  )}
+                  {liveSelectedItem.reviewCount && (
+                    <span className="text-stone-500">
+                      ({liveSelectedItem.reviewCount} avis vérifiés)
+                    </span>
+                  )}
+                  {liveSelectedItem.capacity && (
+                    <span className="border-l border-stone-300 pl-3 text-stone-600">
+                      {liveSelectedItem.capacity}
+                    </span>
+                  )}
+                </div>
+
+                {liveSelectedItem.description && (
+                  <p className="mt-5 font-sans text-sm leading-relaxed text-stone-600 font-normal">
+                    {liveSelectedItem.description}
+                  </p>
+                )}
+
+                {liveSelectedItem.features &&
+                  liveSelectedItem.features.length > 0 && (
+                  <div className="mt-6 border-t border-stone-200 pt-5">
+                    <span className="block font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-stone-600 mb-3">
+                      Équipements &amp; Atouts Inclus
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {liveSelectedItem.features.map((feat, idx) => (
+                        <div
+                          key={idx}
+                          className="flex items-center gap-2 font-sans text-xs text-stone-700"
+                        >
+                          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-none bg-amber-50 border border-amber-200 text-[#b45309]">
+                            <Check className="h-3 w-3" />
+                          </span>
+                          <span>{feat}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-5">
+                <div className="shrink-0">
+                  <span className="block font-sans text-[11px] font-medium uppercase tracking-[0.1em] text-stone-600">
+                    Tarif direct hôtel
+                  </span>
+                  <div className="whitespace-nowrap font-sans text-lg font-semibold tabular-nums text-[#181513]">
+                    {liveSelectedItem.priceLabel || 'Sur demande'}
+                    {liveSelectedItem.unit && (
+                      <span className="text-xs font-normal text-stone-500">
+                        {' '}
+                        {liveSelectedItem.unit}
+                      </span>
+                    )}
+                  </div>
+                  {liveSelectedItem.priceEur && (
+                    <span className="font-sans text-xs font-medium tabular-nums text-[#b45309]">
+                      {liveSelectedItem.priceEur}
+                    </span>
+                  )}
+                </div>
+
+                {liveSelectedItem.availabilityStatus === 'taken' ? (
+                  <Button
+                    asChild
+                    size="sm"
+                    variant="outline"
+                    className="h-11 rounded-none border-rose-800/40 px-4 text-[11.5px] text-rose-900 hover:bg-rose-900 hover:text-white shrink-0"
+                  >
+                    <Link
+                      to="/calendrier"
+                      className="inline-flex items-center gap-2"
+                    >
+                      <span>Vérifier d’autres dates</span>
+                      <ArrowUpRight className="h-4 w-4" />
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button
+                    asChild
+                    size="sm"
+                    className="h-11 rounded-none px-4 text-[11.5px] shrink-0"
+                  >
+                    <Link
+                      to="/reservation"
+                      search={{
+                        chambre:
+                          liveSelectedItem.reservationRoomId ||
+                          'suite-prestige',
+                      }}
+                      className="inline-flex items-center gap-2"
+                    >
+                      <span>Réserver cette chambre</span>
+                      <ArrowUpRight className="h-4 w-4" />
+                    </Link>
+                  </Button>
+                )}
               </div>
             </div>
-          ))}
+          </div>
         </div>
-      </main>
+      )}
+
+      <Footer />
     </div>
   )
 }

@@ -1,248 +1,458 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { useMemo, useState } from 'react'
+import { useMutation } from 'convex/react'
+import { api } from '../../convex/_generated/api'
 import { Navbar } from '../components/navigation/Navbar'
-import { CheckCircle2, MessageCircle, Phone, ShieldCheck } from 'lucide-react'
+import { Footer } from '#/components/sections/footer'
+import { FunnelStepIndicator } from '@/components/booking/funnel/FunnelStepIndicator'
+import { Step1DatesGuests } from '@/components/booking/funnel/Step1DatesGuests'
+import { Step2RoomExtras } from '@/components/booking/funnel/Step2RoomExtras'
+import { Step3GuestDetails } from '@/components/booking/funnel/Step3GuestDetails'
+import { Step4Summary } from '@/components/booking/funnel/Step4Summary'
+import { Step5PaymentChoice } from '@/components/booking/funnel/Step5PaymentChoice'
+import { Step6Confirmation } from '@/components/booking/funnel/Step6Confirmation'
+import { BookingRecapSidebar } from '@/components/booking/funnel/BookingRecapSidebar'
+import type {
+  BookingFunnelState,
+  ConfirmedBookingResult,
+  FunnelStep,
+} from '@/components/booking/funnel/types'
+import {
+  addDaysIso,
+  countNights,
+  getTodayInOuagadougou,
+} from '@/lib/booking/dates'
+import { calculateStayPricing } from '@/lib/booking/pricing'
+import { generateBookingCode } from '@/lib/booking/booking-code'
+import { filterAvailableRooms } from '@/lib/booking/availability'
+import {
+  LWILI_EXTRAS,
+  LWILI_HOTEL_CONFIG,
+  LWILI_PHYSICAL_ROOMS,
+  LWILI_ROOM_TYPES,
+  getRateRulesForRoomType,
+} from '@/lib/booking/lwili-catalog'
+import {
+  publicStatusToCatalogRoomType,
+  usePublicRoomStatus,
+} from '@/lib/booking/use-public-room-status'
+import {
+  getAllEffectiveDemoLocks,
+  saveLocalDemoBooking,
+} from '@/lib/booking/local-demo-store'
 
 export const Route = createFileRoute('/reservation')({
   component: ReservationPage,
-  validateSearch: (search: Record<string, unknown>): { chambre?: string } => {
-    return {
-      chambre: (search.chambre as string) || 'suite-prestige',
-    }
-  },
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): {
+    chambre?: string
+    checkIn?: string
+    checkOut?: string
+    adults?: number
+    children?: number
+  } => ({
+    chambre: typeof search.chambre === 'string' ? search.chambre : undefined,
+    checkIn: typeof search.checkIn === 'string' ? search.checkIn : undefined,
+    checkOut: typeof search.checkOut === 'string' ? search.checkOut : undefined,
+    adults:
+      typeof search.adults === 'number'
+        ? search.adults
+        : typeof search.adults === 'string' && !Number.isNaN(Number(search.adults))
+          ? Number(search.adults)
+          : undefined,
+    children:
+      typeof search.children === 'number'
+        ? search.children
+        : typeof search.children === 'string' &&
+            !Number.isNaN(Number(search.children))
+          ? Number(search.children)
+          : undefined,
+  }),
 })
+
+function resolveInitialRoomSlug(chambre?: string): string {
+  if (!chambre) return 'bungalow-chaume'
+  const direct = LWILI_ROOM_TYPES.find((rt) => rt.slug === chambre)
+  if (direct) return direct.slug
+  const mapped = LWILI_ROOM_TYPES.find((rt) =>
+    rt.carouselRoomIds.includes(chambre),
+  )
+  // Conserve le slug tel quel pour les nouvelles chambres créées dans le dashboard
+  return mapped?.slug ?? chambre
+}
 
 function ReservationPage() {
   const search = Route.useSearch()
-  const [selectedRoom, setSelectedRoom] = useState(search.chambre || 'suite-prestige')
-  const [checkIn, setCheckIn] = useState('')
-  const [checkOut, setCheckOut] = useState('')
-  const [guests, setGuests] = useState('2')
-  const [guestName, setGuestName] = useState('')
-  const [guestEmail, setGuestEmail] = useState('')
-  const [submitted, setSubmitted] = useState(false)
+  const today = getTodayInOuagadougou()
+  const createPublicBooking = useMutation(api.bookings.createPublicBooking)
+  const { statusBySlug } = usePublicRoomStatus()
 
-  const ROOM_OPTIONS = [
-    { id: 'suite-prestige', label: 'Suite Prestige Traditionnelle', price: 45000 },
-    { id: 'bungalow-briques', label: 'Bungalow Confort Authentique', price: 38000 },
-    { id: 'chambre-danfani', label: 'Chambre Charme Faso Dan Fani', price: 40000 },
-    { id: 'chambre-twin', label: 'Chambre Double Twin', price: 35000 },
-  ]
+  const [step, setStep] = useState<FunnelStep>(1)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [confirmed, setConfirmed] = useState<ConfirmedBookingResult | null>(
+    null,
+  )
 
-  const currentRoom = ROOM_OPTIONS.find((r) => r.id === selectedRoom) || ROOM_OPTIONS[0]
+  const [state, setState] = useState<BookingFunnelState>(() => ({
+    checkIn: search.checkIn || addDaysIso(today, 1),
+    checkOut: search.checkOut || addDaysIso(today, 3),
+    adults: search.adults ?? 2,
+    children: search.children ?? 0,
+    roomTypeSlug: resolveInitialRoomSlug(search.chambre),
+    selectedExtras: {},
+    promoCode: '',
+    guestName: '',
+    guestPhone: '',
+    guestEmail: '',
+    estimatedArrivalTime: '14:00 – 16:00',
+    specialRequests: '',
+    paymentChoice: 'pay_on_arrival',
+    honeypot: '',
+  }))
 
-  const handleWhatsAppReservation = () => {
-    const text = encodeURIComponent(
-      `Bonjour Hôtel Lwili, je souhaite réserver :\n\n- Hébergement : ${currentRoom.label}\n- Arrivée : ${checkIn || 'À définir'}\n- Départ : ${checkOut || 'À définir'}\n- Voyageurs : ${guests}\n- Nom : ${guestName || 'Non précisé'}\n\nMerci de me confirmer la disponibilité !`
-    )
-    window.open(`https://wa.me/22670000000?text=${text}`, '_blank')
+  const updateState = (patch: Partial<BookingFunnelState>) => {
+    setState((prev) => ({ ...prev, ...patch }))
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    setSubmitted(true)
+  const currentRoomType = useMemo(() => {
+    const live = statusBySlug.get(state.roomTypeSlug)
+    const fallback =
+      LWILI_ROOM_TYPES.find((rt) => rt.slug === state.roomTypeSlug) ??
+      LWILI_ROOM_TYPES[0]
+    if (!live) return fallback
+    if (LWILI_ROOM_TYPES.some((rt) => rt.slug === live.slug)) {
+      return {
+        ...fallback,
+        nameFr: live.nameFr,
+        image: live.coverImageUrl || fallback.image,
+        basePriceXof: live.basePriceXof,
+        weekendPriceXof: live.weekendPriceXof,
+        maxAdults: live.maxAdults ?? fallback.maxAdults,
+        maxChildren: live.maxChildren ?? fallback.maxChildren,
+        maxOccupancy: live.maxOccupancy ?? fallback.maxOccupancy,
+        areaSqm: live.areaSqm ?? fallback.areaSqm,
+        bedConfig: live.bedConfigFr || fallback.bedConfig,
+      }
+    }
+    return publicStatusToCatalogRoomType(live)
+  }, [state.roomTypeSlug, statusBySlug])
+
+  const quote = useMemo(() => {
+    try {
+      countNights(state.checkIn, state.checkOut)
+    } catch {
+      return null
+    }
+
+    const extras = LWILI_EXTRAS.filter(
+      (ex) => (state.selectedExtras[ex.code] ?? 0) > 0,
+    ).map((ex) => ({
+      code: ex.code,
+      label: ex.labelFr,
+      pricingMode: ex.pricingMode,
+      priceXof: ex.priceXof,
+      quantity: state.selectedExtras[ex.code] ?? 0,
+    }))
+
+    return calculateStayPricing({
+      checkIn: state.checkIn,
+      checkOut: state.checkOut,
+      adults: state.adults,
+      children: state.children,
+      basePriceXof: currentRoomType.basePriceXof,
+      rates: getRateRulesForRoomType(currentRoomType),
+      extras,
+      touristTaxPerNightXof: LWILI_HOTEL_CONFIG.touristTaxPerNightXof,
+      depositPercent: LWILI_HOTEL_CONFIG.depositPercent,
+      todayIso: today,
+    })
+  }, [state, currentRoomType, today])
+
+  const handleConfirmBooking = async () => {
+    if (!quote) return
+    if (state.honeypot.trim().length > 0) {
+      setSubmitError('Requête rejetée par la protection anti-spam.')
+      return
+    }
+
+    setIsSubmitting(true)
+    setSubmitError(null)
+
+    const convexUrl = ((import.meta as any).env?.VITE_CONVEX_URL as string) || ''
+    const hasLiveConvex =
+      convexUrl.startsWith('https://') &&
+      !convexUrl.includes('placeholder') &&
+      !convexUrl.includes('lwili.convex.cloud')
+
+    if (hasLiveConvex) {
+      try {
+        const extraCodes = Object.entries(state.selectedExtras)
+          .filter(([, qty]) => qty > 0)
+          .map(([code, quantity]) => ({ code, quantity }))
+
+        const serverRes = await Promise.race([
+          createPublicBooking({
+            hotelSlug: LWILI_HOTEL_CONFIG.slug,
+            roomTypeSlug: currentRoomType.slug,
+            checkIn: state.checkIn,
+            checkOut: state.checkOut,
+            adults: state.adults,
+            children: state.children,
+            guestFullName: state.guestName,
+            guestPhone: state.guestPhone,
+            guestEmail: state.guestEmail || undefined,
+            estimatedArrivalTime: state.estimatedArrivalTime,
+            specialRequests: state.specialRequests || undefined,
+            paymentChoice: state.paymentChoice,
+            extraCodes,
+            promoCode: state.promoCode || undefined,
+            honeypot: state.honeypot || undefined,
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('CONVEX_UNREACHABLE')), 12000),
+          ),
+        ])
+
+        setConfirmed({
+          bookingCode: serverRes.bookingCode,
+          roomNumber: serverRes.roomNumber,
+          roomTypeName: serverRes.roomTypeName,
+          checkIn: state.checkIn,
+          checkOut: state.checkOut,
+          nights: quote.nights,
+          adults: state.adults,
+          children: state.children,
+          guestName: state.guestName,
+          guestPhone: state.guestPhone,
+          guestEmail: state.guestEmail,
+          totalXof: serverRes.totalXof,
+          depositRequiredXof: serverRes.depositRequiredXof,
+          paymentChoice: state.paymentChoice,
+          holdExpiresAt: serverRes.holdExpiresAt,
+          isDemoMode: false,
+        })
+        setStep(6)
+        setIsSubmitting(false)
+        return
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : ''
+        const isBackendNotDeployedYet =
+          msg.includes('CONVEX_UNREACHABLE') ||
+          msg.includes('Could not find public function') ||
+          msg.includes('Établissement introuvable') ||
+          msg.includes('Server Error')
+
+        if (!isBackendNotDeployedYet) {
+          setSubmitError(
+            msg || 'Erreur lors de la création de votre réservation.',
+          )
+          setIsSubmitting(false)
+          return
+        }
+        // Fallback propre sur le moteur local si Convex n'est pas encore déployé/seedé
+      }
+    }
+
+    // Mode démonstration locale cohérent avec anti-double réservation en mémoire
+    const locks = getAllEffectiveDemoLocks()
+    const freeRooms = filterAvailableRooms(
+      LWILI_PHYSICAL_ROOMS,
+      locks,
+      state.checkIn,
+      state.checkOut,
+      currentRoomType.slug,
+    )
+
+    if (freeRooms.length === 0) {
+      setSubmitError(
+        'Plus aucune chambre de cette catégorie n’est libre sur ces dates. Revenez à l’étape 2 pour choisir une autre catégorie.',
+      )
+      setIsSubmitting(false)
+      return
+    }
+
+    const assignedRoom = freeRooms[0]
+    const bookingCode = generateBookingCode('LWL')
+    const requiresOnline = state.paymentChoice !== 'pay_on_arrival'
+    const depositRequiredXof =
+      state.paymentChoice === 'online_full'
+        ? quote.totalXof
+        : state.paymentChoice === 'online_deposit'
+          ? quote.depositRequiredXof
+          : 0
+    const holdExpiresAt = requiresOnline
+      ? Date.now() + LWILI_HOTEL_CONFIG.holdDurationMinutes * 60 * 1000
+      : undefined
+
+    saveLocalDemoBooking({
+      bookingCode,
+      status: 'pending',
+      roomTypeSlug: currentRoomType.slug,
+      roomTypeName: currentRoomType.nameFr,
+      roomId: assignedRoom.id,
+      roomNumber: assignedRoom.roomNumber,
+      checkIn: state.checkIn,
+      checkOut: state.checkOut,
+      nights: quote.nights,
+      adults: state.adults,
+      children: state.children,
+      guestName: state.guestName.trim(),
+      guestPhone: state.guestPhone.trim(),
+      guestEmail: state.guestEmail.trim(),
+      estimatedArrivalTime: state.estimatedArrivalTime,
+      specialRequests: state.specialRequests.trim(),
+      paymentChoice: state.paymentChoice,
+      extrasSummary: quote.extrasBreakdown.map((e) => ({
+        label: e.quantity > 1 ? `${e.label} × ${e.quantity}` : e.label,
+        totalXof: e.totalXof,
+      })),
+      totalXof: quote.totalXof,
+      depositRequiredXof,
+      amountPaidXof: 0,
+      holdExpiresAt,
+      createdAt: Date.now(),
+    })
+
+    setConfirmed({
+      bookingCode,
+      roomNumber: assignedRoom.roomNumber,
+      roomTypeName: currentRoomType.nameFr,
+      checkIn: state.checkIn,
+      checkOut: state.checkOut,
+      nights: quote.nights,
+      adults: state.adults,
+      children: state.children,
+      guestName: state.guestName.trim(),
+      guestPhone: state.guestPhone.trim(),
+      guestEmail: state.guestEmail.trim(),
+      totalXof: quote.totalXof,
+      depositRequiredXof,
+      paymentChoice: state.paymentChoice,
+      holdExpiresAt,
+      isDemoMode: true,
+    })
+    setStep(6)
+    setIsSubmitting(false)
+  }
+
+  const handleReset = () => {
+    setConfirmed(null)
+    setStep(1)
+    setSubmitError(null)
   }
 
   return (
-    <div className="min-h-screen bg-stone-950 text-white">
+    <div className="min-h-screen bg-[#faf8f5] font-sans text-[#181513]">
       <Navbar isVisible={true} />
 
-      <main className="max-w-7xl mx-auto px-6 sm:px-10 pt-32 pb-24">
-        <div className="max-w-3xl mb-12">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-none bg-amber-400/10 border border-amber-400/20 text-amber-300 font-mono text-xs uppercase tracking-[0.2em] mb-4">
-            Réservation Directe Sans Frais
-          </div>
-          <h1 className="text-4xl sm:text-6xl font-serif text-white tracking-tight">
-            Planifiez votre <span className="italic font-light text-amber-300">séjour</span>
+      {/* En-tête sombre éditorial */}
+      <header className="relative overflow-hidden border-b border-stone-800 bg-[#141210] pt-28 pb-12 text-white sm:pt-36 sm:pb-14">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-center bg-repeat opacity-15"
+          style={{
+            backgroundImage: "url('/images/lwili-pattern.png')",
+            backgroundSize: '260px auto',
+          }}
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#141210]/85 via-[#141210]/90 to-[#141210]"
+        />
+        <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12">
+          <nav aria-label="Fil d'Ariane" className="mb-3 flex items-center gap-2 font-sans text-xs text-stone-300">
+            <Link className="hover:text-white transition-colors" to="/">
+              Accueil
+            </Link>
+            <span aria-hidden="true" className="text-stone-500">/</span>
+            <span className="text-amber-300">Réservation directe</span>
+          </nav>
+          <h1 className="font-serif text-4xl font-normal tracking-[-0.015em] text-white sm:text-5xl">
+            Planifiez votre{' '}
+            <span className="text-amber-300">séjour à Ouagadougou</span>
           </h1>
-          <p className="mt-4 text-stone-300 font-sans text-base sm:text-lg">
-            Réservez en direct sans intermédiaire : meilleur tarif garanti, accueil personnalisé et navette aéroport offerte.
+          <p className="mt-3 max-w-lg text-sm font-normal leading-relaxed text-stone-200 sm:text-base">
+            Réservation directe sans compte ni commission (0 %). Disponibilité
+            vérifiée en direct, tarification transparente en FCFA (XOF) et
+            confirmation instantanée avec code de suivi.
           </p>
         </div>
+      </header>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-          {/* Formulaire de réservation */}
-          <div className="lg:col-span-7 bg-stone-900/60 border border-white/10 rounded-none p-6 sm:p-10 shadow-2xl">
-            {submitted ? (
-              <div className="text-center py-12">
-                <div className="w-16 h-16 rounded-none bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-6 border border-emerald-500/30">
-                  <CheckCircle2 className="w-8 h-8" />
-                </div>
-                <h3 className="font-serif text-3xl text-white mb-3">Demande transmise avec succès</h3>
-                <p className="text-stone-300 max-w-md mx-auto text-sm leading-relaxed mb-8">
-                  Notre équipe de conciergerie a bien reçu votre demande pour {currentRoom.label}. Nous vous contacterons sous 2 heures pour la confirmation.
-                </p>
-                <button
-                  onClick={() => setSubmitted(false)}
-                  className="px-6 py-3 rounded-none bg-white text-stone-950 font-mono text-xs uppercase tracking-wider font-semibold"
-                >
-                  Effectuer une autre réservation
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-6">
-                <div>
-                  <label className="block text-xs font-mono uppercase tracking-wider text-stone-300 mb-2">
-                    Sélectionnez votre Hébergement
-                  </label>
-                  <select
-                    value={selectedRoom}
-                    onChange={(e) => setSelectedRoom(e.target.value)}
-                    className="w-full bg-stone-950 border border-white/15 rounded-none px-4 py-3.5 text-white font-sans focus:outline-none focus:border-amber-400"
-                  >
-                    {ROOM_OPTIONS.map((room) => (
-                      <option key={room.id} value={room.id} className="bg-stone-950 text-white">
-                        {room.label} — {room.price.toLocaleString()} FCFA / nuit
-                      </option>
-                    ))}
-                  </select>
-                </div>
+      <main className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-12 lg:px-12">
+        <FunnelStepIndicator currentStep={step} onJumpToStep={setStep} />
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-mono uppercase tracking-wider text-stone-300 mb-2">
-                      Date d'Arrivée
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={checkIn}
-                      onChange={(e) => setCheckIn(e.target.value)}
-                      className="w-full bg-stone-950 border border-white/15 rounded-none px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-mono uppercase tracking-wider text-stone-300 mb-2">
-                      Date de Départ
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={checkOut}
-                      onChange={(e) => setCheckOut(e.target.value)}
-                      className="w-full bg-stone-950 border border-white/15 rounded-none px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
-                    />
-                  </div>
-                </div>
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+          <div className="border border-stone-200 bg-white p-5 sm:p-8 lg:col-span-8">
+            {step === 1 && (
+              <Step1DatesGuests
+                onNext={() => setStep(2)}
+                onUpdate={updateState}
+                state={state}
+              />
+            )}
 
-                <div>
-                  <label className="block text-xs font-mono uppercase tracking-wider text-stone-300 mb-2">
-                    Nombre d'Hôtes
-                  </label>
-                  <select
-                    value={guests}
-                    onChange={(e) => setGuests(e.target.value)}
-                    className="w-full bg-stone-950 border border-white/15 rounded-none px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
-                  >
-                    <option value="1">1 Adulte</option>
-                    <option value="2">2 Adultes</option>
-                    <option value="3">3 Personnes</option>
-                    <option value="4">Famille (4 personnes)</option>
-                  </select>
-                </div>
+            {step === 2 && (
+              <Step2RoomExtras
+                onBack={() => setStep(1)}
+                onNext={() => setStep(3)}
+                onUpdate={updateState}
+                state={state}
+              />
+            )}
 
-                <div className="pt-4 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-mono uppercase tracking-wider text-stone-300 mb-2">
-                      Nom complet
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ex : Jean Dupont"
-                      value={guestName}
-                      onChange={(e) => setGuestName(e.target.value)}
-                      className="w-full bg-stone-950 border border-white/15 rounded-none px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-mono uppercase tracking-wider text-stone-300 mb-2">
-                      Adresse Email
-                    </label>
-                    <input
-                      type="email"
-                      required
-                      placeholder="jean.dupont@email.com"
-                      value={guestEmail}
-                      onChange={(e) => setGuestEmail(e.target.value)}
-                      className="w-full bg-stone-950 border border-white/15 rounded-none px-4 py-3 text-white font-sans focus:outline-none focus:border-amber-400"
-                    />
-                  </div>
-                </div>
+            {step === 3 && (
+              <Step3GuestDetails
+                onBack={() => setStep(2)}
+                onNext={() => setStep(4)}
+                onUpdate={updateState}
+                state={state}
+              />
+            )}
 
-                <div className="flex flex-col sm:flex-row gap-4 pt-4">
-                  <button
-                    type="submit"
-                    className="flex-1 py-4 rounded-none bg-white text-stone-950 hover:bg-amber-300 font-sans text-xs uppercase tracking-[0.15em] font-bold transition-all duration-200 shadow-xl"
-                  >
-                    Confirmer la réservation
-                  </button>
+            {step === 4 && quote && (
+              <Step4Summary
+                onBack={() => setStep(3)}
+                onNext={() => setStep(5)}
+                quote={quote}
+                roomType={currentRoomType}
+                state={state}
+              />
+            )}
 
-                  <button
-                    type="button"
-                    onClick={handleWhatsAppReservation}
-                    className="inline-flex items-center justify-center gap-2 px-6 py-4 rounded-none bg-emerald-600 hover:bg-emerald-500 text-white font-sans text-xs uppercase tracking-[0.15em] font-semibold transition-all duration-200"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    <span>WhatsApp Direct</span>
-                  </button>
-                </div>
-              </form>
+            {step === 5 && quote && (
+              <Step5PaymentChoice
+                isSubmitting={isSubmitting}
+                onBack={() => setStep(4)}
+                onConfirm={handleConfirmBooking}
+                onSelectChoice={(choice) => updateState({ paymentChoice: choice })}
+                quote={quote}
+                selectedChoice={state.paymentChoice}
+                submitError={submitError}
+              />
+            )}
+
+            {step === 6 && confirmed && (
+              <Step6Confirmation
+                onStartNewBooking={handleReset}
+                result={confirmed}
+              />
             )}
           </div>
 
-          {/* Récapitulatif et Réassurance internationale */}
-          <div className="lg:col-span-5 space-y-6">
-            <div className="bg-stone-900/40 border border-white/10 rounded-none p-6 sm:p-8">
-              <h3 className="font-serif text-xl text-white mb-4">Récapitulatif de votre choix</h3>
-              <div className="space-y-3 font-mono text-xs text-stone-300 pb-4 border-b border-white/10">
-                <div className="flex justify-between">
-                  <span>Hébergement :</span>
-                  <span className="text-white font-sans font-medium">{currentRoom.label}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Tarif par nuitée :</span>
-                  <span className="text-amber-300 font-bold">{currentRoom.price.toLocaleString()} FCFA</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Équivalent EUR :</span>
-                  <span className="text-stone-400">≈ {Math.round(currentRoom.price / 655.957)} €</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Petit-déjeuner :</span>
-                  <span className="text-emerald-400">Inclus chaque matin</span>
-                </div>
-              </div>
-
-              <div className="mt-6 space-y-3.5 text-xs text-stone-300">
-                <div className="flex items-start gap-3">
-                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <span>Sécurité 24h/24 et gardiennage permanent dans un quartier résidentiel calme.</span>
-                </div>
-                <div className="flex items-start gap-3">
-                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <span>Groupe électrogène autonome & réserve d'eau assurant une continuité de service totale.</span>
-                </div>
-                <div className="flex items-start gap-3">
-                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <span>Wi-Fi Fibre optique haute vitesse couvrant l'ensemble des bungalows et terrasses.</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-stone-900/40 border border-white/10 rounded-none p-6 text-xs font-mono text-stone-400 flex items-center justify-between">
-              <span>Besoin d'un renseignement immédiat ?</span>
-              <a
-                href="tel:+22670000000"
-                className="text-amber-300 hover:underline flex items-center gap-1.5"
-              >
-                <Phone className="w-3.5 h-3.5" />
-                <span>+226 70 XX XX XX</span>
-              </a>
-            </div>
+          <div className="lg:col-span-4">
+            <BookingRecapSidebar
+              quote={quote}
+              roomType={currentRoomType}
+              state={state}
+            />
           </div>
         </div>
       </main>
+
+      <Footer />
     </div>
   )
 }

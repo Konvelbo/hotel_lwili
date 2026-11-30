@@ -1,10 +1,18 @@
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
+import {
+  HeadContent,
+  Scripts,
+  createRootRoute,
+  useRouterState,
+} from '@tanstack/react-router'
+import { useEffect } from 'react'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
 import ConvexProvider from '../integrations/convex/provider'
-
-import ClerkProvider from '../integrations/clerk/provider'
+import { markIntroCompleted } from '../lib/introState'
+import { Toaster } from '@/components/ui/sonner'
+import { FloatingWhatsAppButton } from '@/components/common/FloatingWhatsAppButton'
+import { HotelJsonLd } from '@/components/common/HotelJsonLd'
 
 import appCss from '../styles.css?url'
 
@@ -19,11 +27,13 @@ export const Route = createRootRoute({
         content: 'width=device-width, initial-scale=1',
       },
       {
-        title: 'Hôtel Lwili — Sanctuaire d’exception à Ouagadougou | Résidence & Art',
+        title:
+          'Hôtel Lwili — Sanctuaire d’exception à Ouagadougou | Résidence & Art',
       },
       {
         name: 'description',
-        content: 'Découvrez la Résidence Hôtel Lwili à Ouagadougou, Burkina Faso. Architecture soudano-sahélienne en briques de terre crue, toits de chaume, suites d’artisanat d’art, gastronomie locale et sanctuaire de paix.',
+        content:
+          'Découvrez la Résidence Hôtel Lwili à Ouagadougou, Burkina Faso. Architecture soudano-sahélienne en briques de terre crue, toits de chaume, suites d’artisanat d’art, gastronomie locale et sanctuaire de paix.',
       },
     ],
     links: [
@@ -38,7 +48,7 @@ export const Route = createRootRoute({
       },
       {
         rel: 'stylesheet',
-        href: 'https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,900;1,400;1,600&family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400&display=swap',
+        href: 'https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400&display=swap',
       },
       {
         rel: 'stylesheet',
@@ -49,16 +59,32 @@ export const Route = createRootRoute({
   shellComponent: RootDocument,
 })
 
+function RouteIntroTracker() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+
+  useEffect(() => {
+    if (pathname !== '/') {
+      markIntroCompleted()
+    }
+  }, [pathname])
+
+  return null
+}
+
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="fr">
       <head>
         <HeadContent />
       </head>
       <body>
         <ConvexProvider>
-          <ClerkProvider>
-            {children}
+          <HotelJsonLd />
+          <RouteIntroTracker />
+          {children}
+          <FloatingWhatsAppButton />
+          <Toaster />
+          {import.meta.env.DEV && (
             <TanStackDevtools
               config={{
                 position: 'bottom-right',
@@ -70,7 +96,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
                 },
               ]}
             />
-          </ClerkProvider>
+          )}
         </ConvexProvider>
         <Scripts />
       </body>

@@ -10,12 +10,29 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CalendrierRouteImport } from './routes/calendrier'
 import { Route as ChambresRouteImport } from './routes/chambres'
+import { Route as MaReservationRouteImport } from './routes/ma-reservation'
 import { Route as ReservationRouteImport } from './routes/reservation'
+import { Route as ServicesRouteImport } from './routes/services'
+import { Route as PortalSlugAdminRouteRouteImport } from './routes/$portalSlug/admin/route'
+import { Route as PortalSlugAdminIndexRouteImport } from './routes/$portalSlug/admin/index'
+import { Route as PortalSlugAdminCalendrierRouteImport } from './routes/$portalSlug/admin/calendrier'
+import { Route as PortalSlugAdminChambresRouteImport } from './routes/$portalSlug/admin/chambres'
+import { Route as PortalSlugAdminClientsRouteImport } from './routes/$portalSlug/admin/clients'
+import { Route as PortalSlugAdminPaiementsRouteImport } from './routes/$portalSlug/admin/paiements'
+import { Route as PortalSlugAdminParametresRouteImport } from './routes/$portalSlug/admin/parametres'
+import { Route as PortalSlugAdminPlanningRouteImport } from './routes/$portalSlug/admin/planning'
+import { Route as PortalSlugAdminReservationsRouteImport } from './routes/$portalSlug/admin/reservations'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CalendrierRoute = CalendrierRouteImport.update({
+  id: '/calendrier',
+  path: '/calendrier',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChambresRoute = ChambresRouteImport.update({
@@ -23,40 +40,183 @@ const ChambresRoute = ChambresRouteImport.update({
   path: '/chambres',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MaReservationRoute = MaReservationRouteImport.update({
+  id: '/ma-reservation',
+  path: '/ma-reservation',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ReservationRoute = ReservationRouteImport.update({
   id: '/reservation',
   path: '/reservation',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ServicesRoute = ServicesRouteImport.update({
+  id: '/services',
+  path: '/services',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortalSlugAdminRouteRoute = PortalSlugAdminRouteRouteImport.update({
+  id: '/$portalSlug/admin',
+  path: '/$portalSlug/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortalSlugAdminIndexRoute = PortalSlugAdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => PortalSlugAdminRouteRoute,
+} as any)
+const PortalSlugAdminCalendrierRoute =
+  PortalSlugAdminCalendrierRouteImport.update({
+    id: '/calendrier',
+    path: '/calendrier',
+    getParentRoute: () => PortalSlugAdminRouteRoute,
+  } as any)
+const PortalSlugAdminChambresRoute = PortalSlugAdminChambresRouteImport.update({
+  id: '/chambres',
+  path: '/chambres',
+  getParentRoute: () => PortalSlugAdminRouteRoute,
+} as any)
+const PortalSlugAdminClientsRoute = PortalSlugAdminClientsRouteImport.update({
+  id: '/clients',
+  path: '/clients',
+  getParentRoute: () => PortalSlugAdminRouteRoute,
+} as any)
+const PortalSlugAdminPaiementsRoute =
+  PortalSlugAdminPaiementsRouteImport.update({
+    id: '/paiements',
+    path: '/paiements',
+    getParentRoute: () => PortalSlugAdminRouteRoute,
+  } as any)
+const PortalSlugAdminParametresRoute =
+  PortalSlugAdminParametresRouteImport.update({
+    id: '/parametres',
+    path: '/parametres',
+    getParentRoute: () => PortalSlugAdminRouteRoute,
+  } as any)
+const PortalSlugAdminPlanningRoute = PortalSlugAdminPlanningRouteImport.update({
+  id: '/planning',
+  path: '/planning',
+  getParentRoute: () => PortalSlugAdminRouteRoute,
+} as any)
+const PortalSlugAdminReservationsRoute =
+  PortalSlugAdminReservationsRouteImport.update({
+    id: '/reservations',
+    path: '/reservations',
+    getParentRoute: () => PortalSlugAdminRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/calendrier': typeof CalendrierRoute
   '/chambres': typeof ChambresRoute
+  '/ma-reservation': typeof MaReservationRoute
   '/reservation': typeof ReservationRoute
+  '/services': typeof ServicesRoute
+  '/$portalSlug/admin': typeof PortalSlugAdminRouteRouteWithChildren
+  '/$portalSlug/admin/calendrier': typeof PortalSlugAdminCalendrierRoute
+  '/$portalSlug/admin/chambres': typeof PortalSlugAdminChambresRoute
+  '/$portalSlug/admin/clients': typeof PortalSlugAdminClientsRoute
+  '/$portalSlug/admin/paiements': typeof PortalSlugAdminPaiementsRoute
+  '/$portalSlug/admin/parametres': typeof PortalSlugAdminParametresRoute
+  '/$portalSlug/admin/planning': typeof PortalSlugAdminPlanningRoute
+  '/$portalSlug/admin/reservations': typeof PortalSlugAdminReservationsRoute
+  '/$portalSlug/admin/': typeof PortalSlugAdminIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/calendrier': typeof CalendrierRoute
   '/chambres': typeof ChambresRoute
+  '/ma-reservation': typeof MaReservationRoute
   '/reservation': typeof ReservationRoute
+  '/services': typeof ServicesRoute
+  '/$portalSlug/admin/calendrier': typeof PortalSlugAdminCalendrierRoute
+  '/$portalSlug/admin/chambres': typeof PortalSlugAdminChambresRoute
+  '/$portalSlug/admin/clients': typeof PortalSlugAdminClientsRoute
+  '/$portalSlug/admin/paiements': typeof PortalSlugAdminPaiementsRoute
+  '/$portalSlug/admin/parametres': typeof PortalSlugAdminParametresRoute
+  '/$portalSlug/admin/planning': typeof PortalSlugAdminPlanningRoute
+  '/$portalSlug/admin/reservations': typeof PortalSlugAdminReservationsRoute
+  '/$portalSlug/admin': typeof PortalSlugAdminIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/calendrier': typeof CalendrierRoute
   '/chambres': typeof ChambresRoute
+  '/ma-reservation': typeof MaReservationRoute
   '/reservation': typeof ReservationRoute
+  '/services': typeof ServicesRoute
+  '/$portalSlug/admin': typeof PortalSlugAdminRouteRouteWithChildren
+  '/$portalSlug/admin/calendrier': typeof PortalSlugAdminCalendrierRoute
+  '/$portalSlug/admin/chambres': typeof PortalSlugAdminChambresRoute
+  '/$portalSlug/admin/clients': typeof PortalSlugAdminClientsRoute
+  '/$portalSlug/admin/paiements': typeof PortalSlugAdminPaiementsRoute
+  '/$portalSlug/admin/parametres': typeof PortalSlugAdminParametresRoute
+  '/$portalSlug/admin/planning': typeof PortalSlugAdminPlanningRoute
+  '/$portalSlug/admin/reservations': typeof PortalSlugAdminReservationsRoute
+  '/$portalSlug/admin/': typeof PortalSlugAdminIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/chambres' | '/reservation'
+  fullPaths:
+    | '/'
+    | '/calendrier'
+    | '/chambres'
+    | '/ma-reservation'
+    | '/reservation'
+    | '/services'
+    | '/$portalSlug/admin'
+    | '/$portalSlug/admin/calendrier'
+    | '/$portalSlug/admin/chambres'
+    | '/$portalSlug/admin/clients'
+    | '/$portalSlug/admin/paiements'
+    | '/$portalSlug/admin/parametres'
+    | '/$portalSlug/admin/planning'
+    | '/$portalSlug/admin/reservations'
+    | '/$portalSlug/admin/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/chambres' | '/reservation'
-  id: '__root__' | '/' | '/chambres' | '/reservation'
+  to:
+    | '/'
+    | '/calendrier'
+    | '/chambres'
+    | '/ma-reservation'
+    | '/reservation'
+    | '/services'
+    | '/$portalSlug/admin/calendrier'
+    | '/$portalSlug/admin/chambres'
+    | '/$portalSlug/admin/clients'
+    | '/$portalSlug/admin/paiements'
+    | '/$portalSlug/admin/parametres'
+    | '/$portalSlug/admin/planning'
+    | '/$portalSlug/admin/reservations'
+    | '/$portalSlug/admin'
+  id:
+    | '__root__'
+    | '/'
+    | '/calendrier'
+    | '/chambres'
+    | '/ma-reservation'
+    | '/reservation'
+    | '/services'
+    | '/$portalSlug/admin'
+    | '/$portalSlug/admin/calendrier'
+    | '/$portalSlug/admin/chambres'
+    | '/$portalSlug/admin/clients'
+    | '/$portalSlug/admin/paiements'
+    | '/$portalSlug/admin/parametres'
+    | '/$portalSlug/admin/planning'
+    | '/$portalSlug/admin/reservations'
+    | '/$portalSlug/admin/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CalendrierRoute: typeof CalendrierRoute
   ChambresRoute: typeof ChambresRoute
+  MaReservationRoute: typeof MaReservationRoute
   ReservationRoute: typeof ReservationRoute
+  ServicesRoute: typeof ServicesRoute
+  PortalSlugAdminRouteRoute: typeof PortalSlugAdminRouteRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -68,11 +228,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/calendrier': {
+      id: '/calendrier'
+      path: '/calendrier'
+      fullPath: '/calendrier'
+      preLoaderRoute: typeof CalendrierRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/chambres': {
       id: '/chambres'
       path: '/chambres'
       fullPath: '/chambres'
       preLoaderRoute: typeof ChambresRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ma-reservation': {
+      id: '/ma-reservation'
+      path: '/ma-reservation'
+      fullPath: '/ma-reservation'
+      preLoaderRoute: typeof MaReservationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reservation': {
@@ -82,13 +256,112 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReservationRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/services': {
+      id: '/services'
+      path: '/services'
+      fullPath: '/services'
+      preLoaderRoute: typeof ServicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$portalSlug/admin': {
+      id: '/$portalSlug/admin'
+      path: '/$portalSlug/admin'
+      fullPath: '/$portalSlug/admin'
+      preLoaderRoute: typeof PortalSlugAdminRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$portalSlug/admin/': {
+      id: '/$portalSlug/admin/'
+      path: '/'
+      fullPath: '/$portalSlug/admin/'
+      preLoaderRoute: typeof PortalSlugAdminIndexRouteImport
+      parentRoute: typeof PortalSlugAdminRouteRoute
+    }
+    '/$portalSlug/admin/calendrier': {
+      id: '/$portalSlug/admin/calendrier'
+      path: '/calendrier'
+      fullPath: '/$portalSlug/admin/calendrier'
+      preLoaderRoute: typeof PortalSlugAdminCalendrierRouteImport
+      parentRoute: typeof PortalSlugAdminRouteRoute
+    }
+    '/$portalSlug/admin/chambres': {
+      id: '/$portalSlug/admin/chambres'
+      path: '/chambres'
+      fullPath: '/$portalSlug/admin/chambres'
+      preLoaderRoute: typeof PortalSlugAdminChambresRouteImport
+      parentRoute: typeof PortalSlugAdminRouteRoute
+    }
+    '/$portalSlug/admin/clients': {
+      id: '/$portalSlug/admin/clients'
+      path: '/clients'
+      fullPath: '/$portalSlug/admin/clients'
+      preLoaderRoute: typeof PortalSlugAdminClientsRouteImport
+      parentRoute: typeof PortalSlugAdminRouteRoute
+    }
+    '/$portalSlug/admin/paiements': {
+      id: '/$portalSlug/admin/paiements'
+      path: '/paiements'
+      fullPath: '/$portalSlug/admin/paiements'
+      preLoaderRoute: typeof PortalSlugAdminPaiementsRouteImport
+      parentRoute: typeof PortalSlugAdminRouteRoute
+    }
+    '/$portalSlug/admin/parametres': {
+      id: '/$portalSlug/admin/parametres'
+      path: '/parametres'
+      fullPath: '/$portalSlug/admin/parametres'
+      preLoaderRoute: typeof PortalSlugAdminParametresRouteImport
+      parentRoute: typeof PortalSlugAdminRouteRoute
+    }
+    '/$portalSlug/admin/planning': {
+      id: '/$portalSlug/admin/planning'
+      path: '/planning'
+      fullPath: '/$portalSlug/admin/planning'
+      preLoaderRoute: typeof PortalSlugAdminPlanningRouteImport
+      parentRoute: typeof PortalSlugAdminRouteRoute
+    }
+    '/$portalSlug/admin/reservations': {
+      id: '/$portalSlug/admin/reservations'
+      path: '/reservations'
+      fullPath: '/$portalSlug/admin/reservations'
+      preLoaderRoute: typeof PortalSlugAdminReservationsRouteImport
+      parentRoute: typeof PortalSlugAdminRouteRoute
+    }
   }
 }
 
+interface PortalSlugAdminRouteRouteChildren {
+  PortalSlugAdminCalendrierRoute: typeof PortalSlugAdminCalendrierRoute
+  PortalSlugAdminChambresRoute: typeof PortalSlugAdminChambresRoute
+  PortalSlugAdminClientsRoute: typeof PortalSlugAdminClientsRoute
+  PortalSlugAdminPaiementsRoute: typeof PortalSlugAdminPaiementsRoute
+  PortalSlugAdminParametresRoute: typeof PortalSlugAdminParametresRoute
+  PortalSlugAdminPlanningRoute: typeof PortalSlugAdminPlanningRoute
+  PortalSlugAdminReservationsRoute: typeof PortalSlugAdminReservationsRoute
+  PortalSlugAdminIndexRoute: typeof PortalSlugAdminIndexRoute
+}
+
+const PortalSlugAdminRouteRouteChildren: PortalSlugAdminRouteRouteChildren = {
+  PortalSlugAdminCalendrierRoute: PortalSlugAdminCalendrierRoute,
+  PortalSlugAdminChambresRoute: PortalSlugAdminChambresRoute,
+  PortalSlugAdminClientsRoute: PortalSlugAdminClientsRoute,
+  PortalSlugAdminPaiementsRoute: PortalSlugAdminPaiementsRoute,
+  PortalSlugAdminParametresRoute: PortalSlugAdminParametresRoute,
+  PortalSlugAdminPlanningRoute: PortalSlugAdminPlanningRoute,
+  PortalSlugAdminReservationsRoute: PortalSlugAdminReservationsRoute,
+  PortalSlugAdminIndexRoute: PortalSlugAdminIndexRoute,
+}
+
+const PortalSlugAdminRouteRouteWithChildren =
+  PortalSlugAdminRouteRoute._addFileChildren(PortalSlugAdminRouteRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CalendrierRoute: CalendrierRoute,
   ChambresRoute: ChambresRoute,
+  MaReservationRoute: MaReservationRoute,
   ReservationRoute: ReservationRoute,
+  ServicesRoute: ServicesRoute,
+  PortalSlugAdminRouteRoute: PortalSlugAdminRouteRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

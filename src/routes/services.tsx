@@ -1,0 +1,235 @@
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { useState } from 'react'
+import {
+  ChevronDown,
+  MapPin,
+  MessageCircle,
+  Phone,
+  ShieldCheck,
+  Mail,
+} from 'lucide-react'
+import { Navbar } from '../components/navigation/Navbar'
+import { Footer } from '#/components/sections/footer'
+import { Button } from '@/components/ui/button'
+import {
+  LWILI_FAQ,
+  LWILI_SERVICES,
+} from '@/components/services/lwili-services-data'
+import { LWILI_HOTEL_CONFIG } from '@/lib/booking/lwili-catalog'
+import { buildWhatsAppUrl } from '@/lib/whatsapp'
+import { cn } from '@/lib/utils'
+
+export const Route = createFileRoute('/services')({
+  component: ServicesPage,
+})
+
+function ServicesPage() {
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0)
+
+  return (
+    <div className="min-h-screen bg-[#faf8f5] font-sans text-[#181513]">
+      <Navbar isVisible={true} />
+
+      <header className="relative overflow-hidden border-b border-stone-800 bg-[#141210] pt-28 pb-14 text-white sm:pt-36 sm:pb-16">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-center bg-repeat opacity-15"
+          style={{
+            backgroundImage: "url('/images/lwili-pattern.png')",
+            backgroundSize: '260px auto',
+          }}
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#141210]/85 via-[#141210]/90 to-[#141210]"
+        />
+        <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12">
+          <nav aria-label="Fil d'Ariane" className="mb-3 flex items-center gap-2 font-sans text-xs text-stone-300">
+            <Link className="hover:text-white transition-colors" to="/">
+              Accueil
+            </Link>
+            <span aria-hidden="true" className="text-stone-500">/</span>
+            <span className="text-amber-300">Services &amp; FAQ</span>
+          </nav>
+          <h1 className="font-serif text-4xl font-normal tracking-[-0.015em] text-white sm:text-5xl lg:text-6xl">
+            Services, FAQ &amp;{' '}
+            <span className="text-amber-300">Conditions</span>
+          </h1>
+          <p className="mt-4 max-w-[60ch] text-sm font-normal leading-relaxed text-stone-200 sm:text-base">
+            Tout ce qu’il faut savoir pour préparer votre séjour à la Résidence
+            Hôtel Lwili, au cœur du quartier Dapoya à Ouagadougou.
+          </p>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-[1440px] space-y-16 px-4 py-12 sm:px-8 sm:py-16 lg:px-12">
+        {/* 1. Grille des services */}
+        <section>
+          <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <h2 className="font-serif text-3xl font-normal text-[#181513]">
+                Confort sahélien &amp; services 24h/24
+              </h2>
+              <p className="mt-1 text-sm text-stone-600">
+                Prestations incluses et services personnalisés à la résidence.
+              </p>
+            </div>
+            <Button asChild variant="terracotta">
+              <Link to="/reservation">Réserver un séjour</Link>
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {LWILI_SERVICES.map((service) => (
+              <article
+                className="flex flex-col justify-between border border-stone-200 bg-white p-6"
+                key={service.title}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#b45309]">
+                      {service.category}
+                    </span>
+                    <span
+                      className={cn(
+                        'border px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.06em]',
+                        service.included
+                          ? 'border-emerald-700/20 bg-emerald-50 text-emerald-800'
+                          : 'border-stone-200 bg-[#faf8f5] text-stone-700',
+                      )}
+                    >
+                      {service.included ? 'Inclus' : 'Sur demande'}
+                    </span>
+                  </div>
+                  <h3 className="mt-3 font-serif text-xl font-normal text-[#181513]">
+                    {service.title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-stone-600 sm:text-sm">
+                    {service.description}
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* 2. FAQ + Politique d'annulation */}
+        <section className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <h2 className="mb-6 font-serif text-3xl font-normal text-[#181513]">
+              FAQ Voyageurs
+            </h2>
+
+            <div className="divide-y divide-stone-200 border border-stone-200 bg-white">
+              {LWILI_FAQ.map((entry, idx) => {
+                const isOpen = openFaqIdx === idx
+                return (
+                  <div key={entry.question}>
+                    <button
+                      aria-expanded={isOpen}
+                      className="flex w-full cursor-pointer items-center justify-between gap-4 px-5 py-4 text-left font-serif text-base font-normal text-[#181513] hover:bg-[#faf8f5]"
+                      onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                      type="button"
+                    >
+                      <span>{entry.question}</span>
+                      <ChevronDown
+                        className={cn(
+                          'h-4 w-4 shrink-0 text-stone-600 transition-transform',
+                          isOpen && 'rotate-180 text-[#b45309]',
+                        )}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="border-t border-stone-100 bg-[#faf8f5] px-5 py-4 text-xs leading-relaxed text-stone-700 sm:text-sm">
+                        <p className="max-w-lg">{entry.answer}</p>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Politique d'annulation & Contact Dapoya */}
+          <div className="space-y-6 lg:col-span-5">
+            <div className="border border-stone-200 bg-white p-6">
+              <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-[#b45309]">
+                <ShieldCheck className="h-4 w-4" />
+                <span>Politique d’annulation &amp; Conditions</span>
+              </div>
+              <ul className="mt-4 space-y-2.5 text-xs leading-relaxed text-stone-700 sm:text-sm">
+                <li>
+                  • <strong>Annulation gratuite</strong> jusqu’à{' '}
+                  {LWILI_HOTEL_CONFIG.freeCancelHours}h avant l’arrivée (14h00
+                  UTC).
+                </li>
+                <li>
+                  • <strong>Annulation tardive</strong> (&lt;{' '}
+                  {LWILI_HOTEL_CONFIG.freeCancelHours}h) : pénalité de{' '}
+                  {LWILI_HOTEL_CONFIG.lateCancelPenaltyPct} % du montant total.
+                </li>
+                <li>
+                  • <strong>Tarif figé</strong> : le prix confirmé sur votre
+                  code ne change jamais après réservation.
+                </li>
+                <li>
+                  • <strong>Données personnelles</strong> : collecte minimale
+                  (nom, téléphone, email), suppression possible sur simple
+                  demande à la réception.
+                </li>
+              </ul>
+            </div>
+
+            <div className="border border-stone-200 bg-white p-6">
+              <h3 className="font-serif text-2xl font-normal text-[#181513]">
+                {LWILI_HOTEL_CONFIG.name}
+              </h3>
+              <p className="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-[#b45309]">
+                Contact &amp; Accès Dapoya
+              </p>
+              <div className="mt-4 space-y-3 text-xs text-stone-700 sm:text-sm">
+                <p className="flex items-start gap-2.5">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" />
+                  <span>{LWILI_HOTEL_CONFIG.address}</span>
+                </p>
+                <p className="flex items-center gap-2.5 tabular-nums">
+                  <Phone className="h-4 w-4 shrink-0 text-[#b45309]" />
+                  <span>{LWILI_HOTEL_CONFIG.phone}</span>
+                </p>
+                <p className="flex items-center gap-2.5">
+                  <Mail className="h-4 w-4 shrink-0 text-[#b45309]" />
+                  <span>{LWILI_HOTEL_CONFIG.email}</span>
+                </p>
+              </div>
+              <div className="mt-5 flex flex-wrap gap-3">
+                <Button asChild size="sm" variant="terracotta">
+                  <a
+                    href={buildWhatsAppUrl(
+                      'Bonjour Résidence Hôtel Lwili, j’ai une question sur vos services.',
+                    )}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    <MessageCircle className="mr-2 h-4 w-4" />
+                    <span>Écrire sur WhatsApp</span>
+                  </a>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <a
+                    href="https://maps.google.com/?q=12.3821001,-1.5219597"
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    Voir sur Google Maps
+                  </a>
+                </Button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <Footer />
+    </div>
+  )
+}

@@ -18,9 +18,9 @@ body {
 }
 
 @theme inline {
-  --font-sans: Poppins, sans-serif;
-  --font-mono: IBM Plex Mono, monospace;
-  --font-serif: Libre Baskerville, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Lora", Georgia, "Times New Roman", serif;
   --radius: 0px;
   --tracking-tighter: calc(var(--tracking-normal) - 0.05em);
   --tracking-tight: calc(var(--tracking-normal) - 0.025em);
@@ -119,9 +119,9 @@ body {
   --sidebar-accent-foreground: oklch(0.3958 0.1331 25.7230);
   --sidebar-border: oklch(0.9355 0.0324 80.9937);
   --sidebar-ring: oklch(0.4650 0.1470 24.9381);
-  --font-sans: Poppins, sans-serif;
-  --font-serif: Libre Baskerville, serif;
-  --font-mono: IBM Plex Mono, monospace;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Lora", Georgia, "Times New Roman", serif;
+  --font-mono: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --shadow-color: hsl(0 63% 18%);
   --shadow-opacity: 0.12;
   --shadow-blur: 16px;
@@ -175,9 +175,9 @@ body {
   --sidebar-accent-foreground: oklch(0.9619 0.0580 95.6174);
   --sidebar-border: oklch(0.3741 0.0087 67.5582);
   --sidebar-ring: oklch(0.5054 0.1905 27.5181);
-  --font-sans: Poppins, sans-serif;
-  --font-serif: Libre Baskerville, serif;
-  --font-mono: IBM Plex Mono, monospace;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Lora", Georgia, "Times New Roman", serif;
+  --font-mono: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --shadow-color: hsl(0 63% 18%);
   --shadow-opacity: 0.12;
   --shadow-blur: 16px;
@@ -197,8 +197,91 @@ body {
 }
 
 @layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    scrollbar-color: #78716c #faf8f5;
+    scrollbar-width: thin;
+  }
+
   body {
+    font-family: var(--font-sans);
+    font-variant-numeric: lining-nums tabular-nums;
     letter-spacing: var(--tracking-normal);
+    caret-color: var(--primary);
+  }
+
+  ::selection {
+    background-color: oklch(0.465 0.147 24.94 / 0.22);
+    color: #181513;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  a {
+    text-underline-offset: 0.2em;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #57534e;
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #faf8f5;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #a8a29e;
+    border: 2px solid #faf8f5;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #b45309;
+  }
+}
+
+@keyframes lwili-scroll-cue {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.95;
+  }
+  55% {
+    transform: translateY(10px);
+    opacity: 0.4;
+  }
+}
+
+.lwili-scroll-cue {
+  animation: lwili-scroll-cue 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lwili-scroll-cue {
+    animation: none;
   }
 }
 
