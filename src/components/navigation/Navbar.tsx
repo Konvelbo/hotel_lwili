@@ -6,6 +6,7 @@ import {
   useCallback,
   forwardRef,
 } from "react"
+import gsap from "gsap"
 import { Link, useRouterState } from "@tanstack/react-router"
 import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react"
 import {
@@ -13,20 +14,6 @@ import {
   MOBILE_NAV_LINKS,
   type DropdownKey,
 } from "./navbar-data"
-import {
-  NAV_COLORS,
-  animateDropdownTabSwap,
-  createBarBackdropTimeline,
-  createDropdownTimeline,
-  createMobileDrawerTimeline,
-  createNavHideTimeline,
-  playCtaHover,
-  playDropdownLinkHover,
-  playLogoHover,
-  playNavItemHover,
-  prefersReducedMotion,
-} from "./navbar-gsap"
-import "./navbar-animations.css"
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect
@@ -36,11 +23,44 @@ interface NavbarProps {
   isAnimated?: boolean
 }
 
-const HOVER_OPEN_INTENT_MS = 90
-const HOVER_CLOSE_DELAY_MS = 220
+const NAV_DURATION = 1.1
+const NAV_EASE = "power2.inOut"
+const HOVER_OPEN_DELAY_MS = 65
+const HOVER_CLOSE_DELAY_MS = 180
 const SCROLL_CLOSE_DISTANCE_PX = 80
 
-type NavKey = "hotel" | "chambres" | "calendrier" | "services" | "ma-reservation"
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined") return false
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
+}
+
+/**
+ * Courbe liquide SVG continue (C + S cubique = continuité C1 mathématique sans angle).
+ * S'ondine doucement pendant la coulée et redevient parfaitement droite à l'arrêt.
+ */
+function paintSvgWave(
+  fillPath: SVGPathElement | null,
+  linePath: SVGPathElement | null,
+  amp: number,
+  phase: number,
+) {
+  if (!fillPath && !linePath) return
+
+  if (amp < 0.35) {
+    if (fillPath) fillPath.setAttribute("d", "M0,0 L1440,0 L1440,0 L0,0 Z")
+    if (linePath) linePath.setAttribute("d", "M0,0.5 L1440,0.5")
+    return
+  }
+
+  const c1 = Math.max(0, amp * (0.86 + 0.24 * Math.sin(phase)))
+  const mid = Math.max(0, amp * (0.58 + 0.22 * Math.cos(phase * 1.12)))
+  const c2 = Math.max(0, mid + amp * 0.28 * Math.sin(phase + 1.15))
+  const c3 = Math.max(0, amp * (0.78 + 0.24 * Math.sin(phase + 2.25)))
+  const curve = `C240,${c1.toFixed(1)} 480,${c2.toFixed(1)} 720,${mid.toFixed(1)} S1200,${c3.toFixed(1)} 1440,0`
+
+  if (fillPath) fillPath.setAttribute("d", `M0,0 ${curve} L1440,0 Z`)
+  if (linePath) linePath.setAttribute("d", `M0,0.5 ${curve}`)
+}
 
 export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
   { isVisible = true, isAnimated = false },
@@ -49,131 +69,215 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
   const localRef = useRef<HTMLElement>(null)
   const navRef = (forwardedRef as React.RefObject<HTMLElement>) || localRef
 
-  // Refs DOM + Timelines GSAP réversibles (play / reverse)
+  // Wrapper interne animé au scroll (laisse <header> libre pour HeroSection)
+  const navShellRef = useRef<HTMLDivElement>(null)
+
+  // Rideau liquide UNIQUE (z-0) qui coule sans couture de y=0 -> barre -> dropdown
+  const curtainBgRef = useRef<HTMLDivElement>(null)
+  const curtainWaveSvgRef = useRef<SVGSVGElement>(null)
+  const curtainWaveFillRef = useRef<SVGPathElement>(null)
+  const curtainWaveLineRef = useRef<SVGPathElement>(null)
+
+  // Barre principale & mega-menu desktop (toujours monté en absolute top-full)
   const barRef = useRef<HTMLDivElement>(null)
-  const barBgRef = useRef<HTMLDivElement>(null)
-  const barWaveSvgRef = useRef<SVGSVGElement>(null)
-  const barWaveFillRef = useRef<SVGPathElement>(null)
-  const barWaveLineRef = useRef<SVGPathElement>(null)
-
   const panelRef = useRef<HTMLDivElement>(null)
-  const panelBgRef = useRef<HTMLDivElement>(null)
+  const panelDividerRef = useRef<HTMLDivElement>(null)
   const panelContentRef = useRef<HTMLDivElement>(null)
-  const panelWaveSvgRef = useRef<SVGSVGElement>(null)
-  const panelWaveFillRef = useRef<SVGPathElement>(null)
-  const panelWaveLineRef = useRef<SVGPathElement>(null)
-
-  const logoRef = useRef<HTMLAnchorElement>(null)
-  const ctaRef = useRef<HTMLAnchorElement>(null)
-  const ctaFillRef = useRef<HTMLSpanElement>(null)
   const mobileDrawerRef = useRef<HTMLElement>(null)
 
-  const navItemRefs = useRef<Record<NavKey, HTMLElement | null>>({
-    hotel: null,
-    chambres: null,
-    calendrier: null,
-    services: null,
-    "ma-reservation": null,
-  })
-  const chevronRefs = useRef<Record<"hotel" | "chambres", SVGSVGElement | null>>({
-    hotel: null,
-    chambres: null,
-  })
-
-  // Timelines GSAP persistantes (toutes pilotées par `.play()` et `.reverse()`)
-  const navHideTlRef = useRef<gsap.core.Timeline | null>(null)
-  const barTlRef = useRef<gsap.core.Timeline | null>(null)
-  const dropdownTlRef = useRef<gsap.core.Timeline | null>(null)
+  // Timelines & tweens GSAP (tous en 1.1s + ease power2.inOut + reverse)
+  const hideTlRef = useRef<gsap.core.Timeline | null>(null)
+  const waterTweenRef = useRef<gsap.core.Tween | null>(null)
+  const itemsTlRef = useRef<gsap.core.Timeline | null>(null)
   const mobileTlRef = useRef<gsap.core.Timeline | null>(null)
-  const prevRenderedDropdownRef = useRef<DropdownKey>(null)
+
+  // Hauteur courante du rideau d'eau en pixels (pour des transitions 100 % interruptibles)
+  const waterYRef = useRef(0)
 
   const [isHeaderHovered, setIsHeaderHovered] = useState(false)
-  const [hoveredNavKey, setHoveredNavKey] = useState<NavKey | null>(null)
   const [activeDropdown, setActiveDropdown] = useState<DropdownKey>(null)
-  const [renderedDropdown, setRenderedDropdown] = useState<DropdownKey>(null)
+  const [displayDropdown, setDisplayDropdown] = useState<
+    Exclude<DropdownKey, null>
+  >("hotel")
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [renderedMobile, setRenderedMobile] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
   const [isNavHidden, setIsNavHidden] = useState(false)
 
-  const lastScrollY = useRef(0)
+  const lastScrollYRef = useRef(0)
   const scrollAtOpenRef = useRef(0)
-  const openTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const barDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   const activeDropdownRef = useRef<DropdownKey>(activeDropdown)
-  const renderedDropdownRef = useRef<DropdownKey>(renderedDropdown)
   const mobileOpenRef = useRef(mobileMenuOpen)
+  const prevDisplayTabRef = useRef<Exclude<DropdownKey, null>>(displayDropdown)
+
   activeDropdownRef.current = activeDropdown
-  renderedDropdownRef.current = renderedDropdown
   mobileOpenRef.current = mobileMenuOpen
 
   const routerState = useRouterState()
   const currentPath = routerState.location.pathname
 
   const clearTimers = useCallback(() => {
-    if (openTimeoutRef.current) {
-      clearTimeout(openTimeoutRef.current)
-      openTimeoutRef.current = null
+    if (openTimerRef.current) {
+      clearTimeout(openTimerRef.current)
+      openTimerRef.current = null
     }
-    if (closeTimeoutRef.current) {
-      clearTimeout(closeTimeoutRef.current)
-      closeTimeoutRef.current = null
-    }
-    if (barDelayTimerRef.current) {
-      clearTimeout(barDelayTimerRef.current)
-      barDelayTimerRef.current = null
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
     }
   }, [])
 
-  useEffect(() => {
-    return () => {
-      clearTimers()
-      navHideTlRef.current?.kill()
-      barTlRef.current?.kill()
-      dropdownTlRef.current?.kill()
-      mobileTlRef.current?.kill()
-    }
-  }, [clearTimers])
+  /**
+   * Peint le rideau liquide unique à la hauteur `y` (px) et synchronise :
+   * - le fond noir GPU (`scaleY: y` sur un élément de 1px),
+   * - la vague SVG C1 collée exactement à `y - 1.5`,
+   * - le masque GPU `inset` du contenu du dropdown (zéro débordement sous la vague).
+   */
+  const renderWaterAt = useCallback(
+    (y: number, waveAmp: number, phase: number) => {
+      waterYRef.current = y
+      const barHeight = barRef.current?.offsetHeight || 76
+      const panel = panelRef.current
+      const panelHeight = panel?.offsetHeight || 360
 
-  // Création unique des timelines réversibles de la navbar (scroll hide + fond barre)
-  useIsoLayoutEffect(() => {
+      if (curtainBgRef.current) {
+        gsap.set(curtainBgRef.current, {
+          scaleY: Math.max(0, y),
+          opacity: y > 0.5 ? 1 : 0,
+          transformOrigin: "top center",
+          force3D: true,
+        })
+      }
+
+      if (curtainWaveSvgRef.current) {
+        gsap.set(curtainWaveSvgRef.current, {
+          y: Math.max(0, y - 1.5),
+          opacity: y > 1.5 ? 1 : 0,
+          force3D: true,
+        })
+      }
+
+      paintSvgWave(
+        curtainWaveFillRef.current,
+        curtainWaveLineRef.current,
+        waveAmp,
+        phase,
+      )
+
+      if (panel && panelContentRef.current) {
+        const revealedPx = Math.max(0, Math.min(panelHeight, y - barHeight))
+        const ratio = panelHeight > 0 ? revealedPx / panelHeight : 0
+        const isVisiblePanel = ratio > 0.004
+        const isInteractive = Boolean(activeDropdownRef.current) && isVisiblePanel
+
+        panel.style.visibility = isVisiblePanel ? "visible" : "hidden"
+        panel.style.pointerEvents = isInteractive ? "auto" : "none"
+        panel.setAttribute("aria-hidden", isVisiblePanel ? "false" : "true")
+        panel.inert = !isInteractive
+
+        if (panelDividerRef.current) {
+          panelDividerRef.current.style.opacity = String(
+            Math.min(1, ratio * 5),
+          )
+        }
+
+        panelContentRef.current.style.clipPath =
+          ratio >= 0.996
+            ? "none"
+            : `inset(0 0 ${Math.max(0, (1 - ratio) * 100).toFixed(2)}% 0)`
+      }
+    },
+    [],
+  )
+
+  // Construit la timeline GSAP réversible des items du dropdown (1.1s, ease + reverse)
+  const buildItemsTimeline = useCallback((initialProgress = 0) => {
+    const panelContent = panelContentRef.current
+    if (!panelContent) return null
+
     const reduced = prefersReducedMotion()
-    if (navRef.current) {
-      navHideTlRef.current?.kill()
-      navHideTlRef.current = createNavHideTimeline(navRef.current, reduced)
-    }
-    if (barBgRef.current) {
-      barTlRef.current?.kill()
-      barTlRef.current = createBarBackdropTimeline(
+    const items = Array.from(
+      panelContent.querySelectorAll<HTMLElement>("[data-dropdown-item]"),
+    )
+
+    const tl = gsap.timeline({ paused: true })
+    if (items.length > 0) {
+      const startAt = reduced ? 0 : 0.14
+      const stagger = reduced ? 0 : 0.045
+      const itemDuration = reduced
+        ? 0.15
+        : Math.max(
+            0.45,
+            NAV_DURATION - startAt - Math.max(0, items.length - 1) * stagger,
+          )
+
+      tl.fromTo(
+        items,
+        { opacity: 0, y: reduced ? 0 : -20, force3D: true },
         {
-          barBg: barBgRef.current,
-          barWaveSvg: barWaveSvgRef.current,
-          barWaveFill: barWaveFillRef.current,
-          barWaveLine: barWaveLineRef.current,
-          getBarHeight: () => barRef.current?.offsetHeight ?? 76,
+          opacity: 1,
+          y: 0,
+          duration: itemDuration,
+          stagger,
+          ease: NAV_EASE,
+          force3D: true,
         },
-        reduced,
+        startAt,
       )
     }
-    return () => {
-      navHideTlRef.current?.kill()
-      barTlRef.current?.kill()
-      navHideTlRef.current = null
-      barTlRef.current = null
-    }
-  }, [navRef])
 
-  // Fermer les menus sur changement de route
+    tl.progress(initialProgress).pause()
+    return tl
+  }, [])
+
+  // 1. Initialisation des timelines GSAP au montage
+  useIsoLayoutEffect(() => {
+    const reduced = prefersReducedMotion()
+    const duration = reduced ? 0.15 : NAV_DURATION
+
+    if (navShellRef.current) {
+      hideTlRef.current?.kill()
+      hideTlRef.current = gsap.timeline({ paused: true }).fromTo(
+        navShellRef.current,
+        { yPercent: 0 },
+        {
+          yPercent: -105,
+          duration,
+          ease: NAV_EASE,
+          force3D: true,
+        },
+      )
+    }
+
+    itemsTlRef.current?.kill()
+    itemsTlRef.current = buildItemsTimeline(0)
+    renderWaterAt(0, 0, 0)
+
+    return () => {
+      clearTimers()
+      hideTlRef.current?.kill()
+      waterTweenRef.current?.kill()
+      itemsTlRef.current?.kill()
+      mobileTlRef.current?.kill()
+      hideTlRef.current = null
+      waterTweenRef.current = null
+      itemsTlRef.current = null
+      mobileTlRef.current = null
+    }
+  }, [buildItemsTimeline, renderWaterAt, clearTimers])
+
+  // Fermer sur changement de route
   useEffect(() => {
     clearTimers()
     setActiveDropdown(null)
     setIsHeaderHovered(false)
-    setHoveredNavKey(null)
     setMobileMenuOpen(false)
   }, [currentPath, clearTimers])
 
-  // Fermer les menus à la touche Échap
+  // Fermer à la touche Échap
   useEffect(() => {
     if (!activeDropdown && !mobileMenuOpen) return
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -187,14 +291,13 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [activeDropdown, mobileMenuOpen, clearTimers])
 
-  // Mémorise la position de scroll à l'ouverture du menu
   useEffect(() => {
     if (activeDropdown) {
       scrollAtOpenRef.current = window.scrollY
     }
   }, [activeDropdown])
 
-  // 1. Coordination globale avec le scroll Lenis
+  // 2. Coordination fluide avec le scroll
   useEffect(() => {
     const handleScroll = () => {
       const currentScrollY = window.scrollY
@@ -212,21 +315,21 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       if (
         currentScrollY <= 40 ||
         activeDropdownRef.current ||
-        renderedDropdownRef.current ||
+        waterYRef.current > (barRef.current?.offsetHeight || 76) + 4 ||
         mobileOpenRef.current
       ) {
         setIsNavHidden(false)
-        lastScrollY.current = currentScrollY
+        lastScrollYRef.current = currentScrollY
         return
       }
 
-      const diff = currentScrollY - lastScrollY.current
+      const diff = currentScrollY - lastScrollYRef.current
       if (diff > 8 && currentScrollY > 80) {
         setIsNavHidden(true)
       } else if (diff < -6) {
         setIsNavHidden(false)
       }
-      lastScrollY.current = currentScrollY
+      lastScrollYRef.current = currentScrollY
     }
 
     handleScroll()
@@ -234,157 +337,133 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     return () => window.removeEventListener("scroll", handleScroll)
   }, [clearTimers])
 
-  // 2. Masquage / retour réversible (`play()` / `reverse()`)
+  // 3. Masquage / réapparition au scroll (`play()` / `reverse()` en 1.1s ease)
   useEffect(() => {
-    const tl = navHideTlRef.current
+    const tl = hideTlRef.current
     if (!tl) return
     if (isNavHidden) tl.play()
     else tl.reverse()
   }, [isNavHidden])
 
-  // 3. Fond liquide de la barre principale réversible (`play()` / `reverse()`)
-  //    Reste plein tant que le dropdown n'a pas fini son `reverse()` complet !
-  const wantsBarBackdrop =
-    isHeaderHovered ||
-    isScrolled ||
-    Boolean(activeDropdown) ||
-    Boolean(renderedDropdown) ||
-    mobileMenuOpen ||
-    renderedMobile
+  // 4. Rideau liquide unique (1.1s `power2.inOut` — un seul flux continu sans couture !)
+  //    - 0px                         : transparent en haut de page
+  //    - barHeight (~76px)           : survol barre / scroll / mobile
+  //    - barHeight + panelHeight     : dropdown ouvert (coule directement en 1 seule vague !)
+  const targetMode: "none" | "bar" | "dropdown" = activeDropdown
+    ? "dropdown"
+    : isHeaderHovered || isScrolled || mobileMenuOpen || renderedMobile
+      ? "bar"
+      : "none"
 
   useEffect(() => {
-    const tl = barTlRef.current
-    if (!tl) return
-    if (wantsBarBackdrop) tl.play()
-    else tl.reverse()
-  }, [wantsBarBackdrop])
+    const barHeight = barRef.current?.offsetHeight || 76
+    const panelHeight = panelRef.current?.offsetHeight || 360
+    const targetY =
+      targetMode === "dropdown"
+        ? barHeight + panelHeight
+        : targetMode === "bar"
+          ? barHeight
+          : 0
 
-  // 4. Dropdown réversible :
-  //    - Ouverture : attend brièvement que la barre s'installe puis `dropdownTl.play()`
-  //    - Fermeture : `dropdownTl.reverse()` rembobine en miroir exact, puis démonte le panneau
-  //      (ce qui déclenche ensuite `barTl.reverse()` si la souris a quitté la navbar)
-  useEffect(() => {
-    if (activeDropdown) {
-      setRenderedDropdown(activeDropdown)
-    }
-  }, [activeDropdown])
+    const startY = waterYRef.current
+    const delta = targetY - startY
 
-  useIsoLayoutEffect(() => {
-    if (!renderedDropdown) {
-      dropdownTlRef.current?.kill()
-      dropdownTlRef.current = null
-      prevRenderedDropdownRef.current = null
-      if (barWaveSvgRef.current) {
-        barWaveSvgRef.current.style.visibility = ""
-      }
+    if (Math.abs(delta) < 0.5) {
+      renderWaterAt(targetY, 0, 0)
       return
     }
-
-    const panel = panelRef.current
-    const panelBg = panelBgRef.current
-    const panelContent = panelContentRef.current
-    if (!panel || !panelBg || !panelContent) return
 
     const reduced = prefersReducedMotion()
-    const isTabSwitch =
-      prevRenderedDropdownRef.current !== null &&
-      prevRenderedDropdownRef.current !== renderedDropdown &&
-      Boolean(dropdownTlRef.current)
+    const duration = reduced ? 0.15 : NAV_DURATION
+    const peakAmp = reduced
+      ? 0
+      : Math.min(72, Math.max(28, Math.abs(delta) * 0.24))
+    const directionSign = delta >= 0 ? 1 : -1
 
-    prevRenderedDropdownRef.current = renderedDropdown
+    waterTweenRef.current?.kill()
+    const state = { t: 0 }
 
-    if (isTabSwitch && activeDropdown) {
-      // Recrée la timeline réversible sur les nouveaux items du nouvel onglet à progress(1)
-      // pour que la fermeture `.reverse()` rembobine exactement le nouvel onglet !
-      dropdownTlRef.current?.kill()
-      dropdownTlRef.current = createDropdownTimeline(
-        {
-          panel,
-          panelBg,
-          panelContent,
-          waveSvg: panelWaveSvgRef.current,
-          waveFill: panelWaveFillRef.current,
-          waveLine: panelWaveLineRef.current,
-          barWaveSvg: barWaveSvgRef.current,
-        },
-        reduced,
-        () => {
-          if (!activeDropdownRef.current) {
-            dropdownTlRef.current?.kill()
-            dropdownTlRef.current = null
-            setRenderedDropdown(null)
-          }
-        },
+    waterTweenRef.current = gsap.to(state, {
+      t: 1,
+      duration,
+      ease: NAV_EASE,
+      onUpdate: () => {
+        const y = startY + delta * state.t
+        const amp = peakAmp * Math.sin(Math.PI * state.t)
+        const phase = state.t * 4.8 * directionSign + 0.45
+        renderWaterAt(y, amp, phase)
+      },
+      onComplete: () => {
+        renderWaterAt(targetY, 0, 0)
+      },
+    })
+  }, [targetMode, displayDropdown, renderWaterAt])
+
+  // 5. Changement d'onglet (« L'Hôtel » ↔ « Chambres & Suites ») pendant l'ouverture
+  useIsoLayoutEffect(() => {
+    if (prevDisplayTabRef.current === displayDropdown) return
+    prevDisplayTabRef.current = displayDropdown
+
+    const currentProgress = itemsTlRef.current?.progress() ?? 0
+    const isOpen = Boolean(activeDropdownRef.current)
+    const wasFullyOpen = currentProgress >= 0.85 && isOpen
+
+    itemsTlRef.current?.kill()
+    itemsTlRef.current = buildItemsTimeline(wasFullyOpen ? 1 : currentProgress)
+
+    if (isOpen && !wasFullyOpen) {
+      itemsTlRef.current?.play()
+    } else if (wasFullyOpen && panelContentRef.current) {
+      const reduced = prefersReducedMotion()
+      const items = Array.from(
+        panelContentRef.current.querySelectorAll<HTMLElement>(
+          "[data-dropdown-item]",
+        ),
       )
-      dropdownTlRef.current.progress(1).pause()
-      animateDropdownTabSwap(panel, panelContent, panelWaveSvgRef.current, reduced)
-      return
-    }
-
-    // Crée la timeline réversible à l'apparition du panneau
-    if (!dropdownTlRef.current) {
-      dropdownTlRef.current = createDropdownTimeline(
-        {
-          panel,
-          panelBg,
-          panelContent,
-          waveSvg: panelWaveSvgRef.current,
-          waveFill: panelWaveFillRef.current,
-          waveLine: panelWaveLineRef.current,
-          barWaveSvg: barWaveSvgRef.current,
-        },
-        reduced,
-        () => {
-          if (!activeDropdownRef.current) {
-            dropdownTlRef.current?.kill()
-            dropdownTlRef.current = null
-            setRenderedDropdown(null)
-          }
-        },
-      )
-    }
-
-    const tl = dropdownTlRef.current
-    if (activeDropdown) {
-      if (barDelayTimerRef.current) {
-        clearTimeout(barDelayTimerRef.current)
-        barDelayTimerRef.current = null
-      }
-      // Si la barre de navigation (1.1s) est en train de se remplir, on attend sa fin
-      // exacte avant de lancer la descente du dropdown (1.1s) — coordonné sans chevauchement !
-      const barTl = barTlRef.current
-      const barProgress = barTl?.progress() ?? 1
-      const remainingBarMs = reduced
-        ? 0
-        : Math.max(0, Math.round((1 - barProgress) * 1100))
-
-      if (remainingBarMs > 40) {
-        barDelayTimerRef.current = setTimeout(() => {
-          if (activeDropdownRef.current) {
-            dropdownTlRef.current?.play()
-          }
-          barDelayTimerRef.current = null
-        }, remainingBarMs)
-      } else {
-        tl.play()
-      }
-    } else {
-      if (barDelayTimerRef.current) {
-        clearTimeout(barDelayTimerRef.current)
-        barDelayTimerRef.current = null
-      }
-      // Si l'utilisateur quitte avant même que le dropdown ait démarré, démontage propre
-      if (tl.progress() <= 0.01) {
-        tl.kill()
-        dropdownTlRef.current = null
-        setRenderedDropdown(null)
-      } else {
-        tl.reverse()
+      if (items.length > 0) {
+        gsap.fromTo(
+          items,
+          { opacity: 0, y: reduced ? 0 : -12, force3D: true },
+          {
+            opacity: 1,
+            y: 0,
+            duration: reduced ? 0.15 : 0.45,
+            stagger: reduced ? 0 : 0.04,
+            ease: NAV_EASE,
+            force3D: true,
+          },
+        )
       }
     }
-  }, [activeDropdown, renderedDropdown])
+  }, [displayDropdown, buildItemsTimeline])
 
-  // 5. Tiroir mobile réversible (`play()` / `reverse()`)
+  // 6. Items du dropdown coordonnés en `play()` / `reverse()` (1.1s `power2.inOut`)
+  useEffect(() => {
+    const tl = itemsTlRef.current
+    if (!tl) return
+    if (activeDropdown) tl.play()
+    else tl.reverse()
+  }, [activeDropdown])
+
+  // 7. Recalcul doux si la fenêtre est redimensionnée pendant que la barre/dropdown est ouvert
+  useEffect(() => {
+    const handleResize = () => {
+      if (waterTweenRef.current?.isActive()) return
+      const barHeight = barRef.current?.offsetHeight || 76
+      const panelHeight = panelRef.current?.offsetHeight || 360
+      const targetY =
+        targetMode === "dropdown"
+          ? barHeight + panelHeight
+          : targetMode === "bar"
+            ? barHeight
+            : 0
+      renderWaterAt(targetY, 0, 0)
+    }
+    window.addEventListener("resize", handleResize)
+    return () => window.removeEventListener("resize", handleResize)
+  }, [targetMode, renderWaterAt])
+
+  // 8. Tiroir mobile réversible (`play()` / `reverse()` sur 1.1s)
   useEffect(() => {
     if (mobileMenuOpen) {
       setRenderedMobile(true)
@@ -401,17 +480,51 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     if (!drawer) return
 
     if (!mobileTlRef.current) {
-      mobileTlRef.current = createMobileDrawerTimeline(
-        drawer,
-        prefersReducedMotion(),
-        () => {
+      const reduced = prefersReducedMotion()
+      const items = Array.from(
+        drawer.querySelectorAll<HTMLElement>("[data-mobile-item]"),
+      )
+      const tl = gsap.timeline({
+        paused: true,
+        onReverseComplete: () => {
           if (!mobileOpenRef.current) {
             mobileTlRef.current?.kill()
             mobileTlRef.current = null
             setRenderedMobile(false)
           }
         },
+      })
+
+      tl.fromTo(
+        drawer,
+        { opacity: 0, y: reduced ? 0 : -14 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: reduced ? 0.15 : NAV_DURATION,
+          ease: NAV_EASE,
+          force3D: true,
+        },
+        0,
       )
+
+      if (items.length > 0) {
+        tl.fromTo(
+          items,
+          { opacity: 0, y: reduced ? 0 : -12 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: reduced ? 0.15 : 0.55,
+            stagger: reduced ? 0 : 0.05,
+            ease: NAV_EASE,
+            force3D: true,
+          },
+          reduced ? 0 : 0.1,
+        )
+      }
+
+      mobileTlRef.current = tl
     }
 
     if (mobileMenuOpen) {
@@ -421,44 +534,10 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     }
   }, [mobileMenuOpen, renderedMobile])
 
-  // 6. Liens & chevrons de la barre principale en `play()` / `reverse()`
-  useEffect(() => {
-    const keys: NavKey[] = [
-      "hotel",
-      "chambres",
-      "calendrier",
-      "services",
-      "ma-reservation",
-    ]
-    const routeMap: Record<NavKey, string> = {
-      hotel: "/",
-      chambres: "/chambres",
-      calendrier: "/calendrier",
-      services: "/services",
-      "ma-reservation": "/ma-reservation",
-    }
-
-    for (const key of keys) {
-      const isDirectRoute =
-        key === "calendrier" || key === "services" || key === "ma-reservation"
-      const isActive =
-        activeDropdown === key ||
-        hoveredNavKey === key ||
-        (isDirectRoute && currentPath === routeMap[key])
-      const baseColor =
-        !isDirectRoute && currentPath === routeMap[key]
-          ? NAV_COLORS.white
-          : NAV_COLORS.whiteMuted
-      const chevron =
-        key === "hotel" || key === "chambres" ? chevronRefs.current[key] : null
-      playNavItemHover(navItemRefs.current[key], chevron, isActive, baseColor)
-    }
-  }, [activeDropdown, hoveredNavKey, currentPath])
-
   const cancelClose = () => {
-    if (closeTimeoutRef.current) {
-      clearTimeout(closeTimeoutRef.current)
-      closeTimeoutRef.current = null
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
     }
   }
 
@@ -467,14 +546,13 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     setIsHeaderHovered(true)
   }
 
-  const handleNavEnter = (navKey: NavKey, dropdownKey: DropdownKey) => {
+  const handleNavEnter = (dropdownKey: DropdownKey) => {
     cancelClose()
-    if (openTimeoutRef.current) {
-      clearTimeout(openTimeoutRef.current)
-      openTimeoutRef.current = null
+    if (openTimerRef.current) {
+      clearTimeout(openTimerRef.current)
+      openTimerRef.current = null
     }
     setIsHeaderHovered(true)
-    setHoveredNavKey(navKey)
 
     if (dropdownKey === null) {
       setActiveDropdown(null)
@@ -482,389 +560,282 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     }
 
     if (activeDropdown) {
+      setDisplayDropdown(dropdownKey)
       setActiveDropdown(dropdownKey)
       return
     }
 
-    openTimeoutRef.current = setTimeout(
+    openTimerRef.current = setTimeout(
       () => {
+        setDisplayDropdown(dropdownKey)
         setActiveDropdown(dropdownKey)
-        openTimeoutRef.current = null
+        openTimerRef.current = null
       },
-      prefersReducedMotion() ? 0 : HOVER_OPEN_INTENT_MS,
+      prefersReducedMotion() ? 0 : HOVER_OPEN_DELAY_MS,
     )
   }
 
   const handleHeaderMouseLeave = () => {
-    if (openTimeoutRef.current) {
-      clearTimeout(openTimeoutRef.current)
-      openTimeoutRef.current = null
+    if (openTimerRef.current) {
+      clearTimeout(openTimerRef.current)
+      openTimerRef.current = null
     }
-    setHoveredNavKey(null)
-    closeTimeoutRef.current = setTimeout(() => {
+    closeTimerRef.current = setTimeout(() => {
       setActiveDropdown(null)
       setIsHeaderHovered(false)
-      closeTimeoutRef.current = null
+      closeTimerRef.current = null
     }, HOVER_CLOSE_DELAY_MS)
   }
 
   const handleDropdownToggleClick = (key: Exclude<DropdownKey, null>) => {
     clearTimers()
     setIsHeaderHovered(true)
-    setActiveDropdown((prev) => (prev === key ? null : key))
+    if (activeDropdown === key) {
+      setActiveDropdown(null)
+    } else {
+      setDisplayDropdown(key)
+      setActiveDropdown(key)
+    }
   }
 
   const closeAfterNavigate = () => {
     clearTimers()
     setActiveDropdown(null)
-    setHoveredNavKey(null)
+    setIsHeaderHovered(false)
   }
 
-  const dropdownData = renderedDropdown ? DROPDOWNS[renderedDropdown] : null
-  const hideBarWaveUnderMobile = Boolean(renderedMobile)
+  const dropdownData = DROPDOWNS[displayDropdown]
 
   return (
     <header
       ref={navRef}
-      onMouseEnter={handleHeaderMouseEnter}
-      onMouseLeave={handleHeaderMouseLeave}
-      className="lwili-nav-header fixed top-0 inset-x-0 z-40 font-sans"
+      className="fixed top-0 inset-x-0 z-40 isolate font-sans"
       style={
         isAnimated
           ? {
               opacity: 0,
-              transform: "translate3d(0, -40px, 0)",
+              transform: "translate3d(0, -32px, 0)",
               pointerEvents: "none",
             }
           : {
               opacity: isVisible ? 1 : 0,
               transform: isVisible
                 ? "translate3d(0, 0, 0)"
-                : "translate3d(0, -40px, 0)",
+                : "translate3d(0, -32px, 0)",
             }
       }
     >
-      {/* Barre principale de navigation */}
-      <div ref={barRef} className="relative z-10 w-full">
-        {/* Fond sombre GPU + vague SVG réversible */}
+      <div ref={navShellRef} className="relative w-full will-change-transform">
+        {/* RIDEAU LIQUIDE UNIQUE (z-0) : coule sans couture sur la barre + le dropdown */}
         <div
-          ref={barBgRef}
+          ref={curtainBgRef}
           aria-hidden="true"
-          className="lwili-nav-bar-bg pointer-events-none absolute inset-0"
+          className="pointer-events-none absolute left-0 top-0 z-0 h-px w-full bg-[#0c0a09] origin-top scale-y-0 opacity-0 will-change-transform"
         />
         <svg
-          ref={barWaveSvgRef}
+          ref={curtainWaveSvgRef}
           aria-hidden="true"
-          className={`pointer-events-none absolute left-0 top-0 h-5 w-full overflow-visible ${
-            hideBarWaveUnderMobile ? "invisible" : ""
+          className={`pointer-events-none absolute left-0 top-0 z-0 h-24 w-full overflow-visible opacity-0 ${
+            renderedMobile ? "invisible" : ""
           }`}
           preserveAspectRatio="none"
-          style={{ opacity: 0 }}
-          viewBox="0 0 1440 20"
+          viewBox="0 0 1440 96"
         >
           <path
-            ref={barWaveFillRef}
+            ref={curtainWaveFillRef}
             d="M0,0 L1440,0 L1440,0 L0,0 Z"
             fill="#0c0a09"
           />
           <path
-            ref={barWaveLineRef}
+            ref={curtainWaveLineRef}
             d="M0,0.5 L1440,0.5"
             fill="none"
-            stroke="rgba(255,255,255,0.16)"
-            strokeWidth="1.2"
+            stroke="rgba(255,255,255,0.22)"
+            strokeWidth="1.3"
           />
         </svg>
 
-        <div className="relative z-10 w-full px-5 sm:px-10 lg:px-14 py-4 sm:py-5 flex items-center justify-between">
-          <Link
-            ref={logoRef}
-            to="/"
-            data-nav-item
-            onMouseEnter={() => playLogoHover(logoRef.current, true)}
-            onMouseLeave={() => playLogoHover(logoRef.current, false)}
-            onFocus={() => playLogoHover(logoRef.current, true)}
-            onBlur={() => playLogoHover(logoRef.current, false)}
-            className="font-serif text-2xl tracking-[-0.03em] font-normal"
-            style={{ color: NAV_COLORS.white }}
-          >
-            Lwili
-          </Link>
-
-          <nav
-            aria-label="Navigation principale"
-            className="hidden md:flex items-center gap-8 lg:gap-10"
-          >
-            <button
-              id="nav-btn-hotel"
-              ref={(el) => {
-                navItemRefs.current.hotel = el
-              }}
-              type="button"
-              data-nav-item
-              aria-expanded={activeDropdown === "hotel"}
-              aria-controls="navbar-mega-menu"
-              onMouseEnter={() => handleNavEnter("hotel", "hotel")}
-              onMouseLeave={() => setHoveredNavKey(null)}
-              onFocus={() => setHoveredNavKey("hotel")}
-              onBlur={() => setHoveredNavKey(null)}
-              onClick={() => handleDropdownToggleClick("hotel")}
-              className="inline-flex items-center gap-1.5 text-[15px] font-medium cursor-pointer py-1"
-              style={{
-                color:
-                  currentPath === "/" ? NAV_COLORS.white : NAV_COLORS.whiteMuted,
-              }}
-            >
-              <span>L'Hôtel</span>
-              <ChevronDown
-                ref={(el) => {
-                  chevronRefs.current.hotel = el
-                }}
-                aria-hidden="true"
-                className="w-3.5 h-3.5"
-                style={{ color: NAV_COLORS.chevronMuted }}
-              />
-            </button>
-
-            <button
-              id="nav-btn-chambres"
-              ref={(el) => {
-                navItemRefs.current.chambres = el
-              }}
-              type="button"
-              data-nav-item
-              aria-expanded={activeDropdown === "chambres"}
-              aria-controls="navbar-mega-menu"
-              onMouseEnter={() => handleNavEnter("chambres", "chambres")}
-              onMouseLeave={() => setHoveredNavKey(null)}
-              onFocus={() => setHoveredNavKey("chambres")}
-              onBlur={() => setHoveredNavKey(null)}
-              onClick={() => handleDropdownToggleClick("chambres")}
-              className="inline-flex items-center gap-1.5 text-[15px] font-medium cursor-pointer py-1"
-              style={{
-                color:
-                  currentPath === "/chambres"
-                    ? NAV_COLORS.white
-                    : NAV_COLORS.whiteMuted,
-              }}
-            >
-              <span>Chambres &amp; Suites</span>
-              <ChevronDown
-                ref={(el) => {
-                  chevronRefs.current.chambres = el
-                }}
-                aria-hidden="true"
-                className="w-3.5 h-3.5"
-                style={{ color: NAV_COLORS.chevronMuted }}
-              />
-            </button>
-
+        {/* BARRE PRINCIPALE DE NAVIGATION */}
+        <div
+          ref={barRef}
+          onMouseEnter={handleHeaderMouseEnter}
+          onMouseLeave={handleHeaderMouseLeave}
+          className="relative z-10 w-full"
+        >
+          <div className="w-full px-5 sm:px-10 lg:px-14 py-4 sm:py-5 flex items-center justify-between">
             <Link
-              ref={(el) => {
-                navItemRefs.current.calendrier = el
-              }}
-              to="/calendrier"
+              to="/"
               data-nav-item
-              onMouseEnter={() => handleNavEnter("calendrier", null)}
-              onMouseLeave={() => setHoveredNavKey(null)}
-              onFocus={() => setHoveredNavKey("calendrier")}
-              onBlur={() => setHoveredNavKey(null)}
-              className={`text-[15px] py-1 ${
-                currentPath === "/calendrier" ? "font-semibold" : "font-medium"
-              }`}
-              style={{
-                color:
+              className="lwili-nav-logo font-serif text-2xl tracking-[-0.03em] font-normal"
+            >
+              Lwili
+            </Link>
+
+            <nav
+              aria-label="Navigation principale"
+              className="hidden md:flex items-center gap-8 lg:gap-10"
+            >
+              <button
+                id="nav-btn-hotel"
+                type="button"
+                data-nav-item
+                aria-expanded={activeDropdown === "hotel"}
+                aria-controls="navbar-mega-menu"
+                onMouseEnter={() => handleNavEnter("hotel")}
+                onClick={() => handleDropdownToggleClick("hotel")}
+                className={`lwili-nav-link inline-flex items-center gap-1.5 text-[15px] font-medium cursor-pointer py-1 ${
+                  currentPath === "/" ? "text-white" : "text-white/85"
+                }`}
+              >
+                <span>L'Hôtel</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="lwili-nav-chevron w-3.5 h-3.5"
+                />
+              </button>
+
+              <button
+                id="nav-btn-chambres"
+                type="button"
+                data-nav-item
+                aria-expanded={activeDropdown === "chambres"}
+                aria-controls="navbar-mega-menu"
+                onMouseEnter={() => handleNavEnter("chambres")}
+                onClick={() => handleDropdownToggleClick("chambres")}
+                className={`lwili-nav-link inline-flex items-center gap-1.5 text-[15px] font-medium cursor-pointer py-1 ${
+                  currentPath === "/chambres" ? "text-white" : "text-white/85"
+                }`}
+              >
+                <span>Chambres &amp; Suites</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="lwili-nav-chevron w-3.5 h-3.5"
+                />
+              </button>
+
+              <Link
+                to="/calendrier"
+                data-nav-item
+                onMouseEnter={() => handleNavEnter(null)}
+                className={`lwili-nav-link text-[15px] py-1 ${
                   currentPath === "/calendrier"
-                    ? NAV_COLORS.amberActive
-                    : NAV_COLORS.whiteMuted,
-              }}
-            >
-              Calendrier
-            </Link>
+                    ? "font-semibold text-amber-400"
+                    : "font-medium text-white/85"
+                }`}
+              >
+                Calendrier
+              </Link>
 
-            <Link
-              ref={(el) => {
-                navItemRefs.current.services = el
-              }}
-              to="/services"
-              data-nav-item
-              onMouseEnter={() => handleNavEnter("services", null)}
-              onMouseLeave={() => setHoveredNavKey(null)}
-              onFocus={() => setHoveredNavKey("services")}
-              onBlur={() => setHoveredNavKey(null)}
-              className={`text-[15px] py-1 ${
-                currentPath === "/services" ? "font-semibold" : "font-medium"
-              }`}
-              style={{
-                color:
+              <Link
+                to="/services"
+                data-nav-item
+                onMouseEnter={() => handleNavEnter(null)}
+                className={`lwili-nav-link text-[15px] py-1 ${
                   currentPath === "/services"
-                    ? NAV_COLORS.amberActive
-                    : NAV_COLORS.whiteMuted,
-              }}
-            >
-              Services &amp; FAQ
-            </Link>
+                    ? "font-semibold text-amber-400"
+                    : "font-medium text-white/85"
+                }`}
+              >
+                Services &amp; FAQ
+              </Link>
 
-            <Link
-              ref={(el) => {
-                navItemRefs.current["ma-reservation"] = el
-              }}
-              to="/ma-reservation"
-              data-nav-item
-              onMouseEnter={() => handleNavEnter("ma-reservation", null)}
-              onMouseLeave={() => setHoveredNavKey(null)}
-              onFocus={() => setHoveredNavKey("ma-reservation")}
-              onBlur={() => setHoveredNavKey(null)}
-              className={`text-[15px] py-1 ${
-                currentPath === "/ma-reservation"
-                  ? "font-semibold"
-                  : "font-medium"
-              }`}
-              style={{
-                color:
+              <Link
+                to="/ma-reservation"
+                data-nav-item
+                onMouseEnter={() => handleNavEnter(null)}
+                className={`lwili-nav-link text-[15px] py-1 ${
                   currentPath === "/ma-reservation"
-                    ? NAV_COLORS.amberActive
-                    : NAV_COLORS.whiteMuted,
-              }}
-            >
-              Ma réservation
-            </Link>
-          </nav>
+                    ? "font-semibold text-amber-400"
+                    : "font-medium text-white/85"
+                }`}
+              >
+                Ma réservation
+              </Link>
+            </nav>
 
-          <div data-nav-item className="flex items-center gap-3">
-            <Link
-              ref={ctaRef}
-              to="/reservation"
-              onMouseEnter={() =>
-                playCtaHover(ctaRef.current, ctaFillRef.current, true)
-              }
-              onMouseLeave={() =>
-                playCtaHover(ctaRef.current, ctaFillRef.current, false)
-              }
-              onFocus={() =>
-                playCtaHover(ctaRef.current, ctaFillRef.current, true)
-              }
-              onBlur={() =>
-                playCtaHover(ctaRef.current, ctaFillRef.current, false)
-              }
-              className="lwili-nav-cta inline-flex h-10 items-center border bg-white/10 px-4 text-xs font-medium uppercase tracking-[0.12em] text-white rounded-none"
-            >
-              <span
-                ref={ctaFillRef}
-                aria-hidden="true"
-                className="lwili-nav-cta-fill"
-              />
-              <span>Réserver</span>
-            </Link>
+            <div data-nav-item className="flex items-center gap-3">
+              <Link
+                to="/reservation"
+                className="lwili-nav-cta inline-flex h-10 items-center border bg-white/10 px-4 text-xs font-medium uppercase tracking-[0.12em] text-white rounded-none"
+              >
+                <span>Réserver</span>
+              </Link>
 
-            <button
-              type="button"
-              aria-label={mobileMenuOpen ? "Fermer le menu" : "Ouvrir le menu"}
-              aria-expanded={mobileMenuOpen}
-              aria-controls="navbar-mobile-drawer"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="inline-flex md:hidden h-11 w-11 items-center justify-center border border-white/20 bg-white/5 text-white hover:bg-white/15 cursor-pointer rounded-none"
-            >
-              {mobileMenuOpen ? (
-                <X className="w-5 h-5" />
-              ) : (
-                <Menu className="w-5 h-5" />
-              )}
-            </button>
+              <button
+                type="button"
+                aria-label={mobileMenuOpen ? "Fermer le menu" : "Ouvrir le menu"}
+                aria-expanded={mobileMenuOpen}
+                aria-controls="navbar-mobile-drawer"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                className="inline-flex md:hidden h-11 w-11 items-center justify-center border border-white/20 bg-white/5 text-white hover:bg-white/15 cursor-pointer rounded-none"
+              >
+                {mobileMenuOpen ? (
+                  <X className="w-5 h-5" />
+                ) : (
+                  <Menu className="w-5 h-5" />
+                )}
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* MEGA-MENU DESKTOP : 100 % GSAP `ease` + `.play()` / `.reverse()` */}
-      {renderedDropdown && dropdownData && (
+        {/* MEGA-MENU DESKTOP : absolute top-full (zéro impact sur la hauteur de la barre) */}
         <div
           id="navbar-mega-menu"
           ref={panelRef}
-          className="relative hidden md:block pt-8 pb-12"
-          onMouseEnter={() => {
-            cancelClose()
-            setIsHeaderHovered(true)
-          }}
+          aria-hidden="true"
+          className="absolute left-0 right-0 top-full z-10 hidden md:block pt-8 pb-12 invisible pointer-events-none"
+          onMouseEnter={handleHeaderMouseEnter}
           onMouseLeave={handleHeaderMouseLeave}
         >
           <div
-            ref={panelBgRef}
+            ref={panelDividerRef}
             aria-hidden="true"
-            className="lwili-nav-panel-bg pointer-events-none absolute inset-0 border-t border-white/10"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/10 opacity-0"
           />
-          <svg
-            ref={panelWaveSvgRef}
-            aria-hidden="true"
-            className="pointer-events-none absolute left-0 top-0 h-10 w-full overflow-visible"
-            preserveAspectRatio="none"
-            style={{ opacity: 0 }}
-            viewBox="0 0 1440 40"
-          >
-            <path
-              ref={panelWaveFillRef}
-              d="M0,0 L1440,0 L1440,0 L0,0 Z"
-              fill="#0c0a09"
-            />
-            <path
-              ref={panelWaveLineRef}
-              d="M0,0.5 L1440,0.5"
-              fill="none"
-              stroke="rgba(255,255,255,0.18)"
-              strokeWidth="1.2"
-            />
-          </svg>
 
           <div
             ref={panelContentRef}
-            className="relative z-10 max-w-7xl mx-auto px-8 sm:px-14 grid grid-cols-1 md:grid-cols-12 gap-12 items-start"
+            className="relative max-w-7xl mx-auto px-8 sm:px-14 grid grid-cols-1 md:grid-cols-12 gap-12 items-start"
           >
             <div className="md:col-span-7">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-5 gap-x-8">
                 {dropdownData.links.map((item, idx) => (
                   <Link
-                    key={`${renderedDropdown}-${idx}`}
-                    data-gsap-item
+                    key={`${displayDropdown}-${idx}`}
+                    data-dropdown-item
                     to={item.href}
                     onClick={closeAfterNavigate}
-                    onMouseEnter={(e) =>
-                      playDropdownLinkHover(e.currentTarget, true)
-                    }
-                    onMouseLeave={(e) =>
-                      playDropdownLinkHover(e.currentTarget, false)
-                    }
-                    onFocus={(e) =>
-                      playDropdownLinkHover(e.currentTarget, true)
-                    }
-                    onBlur={(e) =>
-                      playDropdownLinkHover(e.currentTarget, false)
-                    }
-                    className="lwili-dropdown-link block py-2.5"
+                    className="lwili-dd-link relative block py-2.5"
                   >
                     <div className="flex items-center justify-between gap-3">
                       <span
                         data-dd-title
-                        className="lwili-dropdown-title text-base font-serif"
+                        className="lwili-dd-title text-base font-serif"
                       >
                         {item.title}
                       </span>
                       <ArrowUpRight
                         data-dd-arrow
-                        className="lwili-dropdown-arrow w-4 h-4 shrink-0"
+                        className="lwili-dd-arrow w-4 h-4 shrink-0"
                       />
                     </div>
                     {item.desc && (
                       <span
                         data-dd-desc
-                        className="lwili-dropdown-desc text-xs block mt-1 font-sans"
+                        className="lwili-dd-desc text-xs block mt-1 font-sans"
                       >
                         {item.desc}
                       </span>
                     )}
-                    <span aria-hidden="true" className="lwili-dropdown-track" />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-white/15"
+                    />
                     <span
                       aria-hidden="true"
                       data-dd-bar
-                      className="lwili-dropdown-bar"
+                      className="lwili-dd-bar pointer-events-none absolute inset-x-0 bottom-0 h-0.5"
                     />
                   </Link>
                 ))}
@@ -872,31 +843,21 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
             </div>
 
             <div
-              key={`${renderedDropdown}-card`}
-              data-gsap-item
+              key={`${displayDropdown}-card`}
+              data-dropdown-item
               className="md:col-span-5 flex justify-end"
             >
               <Link
                 to={dropdownData.card.href}
-                data-dd-card
                 onClick={closeAfterNavigate}
-                onMouseEnter={(e) =>
-                  playDropdownLinkHover(e.currentTarget, true)
-                }
-                onMouseLeave={(e) =>
-                  playDropdownLinkHover(e.currentTarget, false)
-                }
-                onFocus={(e) => playDropdownLinkHover(e.currentTarget, true)}
-                onBlur={(e) => playDropdownLinkHover(e.currentTarget, false)}
-                className="lwili-dropdown-link block w-full max-w-sm rounded-none overflow-hidden bg-stone-900 border border-white/15 p-4"
+                className="lwili-dd-link lwili-dd-card relative block w-full max-w-sm rounded-none overflow-hidden bg-stone-900 border p-4"
               >
                 <div className="relative w-full h-44 rounded-none overflow-hidden mb-3.5">
                   <img
-                    data-dd-img
                     src={dropdownData.card.image}
                     alt={dropdownData.card.title}
                     decoding="async"
-                    className="w-full h-full object-cover"
+                    className="lwili-dd-card-img w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/65 to-transparent" />
                   <span className="absolute bottom-2.5 left-3 text-[11px] font-sans uppercase tracking-wider text-white bg-[#0c0a09]/90 px-2.5 py-0.5 rounded-none border border-white/15">
@@ -905,76 +866,75 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
                 </div>
                 <p
                   data-dd-title
-                  className="lwili-dropdown-title text-base font-serif leading-snug mb-2"
+                  className="lwili-dd-title text-base font-serif leading-snug mb-2"
                 >
                   {dropdownData.card.title}
                 </p>
                 <div className="inline-flex items-center gap-1.5 text-xs font-sans">
-                  <span data-dd-desc className="lwili-dropdown-desc">
+                  <span data-dd-desc className="lwili-dd-desc">
                     {dropdownData.card.linkText}
                   </span>
                   <ArrowUpRight
                     data-dd-arrow
-                    className="lwili-dropdown-arrow w-3.5 h-3.5"
+                    className="lwili-dd-arrow w-3.5 h-3.5"
                   />
                 </div>
                 <span
                   aria-hidden="true"
                   data-dd-bar
-                  className="lwili-dropdown-bar"
+                  className="lwili-dd-bar pointer-events-none absolute inset-x-0 bottom-0 h-0.5"
                 />
               </Link>
             </div>
           </div>
         </div>
-      )}
 
-      {/* TIROIR MOBILE (< 768px) : réversible `play()` / `reverse()` */}
-      {renderedMobile && (
-        <nav
-          id="navbar-mobile-drawer"
-          ref={mobileDrawerRef}
-          aria-label="Navigation mobile"
-          className="relative md:hidden border-t border-white/15 bg-[#0c0a09] px-5 pt-2 pb-6 space-y-2"
-        >
-          {MOBILE_NAV_LINKS.map((item) => {
-            const isActive = currentPath === item.href
-            return (
+        {/* TIROIR MOBILE (< 768px) : GSAP réversible 1.1s ease + reverse */}
+        {renderedMobile && (
+          <nav
+            id="navbar-mobile-drawer"
+            ref={mobileDrawerRef}
+            aria-label="Navigation mobile"
+            className="relative z-10 md:hidden border-t border-white/15 bg-[#0c0a09] px-5 pt-2 pb-6 space-y-2"
+          >
+            {MOBILE_NAV_LINKS.map((item) => {
+              const isActive = currentPath === item.href
+              return (
+                <Link
+                  key={item.href}
+                  to={item.href}
+                  data-mobile-item
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`flex items-center justify-between border-b border-white/10 py-3.5 ${
+                    isActive ? "text-amber-400" : "text-white"
+                  }`}
+                >
+                  <div>
+                    <span className="block font-serif text-lg font-normal">
+                      {item.title}
+                    </span>
+                    <span className="block font-sans text-xs text-stone-300 mt-0.5">
+                      {item.desc}
+                    </span>
+                  </div>
+                  <ArrowUpRight className="w-4 h-4 shrink-0 text-stone-300" />
+                </Link>
+              )
+            })}
+
+            <div data-mobile-item className="pt-4">
               <Link
-                key={item.href}
-                to={item.href}
-                data-mobile-item
+                to="/reservation"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center justify-between border-b border-white/10 py-3.5"
-                style={{
-                  color: isActive ? NAV_COLORS.amberActive : NAV_COLORS.white,
-                }}
+                className="flex h-12 w-full items-center justify-center gap-2 bg-[#b45309] text-white text-xs font-medium uppercase tracking-[0.12em] hover:bg-[#92400e] transition-colors duration-500 ease-in-out rounded-none"
               >
-                <div>
-                  <span className="block font-serif text-lg font-normal">
-                    {item.title}
-                  </span>
-                  <span className="block font-sans text-xs text-stone-300 mt-0.5">
-                    {item.desc}
-                  </span>
-                </div>
-                <ArrowUpRight className="w-4 h-4 shrink-0 text-stone-300" />
+                <span>Réserver un séjour directement</span>
+                <ArrowUpRight className="w-4 h-4" />
               </Link>
-            )
-          })}
-
-          <div data-mobile-item className="pt-4">
-            <Link
-              to="/reservation"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex h-12 w-full items-center justify-center gap-2 bg-[#b45309] text-white text-xs font-medium uppercase tracking-[0.12em] hover:bg-[#92400e] rounded-none"
-            >
-              <span>Réserver un séjour directement</span>
-              <ArrowUpRight className="w-4 h-4" />
-            </Link>
-          </div>
-        </nav>
-      )}
+            </div>
+          </nav>
+        )}
+      </div>
     </header>
   )
 })

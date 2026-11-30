@@ -41,9 +41,10 @@ export function HeroSection({
     if (navEl) {
       tl.fromTo(
         navEl,
-        { y: -40, opacity: 0 },
+        { y: -32, yPercent: 0, opacity: 0 },
         {
           y: 0,
+          yPercent: 0,
           opacity: 1,
           duration: 1.1,
           ease: "expo.out",
