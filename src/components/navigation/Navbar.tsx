@@ -23,11 +23,33 @@ interface NavbarProps {
   isAnimated?: boolean
 }
 
-const NAV_DURATION = 1.1
+type NavKey = "hotel" | "chambres" | "calendrier" | "services" | "ma-reservation"
+
+/** Durées exactes 100 % GSAP (+0.3s · toutes en ease + play / reverse) */
+const WATER_SEGMENT_DURATION = 1.5 // fond navbar (1.2s + 0.3s) et fond dropdown (1.2s + 0.3s)
+const NAV_DURATION = 1.4 // scroll hide, tiroir mobile, liens navbar, logo, CTA (1.1s + 0.3s)
+const DD_BAR_DURATION = 1.4 // barre bottom des items & carte du dropdown (1.1s + 0.3s)
+const DD_TEXT_DURATION = 1.3 // texte, description et flèche du dropdown (1.0s + 0.3s)
 const NAV_EASE = "power2.inOut"
+
 const HOVER_OPEN_DELAY_MS = 65
 const HOVER_CLOSE_DELAY_MS = 180
 const SCROLL_CLOSE_DISTANCE_PX = 80
+
+const NAV_COLORS = {
+  white: "#ffffff",
+  whiteMuted: "rgba(255, 255, 255, 0.85)",
+  chevronMuted: "rgba(255, 255, 255, 0.72)",
+  amberLogo: "#fcd34d",
+  amberNav: "#fbbf24",
+  amberText: "#f59e0b",
+  descMuted: "#a8a29e",
+  descHover: "#fef3c7",
+  ctaBorderIdle: "rgba(255, 255, 255, 0.25)",
+  ctaBorderHover: "#f59e0b",
+} as const
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined") return false
@@ -35,8 +57,8 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * Courbe liquide SVG continue (C + S cubique = continuité C1 mathématique sans angle).
- * S'ondine doucement pendant la coulée et redevient parfaitement droite à l'arrêt.
+ * Courbe liquide SVG continue (C + S cubique = continuité C1, aucun angle).
+ * Ondule pendant la coulée puis redevient parfaitement droite à l'arrêt.
  */
 function paintSvgWave(
   fillPath: SVGPathElement | null,
@@ -69,32 +91,65 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
   const localRef = useRef<HTMLElement>(null)
   const navRef = (forwardedRef as React.RefObject<HTMLElement>) || localRef
 
-  // Wrapper interne animé au scroll (laisse <header> libre pour HeroSection)
+  // Conteneur interne animé au scroll (laisse <header> libre pour HeroSection)
   const navShellRef = useRef<HTMLDivElement>(null)
 
-  // Rideau liquide UNIQUE (z-0) qui coule sans couture de y=0 -> barre -> dropdown
+  // Rideau liquide unique : fond de la navbar (1.5s) puis du dropdown (1.5s), sans couture
   const curtainBgRef = useRef<HTMLDivElement>(null)
   const curtainWaveSvgRef = useRef<SVGSVGElement>(null)
   const curtainWaveFillRef = useRef<SVGPathElement>(null)
   const curtainWaveLineRef = useRef<SVGPathElement>(null)
 
-  // Barre principale & mega-menu desktop (toujours monté en absolute top-full)
   const barRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const panelDividerRef = useRef<HTMLDivElement>(null)
   const panelContentRef = useRef<HTMLDivElement>(null)
   const mobileDrawerRef = useRef<HTMLElement>(null)
 
-  // Timelines & tweens GSAP (tous en 1.1s + ease power2.inOut + reverse)
+  // Refs pour les animations au survol 100 % GSAP (play / reverse)
+  const logoRef = useRef<HTMLAnchorElement>(null)
+  const ctaRef = useRef<HTMLAnchorElement>(null)
+  const ctaFillRef = useRef<HTMLSpanElement>(null)
+  const navItemRefs = useRef<Record<NavKey, HTMLElement | null>>({
+    hotel: null,
+    chambres: null,
+    calendrier: null,
+    services: null,
+    "ma-reservation": null,
+  })
+  const chevronRefs = useRef<Record<"hotel" | "chambres", SVGSVGElement | null>>(
+    {
+      hotel: null,
+      chambres: null,
+    },
+  )
+
+  // Cache de timelines GSAP par élément (1 timeline persistante en play / reverse par nœud)
+  const hoverTimelinesRef = useRef(
+    new WeakMap<HTMLElement, { tl: gsap.core.Timeline; key?: string }>(),
+  )
+
   const hideTlRef = useRef<gsap.core.Timeline | null>(null)
   const waterTweenRef = useRef<gsap.core.Tween | null>(null)
+  const panelHeightTweenRef = useRef<gsap.core.Tween | null>(null)
   const itemsTlRef = useRef<gsap.core.Timeline | null>(null)
+  const tabSwapTweenRef = useRef<gsap.core.Tween | null>(null)
   const mobileTlRef = useRef<gsap.core.Timeline | null>(null)
 
-  // Hauteur courante du rideau d'eau en pixels (pour des transitions 100 % interruptibles)
-  const waterYRef = useRef(0)
+  /**
+   * Niveau de l'eau (0 → 2) :
+   * 0 = transparent · 1 = fond navbar plein · 2 = fond navbar + dropdown plein.
+   * Les hauteurs réelles sont mesurées EN DIRECT (ResizeObserver), jamais figées.
+   */
+  const waterLevelRef = useRef(0)
+  const waveAmpRef = useRef(0)
+  const wavePhaseRef = useRef(0)
+  const barHeightRef = useRef(0)
+  const panelHeightRef = useRef(0)
+  const lastItemsProgressRef = useRef(-1)
 
   const [isHeaderHovered, setIsHeaderHovered] = useState(false)
+  const [hoveredNavKey, setHoveredNavKey] = useState<NavKey | null>(null)
   const [activeDropdown, setActiveDropdown] = useState<DropdownKey>(null)
   const [displayDropdown, setDisplayDropdown] = useState<
     Exclude<DropdownKey, null>
@@ -130,71 +185,255 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     }
   }, [])
 
-  /**
-   * Peint le rideau liquide unique à la hauteur `y` (px) et synchronise :
-   * - le fond noir GPU (`scaleY: y` sur un élément de 1px),
-   * - la vague SVG C1 collée exactement à `y - 1.5`,
-   * - le masque GPU `inset` du contenu du dropdown (zéro débordement sous la vague).
-   */
-  const renderWaterAt = useCallback(
-    (y: number, waveAmp: number, phase: number) => {
-      waterYRef.current = y
-      const barHeight = barRef.current?.offsetHeight || 76
-      const panel = panelRef.current
-      const panelHeight = panel?.offsetHeight || 360
-
-      if (curtainBgRef.current) {
-        gsap.set(curtainBgRef.current, {
-          scaleY: Math.max(0, y),
-          opacity: y > 0.5 ? 1 : 0,
-          transformOrigin: "top center",
-          force3D: true,
-        })
-      }
-
-      if (curtainWaveSvgRef.current) {
-        gsap.set(curtainWaveSvgRef.current, {
-          y: Math.max(0, y - 1.5),
-          opacity: y > 1.5 ? 1 : 0,
-          force3D: true,
-        })
-      }
-
-      paintSvgWave(
-        curtainWaveFillRef.current,
-        curtainWaveLineRef.current,
-        waveAmp,
-        phase,
+  /* ------------------------------------------------------------------------
+     ANIMATIONS AU SURVOL — 100 % GSAP (`ease` + `.play()` / `.reverse()`)
+     ------------------------------------------------------------------------ */
+  const animateLogoHover = useCallback((active: boolean) => {
+    const el = logoRef.current
+    if (!el) return
+    let entry = hoverTimelinesRef.current.get(el)
+    if (!entry) {
+      const reduced = prefersReducedMotion()
+      const tl = gsap.timeline({ paused: true }).fromTo(
+        el,
+        { color: NAV_COLORS.white },
+        {
+          color: NAV_COLORS.amberLogo,
+          duration: reduced ? 0.15 : NAV_DURATION,
+          ease: NAV_EASE,
+        },
       )
+      entry = { tl }
+      hoverTimelinesRef.current.set(el, entry)
+    }
+    if (active) entry.tl.play()
+    else entry.tl.reverse()
+  }, [])
 
-      if (panel && panelContentRef.current) {
-        const revealedPx = Math.max(0, Math.min(panelHeight, y - barHeight))
-        const ratio = panelHeight > 0 ? revealedPx / panelHeight : 0
-        const isVisiblePanel = ratio > 0.004
-        const isInteractive = Boolean(activeDropdownRef.current) && isVisiblePanel
+  const animateCtaHover = useCallback((active: boolean) => {
+    const el = ctaRef.current
+    const fill = ctaFillRef.current
+    if (!el) return
+    let entry = hoverTimelinesRef.current.get(el)
+    if (!entry) {
+      const reduced = prefersReducedMotion()
+      const duration = reduced ? 0.15 : NAV_DURATION
+      const tl = gsap.timeline({ paused: true })
+      tl.fromTo(
+        el,
+        { borderColor: NAV_COLORS.ctaBorderIdle },
+        {
+          borderColor: NAV_COLORS.ctaBorderHover,
+          duration,
+          ease: NAV_EASE,
+        },
+        0,
+      )
+      if (fill) {
+        tl.fromTo(
+          fill,
+          { scaleX: 0, transformOrigin: "left center" },
+          {
+            scaleX: 1,
+            duration,
+            ease: NAV_EASE,
+            force3D: true,
+          },
+          0,
+        )
+      }
+      entry = { tl }
+      hoverTimelinesRef.current.set(el, entry)
+    }
+    if (active) entry.tl.play()
+    else entry.tl.reverse()
+  }, [])
 
-        panel.style.visibility = isVisiblePanel ? "visible" : "hidden"
-        panel.style.pointerEvents = isInteractive ? "auto" : "none"
-        panel.setAttribute("aria-hidden", isVisiblePanel ? "false" : "true")
-        panel.inert = !isInteractive
+  /**
+   * Hover d'un lien ou de la carte image dans le dropdown (100 % GSAP séquentiel) :
+   * - Aller (.play())   : 1) barre bottom se remplit (1.4s) -> 2) texte & flèche (1.3s, décalage 1.4s)
+   * - Retour (.reverse()): miroir exact depuis la position courante (sans jamais se figer)
+   * - Carte image       : aucune animation sur la couleur des bordures, uniquement la barre bottom (1.4s)
+   */
+  const animateDropdownItemHover = useCallback(
+    (linkEl: HTMLElement | null, active: boolean) => {
+      if (!linkEl) return
+      let entry = hoverTimelinesRef.current.get(linkEl)
+      if (!entry) {
+        const reduced = prefersReducedMotion()
+        const barDuration = reduced ? 0.15 : DD_BAR_DURATION
+        const textDuration = reduced ? 0.15 : DD_TEXT_DURATION
+        const textDelay = reduced ? 0 : DD_BAR_DURATION
 
-        if (panelDividerRef.current) {
-          panelDividerRef.current.style.opacity = String(
-            Math.min(1, ratio * 5),
+        const bar = linkEl.querySelector<HTMLElement>(".lwili-dd-bar")
+        const title = linkEl.querySelector<HTMLElement>(".lwili-dd-title")
+        const desc = linkEl.querySelector<HTMLElement>(".lwili-dd-desc")
+        const arrow = linkEl.querySelector<HTMLElement>(".lwili-dd-arrow")
+        const img = linkEl.querySelector<HTMLElement>(".lwili-dd-card-img")
+
+        const tl = gsap.timeline({ paused: true })
+
+        if (bar) {
+          tl.fromTo(
+            bar,
+            { scaleX: 0, transformOrigin: "left center" },
+            {
+              scaleX: 1,
+              duration: barDuration,
+              ease: NAV_EASE,
+              force3D: true,
+            },
+            0,
           )
         }
 
-        panelContentRef.current.style.clipPath =
-          ratio >= 0.996
-            ? "none"
-            : `inset(0 0 ${Math.max(0, (1 - ratio) * 100).toFixed(2)}% 0)`
+        if (img && !reduced) {
+          tl.fromTo(
+            img,
+            { scale: 1 },
+            {
+              scale: 1.05,
+              duration: barDuration,
+              ease: NAV_EASE,
+              force3D: true,
+            },
+            0,
+          )
+        }
+
+        if (title) {
+          tl.fromTo(
+            title,
+            { color: NAV_COLORS.white },
+            {
+              color: NAV_COLORS.amberText,
+              duration: textDuration,
+              ease: NAV_EASE,
+            },
+            textDelay,
+          )
+        }
+
+        if (desc) {
+          tl.fromTo(
+            desc,
+            { color: NAV_COLORS.descMuted },
+            {
+              color: NAV_COLORS.descHover,
+              duration: textDuration,
+              ease: NAV_EASE,
+            },
+            textDelay,
+          )
+        }
+
+        if (arrow) {
+          tl.fromTo(
+            arrow,
+            { color: NAV_COLORS.descMuted, x: 0, y: 0 },
+            {
+              color: NAV_COLORS.amberText,
+              x: reduced ? 0 : 3,
+              y: reduced ? 0 : -3,
+              duration: textDuration,
+              ease: NAV_EASE,
+              force3D: true,
+            },
+            textDelay,
+          )
+        }
+
+        entry = { tl }
+        hoverTimelinesRef.current.set(linkEl, entry)
       }
+
+      if (active) entry.tl.play()
+      else entry.tl.reverse()
     },
     [],
   )
 
-  // Construit la timeline GSAP réversible des items du dropdown (1.1s, ease + reverse)
-  const buildItemsTimeline = useCallback((initialProgress = 0) => {
+  /**
+   * Peint l'eau au niveau courant avec les hauteurs mesurées en direct :
+   * - fond noir à la hauteur EXACTE en pixels (aucun espace non rempli),
+   * - vague SVG collée au bord inférieur,
+   * - masque du contenu du dropdown aligné au pixel près sur le fond,
+   * - apparition des items pilotée par le niveau de l'eau (reverse automatique).
+   */
+  const renderWater = useCallback(() => {
+    const level = waterLevelRef.current
+    const liveBarH = barRef.current?.getBoundingClientRect().height ?? 0
+    if (liveBarH > 0) barHeightRef.current = liveBarH
+    const barH = barHeightRef.current
+
+    const livePanelH = panelRef.current?.getBoundingClientRect().height ?? 0
+    if (!panelHeightTweenRef.current?.isActive() && livePanelH > 0) {
+      panelHeightRef.current = livePanelH
+    }
+    const panelH = panelHeightRef.current
+
+    const barRatio = clamp01(level)
+    const panelRatio = clamp01(level - 1)
+    const y = barRatio * barH + panelRatio * panelH
+
+    const bg = curtainBgRef.current
+    if (bg) {
+      bg.style.height = y > 0.5 ? `${Math.ceil(y) + 1}px` : "0px"
+      bg.style.opacity = y > 0.5 ? "1" : "0"
+    }
+
+    const waveSvg = curtainWaveSvgRef.current
+    if (waveSvg) {
+      waveSvg.style.transform = `translate3d(0, ${Math.max(0, y - 1.5).toFixed(2)}px, 0)`
+      waveSvg.style.opacity = y > 1.5 ? "1" : "0"
+    }
+
+    paintSvgWave(
+      curtainWaveFillRef.current,
+      curtainWaveLineRef.current,
+      waveAmpRef.current,
+      wavePhaseRef.current,
+    )
+
+    const panel = panelRef.current
+    const panelContent = panelContentRef.current
+    if (panel && panelContent) {
+      const isPanelVisible = panelRatio > 0.004
+      const isInteractive = Boolean(activeDropdownRef.current) && isPanelVisible
+
+      panel.style.visibility = isPanelVisible ? "visible" : "hidden"
+      panel.style.pointerEvents = isInteractive ? "auto" : "none"
+      panel.setAttribute("aria-hidden", isPanelVisible ? "false" : "true")
+      panel.inert = !isInteractive
+
+      if (panelDividerRef.current) {
+        panelDividerRef.current.style.opacity = String(clamp01(panelRatio * 5))
+      }
+
+      const rawPanelH = panel.offsetHeight
+      const hiddenBottom = rawPanelH - panelRatio * panelH
+      panelContent.style.clipPath =
+        panelRatio >= 0.999 || hiddenBottom <= 0.5
+          ? "none"
+          : `inset(0 0 ${hiddenBottom.toFixed(2)}px 0)`
+    }
+
+    const itemsTl = itemsTlRef.current
+    if (itemsTl) {
+      const p = Math.round(panelRatio * 1000) / 1000
+      if (p !== lastItemsProgressRef.current) {
+        lastItemsProgressRef.current = p
+        if (tabSwapTweenRef.current && p < 1) {
+          tabSwapTweenRef.current.kill()
+          tabSwapTweenRef.current = null
+        }
+        itemsTl.progress(p)
+      }
+    }
+  }, [])
+
+  // Timeline des items du dropdown, pilotée par le niveau de l'eau (progress 0 → 1)
+  const buildItemsTimeline = useCallback(() => {
     const panelContent = panelContentRef.current
     if (!panelContent) return null
 
@@ -205,14 +444,11 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
 
     const tl = gsap.timeline({ paused: true })
     if (items.length > 0) {
-      const startAt = reduced ? 0 : 0.14
-      const stagger = reduced ? 0 : 0.045
+      const startAt = reduced ? 0 : 0.1
+      const stagger = reduced ? 0 : 0.05
       const itemDuration = reduced
-        ? 0.15
-        : Math.max(
-            0.45,
-            NAV_DURATION - startAt - Math.max(0, items.length - 1) * stagger,
-          )
+        ? 1
+        : Math.max(0.45, 1 - startAt - Math.max(0, items.length - 1) * stagger)
 
       tl.fromTo(
         items,
@@ -228,15 +464,13 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
         startAt,
       )
     }
-
-    tl.progress(initialProgress).pause()
+    tl.progress(0).pause()
     return tl
   }, [])
 
-  // 1. Initialisation des timelines GSAP au montage
+  // 1. Initialisation : timeline de masquage au scroll + items + mesures en direct
   useIsoLayoutEffect(() => {
     const reduced = prefersReducedMotion()
-    const duration = reduced ? 0.15 : NAV_DURATION
 
     if (navShellRef.current) {
       hideTlRef.current?.kill()
@@ -245,35 +479,82 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
         { yPercent: 0 },
         {
           yPercent: -105,
-          duration,
+          duration: reduced ? 0.15 : NAV_DURATION,
           ease: NAV_EASE,
           force3D: true,
         },
       )
     }
 
+    barHeightRef.current = barRef.current?.getBoundingClientRect().height ?? 0
+    panelHeightRef.current =
+      panelRef.current?.getBoundingClientRect().height ?? 0
+
     itemsTlRef.current?.kill()
-    itemsTlRef.current = buildItemsTimeline(0)
-    renderWaterAt(0, 0, 0)
+    itemsTlRef.current = buildItemsTimeline()
+    lastItemsProgressRef.current = -1
+    renderWater()
+
+    let observer: ResizeObserver | null = null
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => {
+        const newBarH = barRef.current?.getBoundingClientRect().height ?? 0
+        const newPanelH = panelRef.current?.getBoundingClientRect().height ?? 0
+        barHeightRef.current = newBarH
+
+        const panelIsShown = waterLevelRef.current > 1.001
+        const isWaterMoving = Boolean(waterTweenRef.current?.isActive())
+
+        if (
+          panelIsShown &&
+          !isWaterMoving &&
+          Math.abs(newPanelH - panelHeightRef.current) > 0.5
+        ) {
+          panelHeightTweenRef.current?.kill()
+          const heightState = { h: panelHeightRef.current }
+          panelHeightTweenRef.current = gsap.to(heightState, {
+            h: newPanelH,
+            duration: prefersReducedMotion() ? 0.15 : 0.6,
+            ease: NAV_EASE,
+            onUpdate: () => {
+              panelHeightRef.current = heightState.h
+              renderWater()
+            },
+          })
+        } else {
+          panelHeightTweenRef.current?.kill()
+          panelHeightRef.current = newPanelH
+          renderWater()
+        }
+      })
+      if (barRef.current) observer.observe(barRef.current)
+      if (panelRef.current) observer.observe(panelRef.current)
+    }
 
     return () => {
+      observer?.disconnect()
       clearTimers()
       hideTlRef.current?.kill()
       waterTweenRef.current?.kill()
+      panelHeightTweenRef.current?.kill()
       itemsTlRef.current?.kill()
+      tabSwapTweenRef.current?.kill()
       mobileTlRef.current?.kill()
       hideTlRef.current = null
       waterTweenRef.current = null
+      panelHeightTweenRef.current = null
       itemsTlRef.current = null
+      tabSwapTweenRef.current = null
       mobileTlRef.current = null
     }
-  }, [buildItemsTimeline, renderWaterAt, clearTimers])
+  }, [buildItemsTimeline, renderWater, clearTimers])
 
   // Fermer sur changement de route
   useEffect(() => {
     clearTimers()
     setActiveDropdown(null)
     setIsHeaderHovered(false)
+    setHoveredNavKey(null)
     setMobileMenuOpen(false)
   }, [currentPath, clearTimers])
 
@@ -297,7 +578,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     }
   }, [activeDropdown])
 
-  // 2. Coordination fluide avec le scroll
+  // 2. Coordination avec le scroll
   useEffect(() => {
     const handleScroll = () => {
       const currentScrollY = window.scrollY
@@ -315,7 +596,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       if (
         currentScrollY <= 40 ||
         activeDropdownRef.current ||
-        waterYRef.current > (barRef.current?.offsetHeight || 76) + 4 ||
+        waterLevelRef.current > 1.01 ||
         mobileOpenRef.current
       ) {
         setIsNavHidden(false)
@@ -337,7 +618,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     return () => window.removeEventListener("scroll", handleScroll)
   }, [clearTimers])
 
-  // 3. Masquage / réapparition au scroll (`play()` / `reverse()` en 1.1s ease)
+  // 3. Masquage / réapparition au scroll (`play()` / `reverse()` sur 1.4s)
   useEffect(() => {
     const tl = hideTlRef.current
     if (!tl) return
@@ -345,10 +626,80 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     else tl.reverse()
   }, [isNavHidden])
 
-  // 4. Rideau liquide unique (1.1s `power2.inOut` — un seul flux continu sans couture !)
-  //    - 0px                         : transparent en haut de page
-  //    - barHeight (~76px)           : survol barre / scroll / mobile
-  //    - barHeight + panelHeight     : dropdown ouvert (coule directement en 1 seule vague !)
+  // 4. Liens & chevrons de la barre principale — 100 % GSAP `play()` / `reverse()` (1.4s)
+  useEffect(() => {
+    const keys: NavKey[] = [
+      "hotel",
+      "chambres",
+      "calendrier",
+      "services",
+      "ma-reservation",
+    ]
+    const routeMap: Record<NavKey, string> = {
+      hotel: "/",
+      chambres: "/chambres",
+      calendrier: "/calendrier",
+      services: "/services",
+      "ma-reservation": "/ma-reservation",
+    }
+    const reduced = prefersReducedMotion()
+    const duration = reduced ? 0.15 : NAV_DURATION
+
+    for (const key of keys) {
+      const el = navItemRefs.current[key]
+      if (!el) continue
+
+      const isDirectRoute =
+        key === "calendrier" || key === "services" || key === "ma-reservation"
+      const isActive =
+        activeDropdown === key ||
+        hoveredNavKey === key ||
+        (isDirectRoute && currentPath === routeMap[key])
+      const baseColor =
+        !isDirectRoute && currentPath === routeMap[key]
+          ? NAV_COLORS.white
+          : NAV_COLORS.whiteMuted
+      const chevron =
+        key === "hotel" || key === "chambres" ? chevronRefs.current[key] : null
+
+      let entry = hoverTimelinesRef.current.get(el)
+      if (!entry || entry.key !== baseColor) {
+        const prevProgress = entry?.tl.progress() ?? (isActive ? 1 : 0)
+        entry?.tl.kill()
+        const tl = gsap.timeline({ paused: true })
+        tl.fromTo(
+          el,
+          { color: baseColor },
+          { color: NAV_COLORS.amberNav, duration, ease: NAV_EASE },
+          0,
+        )
+        if (chevron) {
+          tl.fromTo(
+            chevron,
+            { color: NAV_COLORS.chevronMuted, rotation: 0 },
+            {
+              color: NAV_COLORS.amberNav,
+              rotation: 180,
+              duration,
+              ease: NAV_EASE,
+              force3D: true,
+            },
+            0,
+          )
+        }
+        tl.progress(prevProgress).pause()
+        entry = { tl, key: baseColor }
+        hoverTimelinesRef.current.set(el, entry)
+      }
+
+      if (isActive) entry.tl.play()
+      else entry.tl.reverse()
+    }
+  }, [activeDropdown, hoveredNavKey, currentPath])
+
+  // 5. L'eau coule : 1.5s pour le fond de la navbar, 1.5s pour le fond du dropdown.
+  //    Un seul tween GSAP en `power2.inOut` (symétrique) : chaque segment dure 1.5s,
+  //    sans couture entre les deux, et la fermeture rejoue le chemin en miroir.
   const targetMode: "none" | "bar" | "dropdown" = activeDropdown
     ? "dropdown"
     : isHeaderHovered || isScrolled || mobileMenuOpen || renderedMobile
@@ -356,64 +707,72 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       : "none"
 
   useEffect(() => {
-    const barHeight = barRef.current?.offsetHeight || 76
-    const panelHeight = panelRef.current?.offsetHeight || 360
-    const targetY =
-      targetMode === "dropdown"
-        ? barHeight + panelHeight
-        : targetMode === "bar"
-          ? barHeight
-          : 0
+    const targetLevel =
+      targetMode === "dropdown" ? 2 : targetMode === "bar" ? 1 : 0
+    const startLevel = waterLevelRef.current
+    const deltaLevel = targetLevel - startLevel
 
-    const startY = waterYRef.current
-    const delta = targetY - startY
-
-    if (Math.abs(delta) < 0.5) {
-      renderWaterAt(targetY, 0, 0)
+    if (Math.abs(deltaLevel) < 0.001) {
+      waterLevelRef.current = targetLevel
+      waveAmpRef.current = 0
+      renderWater()
       return
     }
 
+    if (targetLevel === 2 && panelRef.current) {
+      panelHeightTweenRef.current?.kill()
+      panelHeightRef.current = panelRef.current.getBoundingClientRect().height
+    }
+    if (barRef.current) {
+      barHeightRef.current = barRef.current.getBoundingClientRect().height
+    }
+
     const reduced = prefersReducedMotion()
-    const duration = reduced ? 0.15 : NAV_DURATION
-    const peakAmp = reduced
-      ? 0
-      : Math.min(72, Math.max(28, Math.abs(delta) * 0.24))
-    const directionSign = delta >= 0 ? 1 : -1
+    const duration = reduced
+      ? 0.15
+      : WATER_SEGMENT_DURATION * Math.abs(deltaLevel)
+    const levelToPx = (l: number) =>
+      clamp01(l) * barHeightRef.current + clamp01(l - 1) * panelHeightRef.current
+    const distancePx = Math.abs(levelToPx(targetLevel) - levelToPx(startLevel))
+    const peakAmp = reduced ? 0 : Math.min(72, Math.max(26, distancePx * 0.2))
+    const direction = deltaLevel >= 0 ? 1 : -1
 
     waterTweenRef.current?.kill()
-    const state = { t: 0 }
+    const state = { level: startLevel }
 
     waterTweenRef.current = gsap.to(state, {
-      t: 1,
+      level: targetLevel,
       duration,
       ease: NAV_EASE,
-      onUpdate: () => {
-        const y = startY + delta * state.t
-        const amp = peakAmp * Math.sin(Math.PI * state.t)
-        const phase = state.t * 4.8 * directionSign + 0.45
-        renderWaterAt(y, amp, phase)
+      onUpdate() {
+        const t = this.progress()
+        waterLevelRef.current = state.level
+        waveAmpRef.current = peakAmp * Math.sin(Math.PI * t)
+        wavePhaseRef.current = t * 4.8 * direction + 0.45
+        renderWater()
       },
       onComplete: () => {
-        renderWaterAt(targetY, 0, 0)
+        waterLevelRef.current = targetLevel
+        waveAmpRef.current = 0
+        renderWater()
       },
     })
-  }, [targetMode, displayDropdown, renderWaterAt])
+  }, [targetMode, renderWater])
 
-  // 5. Changement d'onglet (« L'Hôtel » ↔ « Chambres & Suites ») pendant l'ouverture
+  // 6. Changement d'onglet (« L'Hôtel » ↔ « Chambres & Suites »)
   useIsoLayoutEffect(() => {
     if (prevDisplayTabRef.current === displayDropdown) return
     prevDisplayTabRef.current = displayDropdown
 
-    const currentProgress = itemsTlRef.current?.progress() ?? 0
-    const isOpen = Boolean(activeDropdownRef.current)
-    const wasFullyOpen = currentProgress >= 0.85 && isOpen
-
+    tabSwapTweenRef.current?.kill()
+    tabSwapTweenRef.current = null
     itemsTlRef.current?.kill()
-    itemsTlRef.current = buildItemsTimeline(wasFullyOpen ? 1 : currentProgress)
+    itemsTlRef.current = buildItemsTimeline()
+    lastItemsProgressRef.current = -1
+    renderWater()
 
-    if (isOpen && !wasFullyOpen) {
-      itemsTlRef.current?.play()
-    } else if (wasFullyOpen && panelContentRef.current) {
+    const isFullyOpen = waterLevelRef.current >= 1.999
+    if (isFullyOpen && panelContentRef.current) {
       const reduced = prefersReducedMotion()
       const items = Array.from(
         panelContentRef.current.querySelectorAll<HTMLElement>(
@@ -421,7 +780,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
         ),
       )
       if (items.length > 0) {
-        gsap.fromTo(
+        tabSwapTweenRef.current = gsap.fromTo(
           items,
           { opacity: 0, y: reduced ? 0 : -12, force3D: true },
           {
@@ -431,39 +790,16 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
             stagger: reduced ? 0 : 0.04,
             ease: NAV_EASE,
             force3D: true,
+            onComplete: () => {
+              tabSwapTweenRef.current = null
+            },
           },
         )
       }
     }
-  }, [displayDropdown, buildItemsTimeline])
+  }, [displayDropdown, buildItemsTimeline, renderWater])
 
-  // 6. Items du dropdown coordonnés en `play()` / `reverse()` (1.1s `power2.inOut`)
-  useEffect(() => {
-    const tl = itemsTlRef.current
-    if (!tl) return
-    if (activeDropdown) tl.play()
-    else tl.reverse()
-  }, [activeDropdown])
-
-  // 7. Recalcul doux si la fenêtre est redimensionnée pendant que la barre/dropdown est ouvert
-  useEffect(() => {
-    const handleResize = () => {
-      if (waterTweenRef.current?.isActive()) return
-      const barHeight = barRef.current?.offsetHeight || 76
-      const panelHeight = panelRef.current?.offsetHeight || 360
-      const targetY =
-        targetMode === "dropdown"
-          ? barHeight + panelHeight
-          : targetMode === "bar"
-            ? barHeight
-            : 0
-      renderWaterAt(targetY, 0, 0)
-    }
-    window.addEventListener("resize", handleResize)
-    return () => window.removeEventListener("resize", handleResize)
-  }, [targetMode, renderWaterAt])
-
-  // 8. Tiroir mobile réversible (`play()` / `reverse()` sur 1.1s)
+  // 7. Tiroir mobile réversible (`play()` / `reverse()` sur 1.4s)
   useEffect(() => {
     if (mobileMenuOpen) {
       setRenderedMobile(true)
@@ -515,7 +851,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
           {
             opacity: 1,
             y: 0,
-            duration: reduced ? 0.15 : 0.55,
+            duration: reduced ? 0.15 : 0.6,
             stagger: reduced ? 0 : 0.05,
             ease: NAV_EASE,
             force3D: true,
@@ -546,13 +882,14 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     setIsHeaderHovered(true)
   }
 
-  const handleNavEnter = (dropdownKey: DropdownKey) => {
+  const handleNavEnter = (navKey: NavKey, dropdownKey: DropdownKey) => {
     cancelClose()
     if (openTimerRef.current) {
       clearTimeout(openTimerRef.current)
       openTimerRef.current = null
     }
     setIsHeaderHovered(true)
+    setHoveredNavKey(navKey)
 
     if (dropdownKey === null) {
       setActiveDropdown(null)
@@ -580,6 +917,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       clearTimeout(openTimerRef.current)
       openTimerRef.current = null
     }
+    setHoveredNavKey(null)
     closeTimerRef.current = setTimeout(() => {
       setActiveDropdown(null)
       setIsHeaderHovered(false)
@@ -601,6 +939,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
   const closeAfterNavigate = () => {
     clearTimers()
     setActiveDropdown(null)
+    setHoveredNavKey(null)
     setIsHeaderHovered(false)
   }
 
@@ -626,16 +965,17 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       }
     >
       <div ref={navShellRef} className="relative w-full will-change-transform">
-        {/* RIDEAU LIQUIDE UNIQUE (z-0) : coule sans couture sur la barre + le dropdown */}
+        {/* RIDEAU LIQUIDE : hauteur exacte en pixels (navbar 1.5s puis dropdown 1.5s) */}
         <div
           ref={curtainBgRef}
+          data-nav-curtain
           aria-hidden="true"
-          className="pointer-events-none absolute left-0 top-0 z-0 h-px w-full bg-[#0c0a09] origin-top scale-y-0 opacity-0 will-change-transform"
+          className="pointer-events-none absolute left-0 top-0 z-0 h-0 w-full bg-[#0c0a09] opacity-0"
         />
         <svg
           ref={curtainWaveSvgRef}
           aria-hidden="true"
-          className={`pointer-events-none absolute left-0 top-0 z-0 h-24 w-full overflow-visible opacity-0 ${
+          className={`pointer-events-none absolute left-0 top-0 z-0 h-24 w-full overflow-visible opacity-0 will-change-transform ${
             renderedMobile ? "invisible" : ""
           }`}
           preserveAspectRatio="none"
@@ -655,18 +995,26 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
           />
         </svg>
 
-        {/* BARRE PRINCIPALE DE NAVIGATION */}
+        {/* BARRE PRINCIPALE */}
         <div
           ref={barRef}
           onMouseEnter={handleHeaderMouseEnter}
+          onMouseMove={() => {
+            if (!isHeaderHovered) handleHeaderMouseEnter()
+          }}
           onMouseLeave={handleHeaderMouseLeave}
           className="relative z-10 w-full"
         >
           <div className="w-full px-5 sm:px-10 lg:px-14 py-4 sm:py-5 flex items-center justify-between">
             <Link
+              ref={logoRef}
               to="/"
               data-nav-item
-              className="lwili-nav-logo font-serif text-2xl tracking-[-0.03em] font-normal"
+              onMouseEnter={() => animateLogoHover(true)}
+              onMouseLeave={() => animateLogoHover(false)}
+              onFocus={() => animateLogoHover(true)}
+              onBlur={() => animateLogoHover(false)}
+              className="lwili-nav-logo font-serif text-2xl tracking-[-0.03em] font-normal text-white"
             >
               Lwili
             </Link>
@@ -677,77 +1025,137 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
             >
               <button
                 id="nav-btn-hotel"
+                ref={(el) => {
+                  navItemRefs.current.hotel = el
+                }}
                 type="button"
                 data-nav-item
                 aria-expanded={activeDropdown === "hotel"}
                 aria-controls="navbar-mega-menu"
-                onMouseEnter={() => handleNavEnter("hotel")}
+                onMouseEnter={() => handleNavEnter("hotel", "hotel")}
+                onMouseLeave={() => setHoveredNavKey(null)}
+                onFocus={() => setHoveredNavKey("hotel")}
+                onBlur={() => setHoveredNavKey(null)}
                 onClick={() => handleDropdownToggleClick("hotel")}
-                className={`lwili-nav-link inline-flex items-center gap-1.5 text-[15px] font-medium cursor-pointer py-1 ${
-                  currentPath === "/" ? "text-white" : "text-white/85"
-                }`}
+                className="lwili-nav-link inline-flex items-center gap-1.5 text-[15px] font-medium cursor-pointer py-1"
+                style={{
+                  color:
+                    currentPath === "/"
+                      ? NAV_COLORS.white
+                      : NAV_COLORS.whiteMuted,
+                }}
               >
                 <span>L'Hôtel</span>
                 <ChevronDown
+                  ref={(el) => {
+                    chevronRefs.current.hotel = el
+                  }}
                   aria-hidden="true"
                   className="lwili-nav-chevron w-3.5 h-3.5"
+                  style={{ color: NAV_COLORS.chevronMuted }}
                 />
               </button>
 
               <button
                 id="nav-btn-chambres"
+                ref={(el) => {
+                  navItemRefs.current.chambres = el
+                }}
                 type="button"
                 data-nav-item
                 aria-expanded={activeDropdown === "chambres"}
                 aria-controls="navbar-mega-menu"
-                onMouseEnter={() => handleNavEnter("chambres")}
+                onMouseEnter={() => handleNavEnter("chambres", "chambres")}
+                onMouseLeave={() => setHoveredNavKey(null)}
+                onFocus={() => setHoveredNavKey("chambres")}
+                onBlur={() => setHoveredNavKey(null)}
                 onClick={() => handleDropdownToggleClick("chambres")}
-                className={`lwili-nav-link inline-flex items-center gap-1.5 text-[15px] font-medium cursor-pointer py-1 ${
-                  currentPath === "/chambres" ? "text-white" : "text-white/85"
-                }`}
+                className="lwili-nav-link inline-flex items-center gap-1.5 text-[15px] font-medium cursor-pointer py-1"
+                style={{
+                  color:
+                    currentPath === "/chambres"
+                      ? NAV_COLORS.white
+                      : NAV_COLORS.whiteMuted,
+                }}
               >
                 <span>Chambres &amp; Suites</span>
                 <ChevronDown
+                  ref={(el) => {
+                    chevronRefs.current.chambres = el
+                  }}
                   aria-hidden="true"
                   className="lwili-nav-chevron w-3.5 h-3.5"
+                  style={{ color: NAV_COLORS.chevronMuted }}
                 />
               </button>
 
               <Link
+                ref={(el) => {
+                  navItemRefs.current.calendrier = el
+                }}
                 to="/calendrier"
                 data-nav-item
-                onMouseEnter={() => handleNavEnter(null)}
+                onMouseEnter={() => handleNavEnter("calendrier", null)}
+                onMouseLeave={() => setHoveredNavKey(null)}
+                onFocus={() => setHoveredNavKey("calendrier")}
+                onBlur={() => setHoveredNavKey(null)}
                 className={`lwili-nav-link text-[15px] py-1 ${
-                  currentPath === "/calendrier"
-                    ? "font-semibold text-amber-400"
-                    : "font-medium text-white/85"
+                  currentPath === "/calendrier" ? "font-semibold" : "font-medium"
                 }`}
+                style={{
+                  color:
+                    currentPath === "/calendrier"
+                      ? NAV_COLORS.amberNav
+                      : NAV_COLORS.whiteMuted,
+                }}
               >
                 Calendrier
               </Link>
 
               <Link
+                ref={(el) => {
+                  navItemRefs.current.services = el
+                }}
                 to="/services"
                 data-nav-item
-                onMouseEnter={() => handleNavEnter(null)}
+                onMouseEnter={() => handleNavEnter("services", null)}
+                onMouseLeave={() => setHoveredNavKey(null)}
+                onFocus={() => setHoveredNavKey("services")}
+                onBlur={() => setHoveredNavKey(null)}
                 className={`lwili-nav-link text-[15px] py-1 ${
-                  currentPath === "/services"
-                    ? "font-semibold text-amber-400"
-                    : "font-medium text-white/85"
+                  currentPath === "/services" ? "font-semibold" : "font-medium"
                 }`}
+                style={{
+                  color:
+                    currentPath === "/services"
+                      ? NAV_COLORS.amberNav
+                      : NAV_COLORS.whiteMuted,
+                }}
               >
                 Services &amp; FAQ
               </Link>
 
               <Link
+                ref={(el) => {
+                  navItemRefs.current["ma-reservation"] = el
+                }}
                 to="/ma-reservation"
                 data-nav-item
-                onMouseEnter={() => handleNavEnter(null)}
+                onMouseEnter={() => handleNavEnter("ma-reservation", null)}
+                onMouseLeave={() => setHoveredNavKey(null)}
+                onFocus={() => setHoveredNavKey("ma-reservation")}
+                onBlur={() => setHoveredNavKey(null)}
                 className={`lwili-nav-link text-[15px] py-1 ${
                   currentPath === "/ma-reservation"
-                    ? "font-semibold text-amber-400"
-                    : "font-medium text-white/85"
+                    ? "font-semibold"
+                    : "font-medium"
                 }`}
+                style={{
+                  color:
+                    currentPath === "/ma-reservation"
+                      ? NAV_COLORS.amberNav
+                      : NAV_COLORS.whiteMuted,
+                }}
               >
                 Ma réservation
               </Link>
@@ -755,9 +1163,19 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
 
             <div data-nav-item className="flex items-center gap-3">
               <Link
+                ref={ctaRef}
                 to="/reservation"
+                onMouseEnter={() => animateCtaHover(true)}
+                onMouseLeave={() => animateCtaHover(false)}
+                onFocus={() => animateCtaHover(true)}
+                onBlur={() => animateCtaHover(false)}
                 className="lwili-nav-cta inline-flex h-10 items-center border bg-white/10 px-4 text-xs font-medium uppercase tracking-[0.12em] text-white rounded-none"
               >
+                <span
+                  ref={ctaFillRef}
+                  aria-hidden="true"
+                  className="lwili-nav-cta-fill"
+                />
                 <span>Réserver</span>
               </Link>
 
@@ -767,7 +1185,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
                 aria-expanded={mobileMenuOpen}
                 aria-controls="navbar-mobile-drawer"
                 onClick={() => setMobileMenuOpen((prev) => !prev)}
-                className="inline-flex md:hidden h-11 w-11 items-center justify-center border border-white/20 bg-white/5 text-white hover:bg-white/15 cursor-pointer rounded-none"
+                className="inline-flex md:hidden h-11 w-11 items-center justify-center border border-white/20 bg-white/5 text-white cursor-pointer rounded-none"
               >
                 {mobileMenuOpen ? (
                   <X className="w-5 h-5" />
@@ -779,7 +1197,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
           </div>
         </div>
 
-        {/* MEGA-MENU DESKTOP : absolute top-full (zéro impact sur la hauteur de la barre) */}
+        {/* MEGA-MENU DESKTOP (absolute top-full, toujours monté) */}
         <div
           id="navbar-mega-menu"
           ref={panelRef}
@@ -806,25 +1224,28 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
                     data-dropdown-item
                     to={item.href}
                     onClick={closeAfterNavigate}
+                    onMouseEnter={(e) =>
+                      animateDropdownItemHover(e.currentTarget, true)
+                    }
+                    onMouseLeave={(e) =>
+                      animateDropdownItemHover(e.currentTarget, false)
+                    }
+                    onFocus={(e) =>
+                      animateDropdownItemHover(e.currentTarget, true)
+                    }
+                    onBlur={(e) =>
+                      animateDropdownItemHover(e.currentTarget, false)
+                    }
                     className="lwili-dd-link relative block py-2.5"
                   >
                     <div className="flex items-center justify-between gap-3">
-                      <span
-                        data-dd-title
-                        className="lwili-dd-title text-base font-serif"
-                      >
+                      <span className="lwili-dd-title text-base font-serif">
                         {item.title}
                       </span>
-                      <ArrowUpRight
-                        data-dd-arrow
-                        className="lwili-dd-arrow w-4 h-4 shrink-0"
-                      />
+                      <ArrowUpRight className="lwili-dd-arrow w-4 h-4 shrink-0" />
                     </div>
                     {item.desc && (
-                      <span
-                        data-dd-desc
-                        className="lwili-dd-desc text-xs block mt-1 font-sans"
-                      >
+                      <span className="lwili-dd-desc text-xs block mt-1 font-sans">
                         {item.desc}
                       </span>
                     )}
@@ -850,7 +1271,15 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
               <Link
                 to={dropdownData.card.href}
                 onClick={closeAfterNavigate}
-                className="lwili-dd-link lwili-dd-card relative block w-full max-w-sm rounded-none overflow-hidden bg-stone-900 border p-4"
+                onMouseEnter={(e) =>
+                  animateDropdownItemHover(e.currentTarget, true)
+                }
+                onMouseLeave={(e) =>
+                  animateDropdownItemHover(e.currentTarget, false)
+                }
+                onFocus={(e) => animateDropdownItemHover(e.currentTarget, true)}
+                onBlur={(e) => animateDropdownItemHover(e.currentTarget, false)}
+                className="lwili-dd-link relative block w-full max-w-sm rounded-none overflow-hidden bg-stone-900 border border-white/15 p-4"
               >
                 <div className="relative w-full h-44 rounded-none overflow-hidden mb-3.5">
                   <img
@@ -864,20 +1293,14 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
                     {dropdownData.card.category}
                   </span>
                 </div>
-                <p
-                  data-dd-title
-                  className="lwili-dd-title text-base font-serif leading-snug mb-2"
-                >
+                <p className="lwili-dd-title text-base font-serif leading-snug mb-2">
                   {dropdownData.card.title}
                 </p>
                 <div className="inline-flex items-center gap-1.5 text-xs font-sans">
-                  <span data-dd-desc className="lwili-dd-desc">
+                  <span className="lwili-dd-desc">
                     {dropdownData.card.linkText}
                   </span>
-                  <ArrowUpRight
-                    data-dd-arrow
-                    className="lwili-dd-arrow w-3.5 h-3.5"
-                  />
+                  <ArrowUpRight className="lwili-dd-arrow w-3.5 h-3.5" />
                 </div>
                 <span
                   aria-hidden="true"
@@ -889,7 +1312,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
           </div>
         </div>
 
-        {/* TIROIR MOBILE (< 768px) : GSAP réversible 1.1s ease + reverse */}
+        {/* TIROIR MOBILE (< 768px) */}
         {renderedMobile && (
           <nav
             id="navbar-mobile-drawer"
@@ -926,7 +1349,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
               <Link
                 to="/reservation"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex h-12 w-full items-center justify-center gap-2 bg-[#b45309] text-white text-xs font-medium uppercase tracking-[0.12em] hover:bg-[#92400e] transition-colors duration-500 ease-in-out rounded-none"
+                className="flex h-12 w-full items-center justify-center gap-2 bg-[#b45309] text-white text-xs font-medium uppercase tracking-[0.12em] rounded-none"
               >
                 <span>Réserver un séjour directement</span>
                 <ArrowUpRight className="w-4 h-4" />
