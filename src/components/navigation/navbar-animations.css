@@ -1,138 +1,48 @@
 /* ==========================================================================
-   ANIMATIONS DE NAVIGATION LWILI — « L'eau qui coule » & transitions veloutées
-   1) Fond liquide (navbar-liquid.ts) : l'encre coule et remplit la barre (0.95s),
-      puis déborde dans le menu (1.45s) avec un bord inférieur en vague.
-   2) Les liens du menu émergent au passage du front de la vague.
-   3) Boutons & liens de la navbar : transition de couleur lente et soyeuse (1.45s).
-   4) Items du dropdown : barre 1.8s -> puis infusion lente de la couleur (2.4s),
-      et retour progressif sans rupture à la sortie (1.2s).
-   Respect strict : 0px border-radius, GPU transform/color, prefers-reduced-motion
+   STYLES STATIQUES DE NAVIGATION LWILI
+   Toutes les animations (fond, vague SVG, descente, couleurs, barres, CTA)
+   sont pilotées globalement par GSAP dans `navbar-gsap.ts`.
+   Aucune `transition:` CSS ici pour éviter tout conflit ou à-coup avec GSAP.
    ========================================================================== */
 
-:root {
-  --lwili-nav-link-in-duration: 1.45s;
-  --lwili-nav-link-out-duration: 1.05s;
-  --lwili-nav-bar-duration: 1.8s;
-  --lwili-nav-text-delay: 1.8s;
-  --lwili-nav-text-duration: 2.4s;
-  --lwili-nav-exit-duration: 1.2s;
-  --lwili-nav-ease-cinematic: cubic-bezier(0.22, 1, 0.36, 1);
-  --lwili-nav-ease-bar: cubic-bezier(0.37, 0, 0.63, 1);
-  /* Courbe progressive et veloutée : pas de saut brusque au milieu, infusion continue */
-  --lwili-nav-ease-color: cubic-bezier(0.25, 0.46, 0.45, 0.94);
-  --lwili-nav-ease-exit: cubic-bezier(0.33, 0, 0.2, 1);
+.lwili-nav-header {
+  isolation: isolate;
 }
 
-/* 0. Fond liquide : dépasse sous la navbar pour laisser respirer les crêtes de la vague */
-.lwili-liquid {
-  height: calc(100% + 64px);
-  z-index: 0;
-}
-
-.lwili-liquid-ink,
-.lwili-liquid-crest {
-  /* Vide au premier rendu (SSR) : rien ne clignote avant l'hydratation */
-  clip-path: polygon(0% 0px, 100% 0px, 100% 0px, 0% 0px);
-}
-
-.lwili-liquid-ink {
+.lwili-nav-bar-bg {
   background-color: #0c0a09;
+  transform: scaleY(0);
+  transform-origin: top center;
+  opacity: 0;
+  will-change: transform, opacity;
 }
 
-/* Crête : écume translucide pendant la coulée, filet de 1px au repos */
-.lwili-liquid-crest {
-  background-color: rgba(168, 162, 158, 0.3);
+.lwili-nav-panel-bg {
+  background-color: #0c0a09;
+  transform: scaleY(0);
+  transform-origin: top center;
+  will-change: transform;
 }
 
-/* 1. Logo, boutons et chevrons de la barre principale : changement de couleur lent et soyeux */
-.lwili-nav-logo,
-.lwili-nav-btn {
-  position: relative;
-  transition: color var(--lwili-nav-link-out-duration) var(--lwili-nav-ease-exit);
-}
-
-.lwili-nav-logo:hover,
-.lwili-nav-logo:focus-visible,
-.lwili-nav-btn:hover,
-.lwili-nav-btn:focus-visible,
-.lwili-nav-btn[aria-expanded="true"] {
-  transition: color var(--lwili-nav-link-in-duration) var(--lwili-nav-ease-color);
-}
-
-.lwili-nav-chevron {
-  transition:
-    color var(--lwili-nav-link-out-duration) var(--lwili-nav-ease-exit),
-    transform 0.85s var(--lwili-nav-ease-cinematic);
-}
-
-.lwili-nav-btn:hover .lwili-nav-chevron,
-.lwili-nav-btn:focus-visible .lwili-nav-chevron,
-.lwili-nav-btn[aria-expanded="true"] .lwili-nav-chevron {
-  transition:
-    color var(--lwili-nav-link-in-duration) var(--lwili-nav-ease-color),
-    transform 0.9s var(--lwili-nav-ease-cinematic);
-}
-
-/* Bouton CTA « Réserver » avec remplissage glissant terre cuite fluide */
 .lwili-nav-cta {
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  transition:
-    border-color 1.1s var(--lwili-nav-ease-exit),
-    color 1.1s var(--lwili-nav-ease-exit);
+  border-color: rgba(255, 255, 255, 0.25);
 }
 
-.lwili-nav-cta::before {
-  content: "";
+.lwili-nav-cta-fill {
   position: absolute;
   inset: 0;
   z-index: -1;
   background-color: #b45309;
   transform: scaleX(0);
   transform-origin: left center;
-  transition: transform 0.95s var(--lwili-nav-ease-exit);
+  pointer-events: none;
 }
 
-.lwili-nav-cta:hover::before,
-.lwili-nav-cta:focus-visible::before {
-  transform: scaleX(1);
-  transition: transform 1.25s var(--lwili-nav-ease-cinematic);
-}
-
-.lwili-nav-cta:hover,
-.lwili-nav-cta:focus-visible {
-  border-color: #f59e0b;
-  transition:
-    border-color 1.35s var(--lwili-nav-ease-color),
-    color 1.35s var(--lwili-nav-ease-color);
-}
-
-/* 2. Items du menu déroulant :
-   Phase 1 (0s → 1.8s)   : la barre sous le texte se remplit doucement de gauche à droite (1.8s)
-   Phase 2 (1.8s → 4.2s) : dès la fin du remplissage, la couleur du texte s'infuse lentement (2.4s)
-   Sortie de survol      : retour velouté sans saccade (1.2s)
-*/
 .lwili-dropdown-link {
   position: relative;
-}
-
-.lwili-dropdown-card {
-  transition: border-color var(--lwili-nav-exit-duration) var(--lwili-nav-ease-exit);
-}
-
-.lwili-dropdown-card:hover,
-.lwili-dropdown-card:focus-visible {
-  transition: border-color 1.6s var(--lwili-nav-ease-color);
-}
-
-.lwili-dropdown-card-img {
-  transition: transform 1.2s var(--lwili-nav-ease-exit);
-}
-
-.lwili-dropdown-card:hover .lwili-dropdown-card-img,
-.lwili-dropdown-card:focus-visible .lwili-dropdown-card-img {
-  transition: transform 1.5s var(--lwili-nav-ease-cinematic);
 }
 
 .lwili-dropdown-track {
@@ -155,88 +65,16 @@
   transform: scaleX(0);
   transform-origin: left center;
   pointer-events: none;
-  transition: transform var(--lwili-nav-exit-duration) var(--lwili-nav-ease-exit) 0s;
-}
-
-.lwili-dropdown-link:hover .lwili-dropdown-bar,
-.lwili-dropdown-link:focus-visible .lwili-dropdown-bar {
-  will-change: transform;
-  transform: scaleX(1);
-  transition: transform var(--lwili-nav-bar-duration) var(--lwili-nav-ease-bar) 0s;
 }
 
 .lwili-dropdown-title {
   color: #ffffff;
-  transition: color var(--lwili-nav-exit-duration) var(--lwili-nav-ease-exit) 0s;
-}
-
-.lwili-dropdown-link:hover .lwili-dropdown-title,
-.lwili-dropdown-link:focus-visible .lwili-dropdown-title {
-  color: #f59e0b;
-  transition: color var(--lwili-nav-text-duration) var(--lwili-nav-ease-color) var(--lwili-nav-text-delay);
 }
 
 .lwili-dropdown-desc {
   color: #a8a29e;
-  transition: color var(--lwili-nav-exit-duration) var(--lwili-nav-ease-exit) 0s;
-}
-
-.lwili-dropdown-link:hover .lwili-dropdown-desc,
-.lwili-dropdown-link:focus-visible .lwili-dropdown-desc {
-  color: #fef3c7;
-  transition: color var(--lwili-nav-text-duration) var(--lwili-nav-ease-color) var(--lwili-nav-text-delay);
 }
 
 .lwili-dropdown-arrow {
   color: #a8a29e;
-  transform: translate3d(0, 0, 0);
-  transition:
-    color var(--lwili-nav-exit-duration) var(--lwili-nav-ease-exit) 0s,
-    transform var(--lwili-nav-exit-duration) var(--lwili-nav-ease-exit) 0s;
-}
-
-.lwili-dropdown-link:hover .lwili-dropdown-arrow,
-.lwili-dropdown-link:focus-visible .lwili-dropdown-arrow {
-  color: #f59e0b;
-  transform: translate3d(3px, -3px, 0);
-  transition:
-    color var(--lwili-nav-text-duration) var(--lwili-nav-ease-color) var(--lwili-nav-text-delay),
-    transform var(--lwili-nav-text-duration) var(--lwili-nav-ease-cinematic) var(--lwili-nav-text-delay);
-}
-
-/* Liens du tiroir mobile */
-.lwili-mobile-link {
-  transition: color 1.1s var(--lwili-nav-ease-color);
-}
-
-/* 3. Respect strict de prefers-reduced-motion */
-@media (prefers-reduced-motion: reduce) {
-  .lwili-nav-logo,
-  .lwili-nav-btn,
-  .lwili-nav-chevron,
-  .lwili-nav-cta,
-  .lwili-dropdown-card,
-  .lwili-dropdown-card-img,
-  .lwili-mobile-link {
-    transition-duration: 0.2s !important;
-    transition-delay: 0s !important;
-  }
-
-  .lwili-nav-cta::before,
-  .lwili-dropdown-bar {
-    transition-duration: 0.15s !important;
-    transition-delay: 0s !important;
-  }
-
-  .lwili-dropdown-title,
-  .lwili-dropdown-desc,
-  .lwili-dropdown-arrow {
-    transition-duration: 0.2s !important;
-    transition-delay: 0s !important;
-  }
-
-  .lwili-dropdown-link:hover .lwili-dropdown-arrow,
-  .lwili-dropdown-link:focus-visible .lwili-dropdown-arrow {
-    transform: none;
-  }
 }
