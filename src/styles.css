@@ -213,6 +213,19 @@ body {
     caret-color: var(--primary);
   }
 
+  /* Empêche tout flash de barre de défilement dès le premier rendu HTML/CSS
+     tant que le rideau d'ouverture est monté (avant même l'hydratation JS) */
+  html:has([data-curtain-container="true"]),
+  html:has([data-curtain-container="true"]) body {
+    overflow: hidden !important;
+    scrollbar-width: none;
+  }
+
+  html:has([data-curtain-container="true"])::-webkit-scrollbar,
+  html:has([data-curtain-container="true"]) body::-webkit-scrollbar {
+    display: none;
+  }
+
   ::selection {
     background-color: oklch(0.465 0.147 24.94 / 0.22);
     color: #181513;

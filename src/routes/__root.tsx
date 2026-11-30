@@ -76,6 +76,12 @@ function RootDocument({ children }: { children: React.ReactNode }) {
     <html lang="fr">
       <head>
         <HeadContent />
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "if(location.pathname==='/'&&!location.search.includes('opened=1')&&'scrollRestoration'in history){history.scrollRestoration='manual';}",
+          }}
+        />
       </head>
       <body>
         <ConvexProvider>
