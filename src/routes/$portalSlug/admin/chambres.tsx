@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { AdminAddRoomModal } from '@/components/admin/AdminAddRoomModal'
 import { formatXof } from '@/lib/booking/pricing'
 import { adminStoreActions, useAdminStore } from '@/lib/admin/admin-store'
+import { formatUserError } from '@/lib/format-error'
 import {
   HOUSEKEEPING_LABELS_FR,
   ROOM_STATUS_LABELS_FR,
@@ -103,9 +104,7 @@ function AdminChambresPage() {
       await fn()
       setFeedback(msg)
     } catch (err) {
-      setFeedback(
-        err instanceof Error ? err.message : 'Erreur lors de la mise à jour.',
-      )
+      setFeedback(formatUserError(err, 'Erreur lors de la mise à jour.'))
     } finally {
       setBusyKey(null)
     }

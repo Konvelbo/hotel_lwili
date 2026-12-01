@@ -1,3 +1,4 @@
+import { ConvexError } from 'convex/values'
 import type { MutationCtx } from '../_generated/server'
 
 /**
@@ -36,7 +37,7 @@ export async function enforceRateLimit(
   }
 
   if (existing.count >= params.maxRequests) {
-    throw new Error(
+    throw new ConvexError(
       'Trop de tentatives en peu de temps. Merci de patienter quelques minutes avant de réessayer.',
     )
   }

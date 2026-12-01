@@ -1,4 +1,4 @@
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import {
   internalMutation,
   internalQuery,
@@ -85,15 +85,15 @@ export const recordManualPayment = mutation({
     ])
 
     if (!hotel) {
-      throw new Error('Établissement introuvable.')
+      throw new ConvexError('Établissement introuvable.')
     }
     if (!booking || booking.hotelId !== args.hotelId) {
-      throw new Error('Réservation introuvable pour cet établissement.')
+      throw new ConvexError('Réservation introuvable pour cet établissement.')
     }
 
     const amount = Math.round(args.amountXof)
     if (amount <= 0) {
-      throw new Error('Le montant encaissé doit être strictement positif.')
+      throw new ConvexError('Le montant encaissé doit être strictement positif.')
     }
 
     const now = Date.now()
@@ -205,12 +205,12 @@ export const sendPaymentInvoiceByEmail = mutation({
 
     const payment = await ctx.db.get(args.paymentId)
     if (!payment || payment.hotelId !== args.hotelId) {
-      throw new Error('Paiement introuvable pour cet établissement.')
+      throw new ConvexError('Paiement introuvable pour cet établissement.')
     }
 
     const overrideEmail = args.recipientEmail?.trim() || undefined
     if (overrideEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(overrideEmail)) {
-      throw new Error('Adresse email destinataire invalide.')
+      throw new ConvexError('Adresse email destinataire invalide.')
     }
 
     await ctx.db.patch(payment._id, {
@@ -267,7 +267,7 @@ export const updatePaymentInvoiceMetadata = mutation({
 
     const payment = await ctx.db.get(args.paymentId)
     if (!payment || payment.hotelId !== args.hotelId) {
-      throw new Error('Paiement introuvable pour cet établissement.')
+      throw new ConvexError('Paiement introuvable pour cet établissement.')
     }
 
     await ctx.db.patch(payment._id, {
@@ -322,10 +322,10 @@ export const confirmOnlinePaymentAndEmitInvoice = internalMutation({
   },
   handler: async (ctx, args) => {
     const booking = await ctx.db.get(args.bookingId)
-    if (!booking) throw new Error('Réservation introuvable.')
+    if (!booking) throw new ConvexError('Réservation introuvable.')
 
     const hotel = await ctx.db.get(booking.hotelId)
-    if (!hotel) throw new Error('Établissement introuvable.')
+    if (!hotel) throw new ConvexError('Établissement introuvable.')
 
     const now = Date.now()
     const fiscal = loadBurkinaFiscalProfile({

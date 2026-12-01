@@ -1,3 +1,4 @@
+import { ConvexError } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 
@@ -14,7 +15,7 @@ export async function requireAuthenticatedUser(
 ): Promise<Doc<'users'>> {
   const identity = await ctx.auth.getUserIdentity()
   if (!identity) {
-    throw new Error('Authentification requise. Veuillez vous connecter.')
+    throw new ConvexError('Authentification requise. Veuillez vous connecter.')
   }
 
   const user = await ctx.db
@@ -23,7 +24,7 @@ export async function requireAuthenticatedUser(
     .unique()
 
   if (!user) {
-    throw new Error(
+    throw new ConvexError(
       'Votre compte n’est associé à aucun hôtel. Saisissez le code personnel remis par la direction.',
     )
   }
@@ -58,11 +59,11 @@ export async function requireHotelRole(
     .unique()
 
   if (!membership || !membership.isActive) {
-    throw new Error('Accès refusé à cet établissement.')
+    throw new ConvexError('Accès refusé à cet établissement.')
   }
 
   if (!allowedRoles.includes(membership.role)) {
-    throw new Error(
+    throw new ConvexError(
       'Droits insuffisants pour effectuer cette action sur cet établissement.',
     )
   }

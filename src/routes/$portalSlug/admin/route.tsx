@@ -56,7 +56,7 @@ function DiscreetAdminEntry() {
   }
 
   return (
-    <AdminClerkConvexProvider>
+    <AdminClerkConvexProvider portalSlug={portalSlug}>
       <DiscreetAdminAuthGate
         activePortalSlug={convexPortal?.activePortalSlug}
         graceEndsAt={convexPortal?.graceEndsAt ?? null}
@@ -183,7 +183,16 @@ function DiscreetAdminAuthGate({
                     ? 'relative min-h-[48px] cursor-pointer bg-white text-[#181513]'
                     : 'min-h-[48px] cursor-pointer text-[#57534e] transition-colors hover:bg-stone-100 hover:text-[#181513]'
                 }
-                onClick={() => setAuthMode('sign-in')}
+                onClick={() => {
+                  if (typeof window !== 'undefined' && window.location.hash) {
+                    window.history.replaceState(
+                      null,
+                      '',
+                      window.location.pathname + window.location.search,
+                    )
+                  }
+                  setAuthMode('sign-in')
+                }}
                 type="button"
               >
                 <span>Se connecter</span>
@@ -197,7 +206,16 @@ function DiscreetAdminAuthGate({
                     ? 'relative min-h-[48px] cursor-pointer bg-white text-[#181513]'
                     : 'min-h-[48px] cursor-pointer text-[#57534e] transition-colors hover:bg-stone-100 hover:text-[#181513]'
                 }
-                onClick={() => setAuthMode('sign-up')}
+                onClick={() => {
+                  if (typeof window !== 'undefined' && window.location.hash) {
+                    window.history.replaceState(
+                      null,
+                      '',
+                      window.location.pathname + window.location.search,
+                    )
+                  }
+                  setAuthMode('sign-up')
+                }}
                 type="button"
               >
                 <span>Créer un compte</span>
@@ -209,9 +227,19 @@ function DiscreetAdminAuthGate({
 
             <div className="bg-white">
               {authMode === 'sign-in' ? (
-                <SignIn appearance={CLERK_LWILI_APPEARANCE} routing="hash" />
+                <SignIn
+                  appearance={CLERK_LWILI_APPEARANCE}
+                  fallbackRedirectUrl={`/${portalSlug}/admin`}
+                  forceRedirectUrl={`/${portalSlug}/admin`}
+                  routing="hash"
+                />
               ) : (
-                <SignUp appearance={CLERK_LWILI_APPEARANCE} routing="hash" />
+                <SignUp
+                  appearance={CLERK_LWILI_APPEARANCE}
+                  fallbackRedirectUrl={`/${portalSlug}/admin`}
+                  forceRedirectUrl={`/${portalSlug}/admin`}
+                  routing="hash"
+                />
               )}
             </div>
 

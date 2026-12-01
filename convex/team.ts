@@ -1,4 +1,4 @@
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import {
   internalMutation,
   mutation,
@@ -35,7 +35,7 @@ function isRealEmail(email?: string | null): email is string {
   )
 }
 
-/** Résout l'adresse email du propriétaire/chef de l'hôtel destinataire du lien renouvelé tous les 7 jours. */
+/** Résout l'adresse email du propriétaire/chef de l'hôtel. */
 async function resolveOwnerSecurityEmail(
   ctx: QueryCtx | MutationCtx,
   hotel: Doc<'hotels'>,
@@ -63,6 +63,45 @@ async function resolveOwnerSecurityEmail(
   }
 
   return hotel.email.trim()
+}
+
+/**
+ * Résout l'ensemble des destinataires actifs devant recevoir automatiquement l'adresse
+ * privée du portail admin : direction (`ownerSecurityEmail`) + tous les membres ACTIFS.
+ * Les membres bloqués (`isActive === false`) sont strictement exclus.
+ */
+export async function resolveActivePortalRecipients(
+  ctx: QueryCtx | MutationCtx,
+  hotel: Doc<'hotels'>,
+): Promise<{ ownerEmail: string; recipients: string[] }> {
+  const ownerEmail = await resolveOwnerSecurityEmail(ctx, hotel)
+  const memberships = await ctx.db
+    .query('memberships')
+    .withIndex('by_hotel', (q) => q.eq('hotelId', hotel._id))
+    .collect()
+
+  const activeMembers = memberships.filter((m) => m.isActive)
+  const users = await Promise.all(
+    activeMembers.map((m) => ctx.db.get(m.userId)),
+  )
+
+  const seen = new Set<string>()
+  const recipients: string[] = []
+  const addEmail = (candidate?: string | null) => {
+    if (!isRealEmail(candidate)) return
+    const trimmed = candidate.trim()
+    const key = trimmed.toLowerCase()
+    if (seen.has(key)) return
+    seen.add(key)
+    recipients.push(trimmed)
+  }
+
+  addEmail(ownerEmail)
+  for (const u of users) {
+    addEmail(u?.email)
+  }
+
+  return { ownerEmail, recipients }
 }
 
 /**
@@ -201,12 +240,12 @@ export const bootstrapFirstOwner = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity()
     if (!identity) {
-      throw new Error('Authentification requise.')
+      throw new ConvexError('Authentification requise.')
     }
 
     const hotel = await resolveHotelByAdminPortalSlug(ctx, args.portalSlug)
     if (!hotel) {
-      throw new Error('Portail établissement invalide.')
+      throw new ConvexError('Portail établissement invalide.')
     }
 
     const existingMemberships = await ctx.db
@@ -215,7 +254,9 @@ export const bootstrapFirstOwner = mutation({
       .collect()
 
     if (existingMemberships.length > 0) {
-      throw new Error('Un propriétaire est déjà configuré pour cet établissement.')
+      throw new ConvexError(
+        'Un propriétaire est déjà configuré pour cet établissement.',
+      )
     }
 
     const now = Date.now()
@@ -314,12 +355,12 @@ export const redeemEmployeeInviteCode = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity()
     if (!identity) {
-      throw new Error('Veuillez d’abord vous connecter à votre compte.')
+      throw new ConvexError('Veuillez d’abord vous connecter à votre compte.')
     }
 
     const hotel = await resolveHotelByAdminPortalSlug(ctx, args.portalSlug)
     if (!hotel) {
-      throw new Error('Lien portail expiré ou introuvable.')
+      throw new ConvexError('Lien portail expiré ou introuvable.')
     }
 
     // Limitation anti-brute-force stricte (5 tentatives / 15 minutes)
@@ -331,18 +372,22 @@ export const redeemEmployeeInviteCode = mutation({
 
     const normalized = normalizeStaffAccessCode(args.code)
     if (normalized.length < 6) {
-      throw new Error(
-        'Code d’accès invalide. Vérifiez le code remis par le propriétaire (ex. LWL-8K4P-92XQ).',
+      throw new ConvexError(
+        'Format de code invalide. Saisissez le code remis par la direction (ex. LWL-8K4P-92XQ).',
       )
     }
 
     const cleanName = args.fullName.trim()
     const cleanPhone = args.phone.trim()
     if (cleanName.length < 2) {
-      throw new Error('Veuillez renseigner votre nom et prénom complets.')
+      throw new ConvexError(
+        'Veuillez renseigner votre nom et prénom au complet.',
+      )
     }
     if (cleanPhone.replace(/[^\d]/g, '').length < 8) {
-      throw new Error('Veuillez renseigner un numéro de téléphone valide.')
+      throw new ConvexError(
+        'Veuillez renseigner un numéro de téléphone valide (au moins 8 chiffres).',
+      )
     }
 
     const now = Date.now()
@@ -362,7 +407,7 @@ export const redeemEmployeeInviteCode = mutation({
 
     if (existingMembership) {
       if (!existingMembership.isActive) {
-        throw new Error(
+        throw new ConvexError(
           'Votre accès à cet établissement a été bloqué par la direction.',
         )
       }
@@ -382,14 +427,14 @@ export const redeemEmployeeInviteCode = mutation({
     )
 
     if (!invite) {
-      throw new Error(
-        'Code refusé : inconnu, déjà utilisé ou annulé par le propriétaire.',
+      throw new ConvexError(
+        'Code personnel refusé : inconnu, déjà utilisé ou annulé par la direction. Vérifiez chaque caractère saisi ou demandez un nouveau code au gérant.',
       )
     }
 
     if (invite.expiresAt <= now) {
       await ctx.db.patch(invite._id, { status: 'expired' })
-      throw new Error(
+      throw new ConvexError(
         'Ce code d’invitation a expiré. Demandez un nouveau code au propriétaire.',
       )
     }
@@ -522,10 +567,10 @@ export const getTeamOverview = query({
     ])
 
     const hotel = await ctx.db.get(hotelId)
-    if (!hotel) throw new Error('Établissement introuvable.')
+    if (!hotel) throw new ConvexError('Établissement introuvable.')
 
     const now = Date.now()
-    const [memberships, allCodes, ownerSecurityEmail, auditLogs] =
+    const [memberships, allCodes, activePortalRecipients, auditLogs] =
       await Promise.all([
         ctx.db
           .query('memberships')
@@ -535,13 +580,14 @@ export const getTeamOverview = query({
           .query('staffAccessCodes')
           .withIndex('by_hotel', (q) => q.eq('hotelId', hotelId))
           .collect(),
-        resolveOwnerSecurityEmail(ctx, hotel),
+        resolveActivePortalRecipients(ctx, hotel),
         ctx.db
           .query('auditLogs')
           .withIndex('by_hotel', (q) => q.eq('hotelId', hotelId))
           .order('desc')
           .take(35),
       ])
+    const ownerSecurityEmail = activePortalRecipients.ownerEmail
 
     const codeById = new Map(allCodes.map((c) => [c._id, c]))
 
@@ -596,6 +642,10 @@ export const getTeamOverview = query({
         roleGranted: c.roleGranted,
         expiresAt: c.expiresAt,
         createdAt: c.createdAt,
+        emailSentTo: c.emailSentTo ?? null,
+        emailStatus: c.emailStatus ?? null,
+        emailSentAt: c.emailSentAt ?? null,
+        emailError: c.emailError ?? null,
       }))
 
     const securityEvents = auditLogs
@@ -606,10 +656,12 @@ export const getTeamOverview = query({
           'revoke_previous_admin_portal_now',
           'resend_admin_portal_email',
           'create_employee_invite_code',
+          'send_employee_invite_email',
           'revoke_employee_invite_code',
           'activate_staff_via_invite_code',
           'block_staff_member',
           'reactivate_staff_member',
+          'delete_blocked_staff_member',
           'update_staff_role',
           'update_owner_security_email',
           'bootstrap_first_owner',
@@ -647,6 +699,7 @@ export const getTeamOverview = query({
         ? hotel.previousAdminPortalValidUntil ?? null
         : null,
       ownerSecurityEmail,
+      activeEmailRecipients: activePortalRecipients.recipients,
       adminPortalEmailSentTo: hotel.adminPortalEmailSentTo ?? ownerSecurityEmail,
       adminPortalEmailSentAt: hotel.adminPortalEmailSentAt ?? null,
       adminPortalEmailStatus: hotel.adminPortalEmailStatus ?? null,
@@ -661,13 +714,14 @@ export const getTeamOverview = query({
 
 /**
  * Génère un code personnel à usage unique (valide 7 jours) attribué à un employé précis.
- * Le propriétaire remet ce code + le lien actif à l'employé pour débloquer la création de son compte.
+ * Le propriétaire remet ce code + le lien actif à l'employé (WhatsApp, copie ou email).
  */
 export const createEmployeeInviteCode = mutation({
   args: {
     hotelId: v.id('hotels'),
     label: v.string(),
     roleGranted: v.union(v.literal('receptionist'), v.literal('manager')),
+    recipientEmail: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { user } = await requireHotelRole(ctx, args.hotelId, [
@@ -676,12 +730,19 @@ export const createEmployeeInviteCode = mutation({
     ])
 
     const hotel = await ctx.db.get(args.hotelId)
-    if (!hotel) throw new Error('Établissement introuvable.')
+    if (!hotel) throw new ConvexError('Établissement introuvable.')
 
     const cleanLabel = args.label.trim()
     if (cleanLabel.length < 2) {
-      throw new Error(
+      throw new ConvexError(
         'Indiquez le nom de l’employé (ex. Aminata Ouédraogo — Réception).',
+      )
+    }
+
+    const cleanEmail = args.recipientEmail?.trim() || undefined
+    if (cleanEmail && !isRealEmail(cleanEmail)) {
+      throw new ConvexError(
+        'Adresse email de l’employé invalide (ex. aminata@domaine.com).',
       )
     }
 
@@ -701,6 +762,7 @@ export const createEmployeeInviteCode = mutation({
       status: 'active',
       expiresAt,
       createdByUserId: user._id,
+      emailSentTo: cleanEmail,
       createdAt: now,
     })
 
@@ -725,7 +787,105 @@ export const createEmployeeInviteCode = mutation({
       roleGranted: args.roleGranted,
       expiresAt,
       portalSlug: hotel.adminPortalSlug,
+      recipientEmail: cleanEmail ?? '',
     }
+  },
+})
+
+/**
+ * Envoie par email (Resend) un code personnel fraîchement généré ainsi que le lien
+ * du portail et les 5 étapes d'activation directement à l'employé concerné.
+ */
+export const sendEmployeeInviteByEmail = mutation({
+  args: {
+    hotelId: v.id('hotels'),
+    codeId: v.id('staffAccessCodes'),
+    plainCode: v.string(),
+    recipientEmail: v.string(),
+    portalBaseUrl: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireHotelRole(ctx, args.hotelId, [
+      'manager',
+      'super_admin',
+    ])
+
+    await enforceRateLimit(ctx, {
+      key: `send_employee_invite_email:${args.hotelId}`,
+      maxRequests: 25,
+      windowMs: 60 * 60 * 1000,
+    })
+
+    const cleanedEmail = args.recipientEmail.trim().toLowerCase()
+    if (!isRealEmail(cleanedEmail)) {
+      throw new ConvexError(
+        'Adresse email destinataire invalide. Vérifiez le format (ex. employe@gmail.com).',
+      )
+    }
+
+    const [hotel, invite] = await Promise.all([
+      ctx.db.get(args.hotelId),
+      ctx.db.get(args.codeId),
+    ])
+    if (!hotel) throw new ConvexError('Établissement introuvable.')
+    if (
+      !invite ||
+      invite.hotelId !== args.hotelId ||
+      invite.kind !== 'individual_invite'
+    ) {
+      throw new ConvexError('Code d’invitation introuvable pour cet établissement.')
+    }
+    if (invite.status !== 'active' || invite.expiresAt <= Date.now()) {
+      throw new ConvexError(
+        'Ce code n’est plus actif (utilisé, expiré ou annulé). Générez un nouveau code.',
+      )
+    }
+
+    const normalized = normalizeStaffAccessCode(args.plainCode)
+    const computedHash = await hashStaffAccessCode(normalized)
+    if (computedHash !== invite.codeHash) {
+      throw new ConvexError(
+        'Impossible de vérifier ce code personnel. Générez un nouveau code si besoin.',
+      )
+    }
+
+    await ctx.db.patch(invite._id, {
+      emailSentTo: cleanedEmail,
+      emailStatus: 'queued',
+      emailError: undefined,
+    })
+
+    await ctx.scheduler.runAfter(
+      0,
+      internal.notifications.sendEmployeeInviteCodeEmail,
+      {
+        hotelId: hotel._id,
+        codeId: invite._id,
+        hotelName: hotel.name,
+        employeeLabel: invite.label ?? 'Nouveau membre',
+        roleGranted: invite.roleGranted,
+        plainCode: args.plainCode.trim().toUpperCase(),
+        portalSlug: hotel.adminPortalSlug,
+        portalBaseUrl: args.portalBaseUrl,
+        recipientEmail: cleanedEmail,
+        expiresAt: invite.expiresAt,
+      },
+    )
+
+    await recordAuditLog(ctx, {
+      hotelId: hotel._id,
+      actorUserId: user._id,
+      entityType: 'staff_access_code',
+      entityId: invite._id,
+      action: 'send_employee_invite_email',
+      after: {
+        label: invite.label,
+        codeHint: invite.codeHint,
+        recipientEmail: cleanedEmail,
+      },
+    })
+
+    return { ok: true, emailSentTo: cleanedEmail }
   },
 })
 
@@ -743,7 +903,7 @@ export const revokeEmployeeInviteCode = mutation({
 
     const code = await ctx.db.get(codeId)
     if (!code || code.hotelId !== hotelId) {
-      throw new Error('Code introuvable pour cet établissement.')
+      throw new ConvexError('Code introuvable pour cet établissement.')
     }
 
     await ctx.db.patch(code._id, {
@@ -768,25 +928,35 @@ export const revokeEmployeeInviteCode = mutation({
 /**
  * Régénère l'URL secrète `/$portalSlug/admin` (nouveau cycle de 7 jours),
  * maintient l'ancienne URL active pendant 1 heure de grâce avant 404 définitive,
- * et envoie la nouvelle URL uniquement par email au propriétaire.
+ * et envoie automatiquement la nouvelle URL par email à la direction ET à tous les membres actifs.
  */
 export const rotateWeeklyPortalSlugNow = mutation({
-  args: { hotelId: v.id('hotels') },
-  handler: async (ctx, { hotelId }) => {
+  args: {
+    hotelId: v.id('hotels'),
+    portalBaseUrl: v.optional(v.string()),
+  },
+  handler: async (ctx, { hotelId, portalBaseUrl }) => {
     const { user } = await requireHotelRole(ctx, hotelId, [
       'manager',
       'super_admin',
     ])
 
     const hotel = await ctx.db.get(hotelId)
-    if (!hotel) throw new Error('Établissement introuvable.')
+    if (!hotel) throw new ConvexError('Établissement introuvable.')
 
     const now = Date.now()
     const previousSlug = hotel.adminPortalSlug
     const nextSlug = generateAdminPortalSlug(hotel.slug)
     const expiresAt = now + SEVEN_DAYS_MS
     const previousValidUntil = now + ONE_HOUR_MS
-    const recipientEmail = await resolveOwnerSecurityEmail(ctx, hotel)
+    const { ownerEmail, recipients } = await resolveActivePortalRecipients(
+      ctx,
+      hotel,
+    )
+    const sentToLabel =
+      recipients.length > 1
+        ? `${recipients.length} membres actifs (direction + équipe)`
+        : ownerEmail
 
     await ctx.db.patch(hotel._id, {
       adminPortalSlug: nextSlug,
@@ -794,7 +964,7 @@ export const rotateWeeklyPortalSlugNow = mutation({
       adminPortalExpiresAt: expiresAt,
       previousAdminPortalSlug: previousSlug,
       previousAdminPortalValidUntil: previousValidUntil,
-      adminPortalEmailSentTo: recipientEmail,
+      adminPortalEmailSentTo: sentToLabel,
       adminPortalEmailStatus: 'queued',
       adminPortalEmailError: undefined,
       updatedAt: now,
@@ -807,7 +977,9 @@ export const rotateWeeklyPortalSlugNow = mutation({
         hotelId: hotel._id,
         hotelName: hotel.name,
         portalSlug: nextSlug,
-        recipientEmail,
+        portalBaseUrl,
+        recipientEmail: ownerEmail,
+        recipientEmails: recipients,
         expiresAt,
         reason: 'manual_rotation',
       },
@@ -823,7 +995,8 @@ export const rotateWeeklyPortalSlugNow = mutation({
       after: {
         adminPortalSlug: nextSlug,
         previousValidUntil,
-        recipientEmail,
+        recipientCount: recipients.length,
+        recipients,
       },
     })
 
@@ -831,7 +1004,8 @@ export const rotateWeeklyPortalSlugNow = mutation({
       newAdminPortalSlug: nextSlug,
       expiresAt,
       previousValidUntil,
-      emailSentTo: recipientEmail,
+      emailSentTo: sentToLabel,
+      recipientCount: recipients.length,
     }
   },
 })
@@ -846,7 +1020,7 @@ export const revokePreviousPortalNow = mutation({
     ])
 
     const hotel = await ctx.db.get(hotelId)
-    if (!hotel) throw new Error('Établissement introuvable.')
+    if (!hotel) throw new ConvexError('Établissement introuvable.')
 
     const revokedSlug = hotel.previousAdminPortalSlug
     await ctx.db.patch(hotel._id, {
@@ -868,10 +1042,13 @@ export const revokePreviousPortalNow = mutation({
   },
 })
 
-/** Renvoie par email au propriétaire le lien actif actuel (sans changer l'URL). */
+/** Envoie par email à la direction ET à tous les membres actifs le lien actif actuel (sans changer l'URL). */
 export const resendCurrentPortalLinkEmail = mutation({
-  args: { hotelId: v.id('hotels') },
-  handler: async (ctx, { hotelId }) => {
+  args: {
+    hotelId: v.id('hotels'),
+    portalBaseUrl: v.optional(v.string()),
+  },
+  handler: async (ctx, { hotelId, portalBaseUrl }) => {
     const { user } = await requireHotelRole(ctx, hotelId, [
       'manager',
       'super_admin',
@@ -879,20 +1056,27 @@ export const resendCurrentPortalLinkEmail = mutation({
 
     await enforceRateLimit(ctx, {
       key: `resend_portal_email:${hotelId}`,
-      maxRequests: 4,
+      maxRequests: 6,
       windowMs: 60 * 60 * 1000,
     })
 
     const hotel = await ctx.db.get(hotelId)
-    if (!hotel) throw new Error('Établissement introuvable.')
+    if (!hotel) throw new ConvexError('Établissement introuvable.')
 
     const now = Date.now()
     const expiresAt =
       hotel.adminPortalExpiresAt ?? hotel.adminPortalRotatedAt + SEVEN_DAYS_MS
-    const recipientEmail = await resolveOwnerSecurityEmail(ctx, hotel)
+    const { ownerEmail, recipients } = await resolveActivePortalRecipients(
+      ctx,
+      hotel,
+    )
+    const sentToLabel =
+      recipients.length > 1
+        ? `${recipients.length} membres actifs (direction + équipe)`
+        : ownerEmail
 
     await ctx.db.patch(hotel._id, {
-      adminPortalEmailSentTo: recipientEmail,
+      adminPortalEmailSentTo: sentToLabel,
       adminPortalEmailStatus: 'queued',
       adminPortalEmailError: undefined,
       updatedAt: now,
@@ -905,7 +1089,9 @@ export const resendCurrentPortalLinkEmail = mutation({
         hotelId: hotel._id,
         hotelName: hotel.name,
         portalSlug: hotel.adminPortalSlug,
-        recipientEmail,
+        portalBaseUrl,
+        recipientEmail: ownerEmail,
+        recipientEmails: recipients,
         expiresAt,
         reason: 'owner_resend',
       },
@@ -917,10 +1103,14 @@ export const resendCurrentPortalLinkEmail = mutation({
       entityType: 'hotel',
       entityId: hotel._id,
       action: 'resend_admin_portal_email',
-      after: { recipientEmail },
+      after: { recipientCount: recipients.length, recipients },
     })
 
-    return { ok: true, emailSentTo: recipientEmail }
+    return {
+      ok: true,
+      emailSentTo: sentToLabel,
+      recipientCount: recipients.length,
+    }
   },
 })
 
@@ -939,11 +1129,13 @@ export const setMemberActiveStatus = mutation({
 
     const target = await ctx.db.get(membershipId)
     if (!target || target.hotelId !== hotelId) {
-      throw new Error('Membre introuvable pour cet établissement.')
+      throw new ConvexError('Membre introuvable pour cet établissement.')
     }
 
     if (target.userId === user._id && !isActive) {
-      throw new Error('Vous ne pouvez pas bloquer votre propre compte propriétaire.')
+      throw new ConvexError(
+        'Vous ne pouvez pas bloquer votre propre compte propriétaire.',
+      )
     }
 
     if (!isActive && target.role === 'manager') {
@@ -955,7 +1147,7 @@ export const setMemberActiveStatus = mutation({
         (m) => m._id !== target._id && m.isActive && m.role === 'manager',
       )
       if (otherActiveManagers.length === 0) {
-        throw new Error(
+        throw new ConvexError(
           'Impossible de bloquer le dernier propriétaire/gérant actif de l’hôtel.',
         )
       }
@@ -986,6 +1178,98 @@ export const setMemberActiveStatus = mutation({
   },
 })
 
+/**
+ * Supprime définitivement un membre déjà bloqué de l'équipe de l'établissement.
+ * Préserve l'utilisateur sous-jacent uniquement s'il est référencé par des paiements/réservations
+ * comptables (intégrité DGI), mais retire totalement son accès (il devra recevoir un nouveau code
+ * personnel s'il est réinvité plus tard).
+ */
+export const removeBlockedTeamMember = mutation({
+  args: {
+    hotelId: v.id('hotels'),
+    membershipId: v.id('memberships'),
+  },
+  handler: async (ctx, { hotelId, membershipId }) => {
+    const { user } = await requireHotelRole(ctx, hotelId, [
+      'manager',
+      'super_admin',
+    ])
+
+    const target = await ctx.db.get(membershipId)
+    if (!target || target.hotelId !== hotelId) {
+      throw new ConvexError('Membre introuvable pour cet établissement.')
+    }
+
+    if (target.userId === user._id) {
+      throw new ConvexError('Vous ne pouvez pas supprimer votre propre compte.')
+    }
+
+    if (target.role === 'super_admin') {
+      throw new ConvexError('Impossible de supprimer un compte Super-Admin.')
+    }
+
+    if (target.isActive) {
+      throw new ConvexError(
+        'Vous devez d’abord bloquer ce membre avant de pouvoir le supprimer.',
+      )
+    }
+
+    const targetUser = await ctx.db.get(target.userId)
+    await ctx.db.delete(target._id)
+
+    // Supprime aussi la fiche `users` si elle n'est rattachée à aucun autre hôtel ni écriture comptable
+    if (targetUser) {
+      const [otherMemberships, hotelPayments, hotelBookings, hotelBlocks] =
+        await Promise.all([
+          ctx.db
+            .query('memberships')
+            .withIndex('by_user', (q) => q.eq('userId', targetUser._id))
+            .collect(),
+          ctx.db
+            .query('payments')
+            .withIndex('by_hotel', (q) => q.eq('hotelId', hotelId))
+            .collect(),
+          ctx.db
+            .query('bookings')
+            .withIndex('by_hotel_checkin', (q) => q.eq('hotelId', hotelId))
+            .collect(),
+          ctx.db
+            .query('blocks')
+            .withIndex('by_hotel', (q) => q.eq('hotelId', hotelId))
+            .collect(),
+        ])
+
+      const hasHistoricalRecords =
+        otherMemberships.length > 0 ||
+        hotelPayments.some((p) => p.recordedByUserId === targetUser._id) ||
+        hotelBookings.some((b) => b.createdByUserId === targetUser._id) ||
+        hotelBlocks.some((bl) => bl.createdByUserId === targetUser._id)
+
+      if (!hasHistoricalRecords) {
+        await ctx.db.delete(targetUser._id)
+      }
+    }
+
+    await recordAuditLog(ctx, {
+      hotelId,
+      actorUserId: user._id,
+      entityType: 'membership',
+      entityId: target._id,
+      action: 'delete_blocked_staff_member',
+      after: {
+        memberName: targetUser?.fullName ?? 'Membre',
+        memberEmail: targetUser?.email ?? '—',
+        role: target.role,
+      },
+    })
+
+    return {
+      ok: true,
+      deletedName: targetUser?.fullName ?? 'Membre',
+    }
+  },
+})
+
 /** Modifie le rôle d'un employé (`receptionist` ↔ `manager`). */
 export const updateMemberRole = mutation({
   args: {
@@ -1001,11 +1285,11 @@ export const updateMemberRole = mutation({
 
     const target = await ctx.db.get(membershipId)
     if (!target || target.hotelId !== hotelId) {
-      throw new Error('Membre introuvable pour cet établissement.')
+      throw new ConvexError('Membre introuvable pour cet établissement.')
     }
 
     if (target.userId === user._id && role !== 'manager') {
-      throw new Error(
+      throw new ConvexError(
         'Vous ne pouvez pas retirer vos propres droits de propriétaire.',
       )
     }
@@ -1019,7 +1303,7 @@ export const updateMemberRole = mutation({
         (m) => m._id !== target._id && m.isActive && m.role === 'manager',
       )
       if (otherActiveManagers.length === 0) {
-        throw new Error(
+        throw new ConvexError(
           'Au moins un propriétaire/gérant actif doit rester configuré.',
         )
       }
@@ -1042,7 +1326,7 @@ export const updateMemberRole = mutation({
   },
 })
 
-/** Met à jour l'adresse email du propriétaire recevant automatiquement la nouvelle URL tous les 7 jours. */
+/** Met à jour l'adresse email de direction recevant automatiquement la nouvelle URL tous les 7 jours. */
 export const updateOwnerSecurityEmail = mutation({
   args: {
     hotelId: v.id('hotels'),
@@ -1056,11 +1340,11 @@ export const updateOwnerSecurityEmail = mutation({
 
     const cleaned = email.trim().toLowerCase()
     if (!isRealEmail(cleaned)) {
-      throw new Error('Adresse email invalide.')
+      throw new ConvexError('Adresse email invalide.')
     }
 
     const hotel = await ctx.db.get(hotelId)
-    if (!hotel) throw new Error('Établissement introuvable.')
+    if (!hotel) throw new ConvexError('Établissement introuvable.')
 
     await ctx.db.patch(hotel._id, {
       ownerSecurityEmail: cleaned,
@@ -1083,8 +1367,8 @@ export const updateOwnerSecurityEmail = mutation({
 /**
  * Tâche planifiée Convex (toutes les heures via `crons.ts`) :
  * - Lorsque l'URL secrète `/$portalSlug/admin` arrive au bout de 7 jours, génère une nouvelle URL,
- *   accorde 1 heure de grâce sur l'ancienne URL (avant 404 définitive) et envoie le nouveau lien
- *   uniquement par email au propriétaire.
+ *   accorde 1 heure de grâce sur l'ancienne URL (avant 404 définitive) et envoie automatiquement
+ *   le nouveau lien par email à la direction ET à tous les membres actifs.
  * - Nettoie aussi les champs `previousAdminPortalSlug` dont l'heure de grâce est échue.
  */
 export const rotateExpiredAdminPortals = internalMutation({
@@ -1127,7 +1411,14 @@ export const rotateExpiredAdminPortals = internalMutation({
       const nextSlug = generateAdminPortalSlug(hotel.slug)
       const nextExpiresAt = now + SEVEN_DAYS_MS
       const previousValidUntil = now + ONE_HOUR_MS
-      const recipientEmail = await resolveOwnerSecurityEmail(ctx, hotel)
+      const { ownerEmail, recipients } = await resolveActivePortalRecipients(
+        ctx,
+        hotel,
+      )
+      const sentToLabel =
+        recipients.length > 1
+          ? `${recipients.length} membres actifs (direction + équipe)`
+          : ownerEmail
 
       await ctx.db.patch(hotel._id, {
         adminPortalSlug: nextSlug,
@@ -1135,7 +1426,7 @@ export const rotateExpiredAdminPortals = internalMutation({
         adminPortalExpiresAt: nextExpiresAt,
         previousAdminPortalSlug: previousSlug,
         previousAdminPortalValidUntil: previousValidUntil,
-        adminPortalEmailSentTo: recipientEmail,
+        adminPortalEmailSentTo: sentToLabel,
         adminPortalEmailStatus: 'queued',
         adminPortalEmailError: undefined,
         updatedAt: now,
@@ -1148,7 +1439,8 @@ export const rotateExpiredAdminPortals = internalMutation({
           hotelId: hotel._id,
           hotelName: hotel.name,
           portalSlug: nextSlug,
-          recipientEmail,
+          recipientEmail: ownerEmail,
+          recipientEmails: recipients,
           expiresAt: nextExpiresAt,
           reason: 'weekly_cron',
         },
@@ -1163,7 +1455,8 @@ export const rotateExpiredAdminPortals = internalMutation({
         after: {
           adminPortalSlug: nextSlug,
           previousValidUntil,
-          recipientEmail,
+          recipientCount: recipients.length,
+          recipients,
         },
       })
 

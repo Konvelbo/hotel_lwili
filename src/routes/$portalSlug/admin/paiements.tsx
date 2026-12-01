@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { formatXof } from '@/lib/booking/pricing'
 import { adminStoreActions, useAdminStore } from '@/lib/admin/admin-store'
+import { formatUserError } from '@/lib/format-error'
 import {
   PAYMENT_METHOD_LABELS_FR,
   type AdminPaymentRecord,
@@ -218,9 +219,7 @@ function AdminPaiementsPage() {
       )
     } catch (err) {
       setFormError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible d’enregistrer cet encaissement.',
+        formatUserError(err, 'Impossible d’enregistrer cet encaissement.'),
       )
     } finally {
       setSubmittingMode(null)
@@ -268,9 +267,10 @@ function AdminPaiementsPage() {
       )
     } catch (err) {
       setFormError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible d’envoyer cette facture par email.',
+        formatUserError(
+          err,
+          'Impossible d’envoyer cette facture par email.',
+        ),
       )
     } finally {
       setBusyPaymentId(null)
@@ -296,9 +296,10 @@ function AdminPaiementsPage() {
       )
     } catch (err) {
       setFormError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de mettre à jour les mentions DGI.',
+        formatUserError(
+          err,
+          'Impossible de mettre à jour les mentions DGI.',
+        ),
       )
     } finally {
       setBusyPaymentId(null)

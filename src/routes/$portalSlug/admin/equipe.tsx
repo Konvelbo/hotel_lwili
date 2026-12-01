@@ -24,6 +24,7 @@ import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
 import { useAdminStore } from '@/lib/admin/admin-store'
+import { formatUserError } from '@/lib/format-error'
 
 export const Route = createFileRoute('/$portalSlug/admin/equipe')({
   component: AdminEquipePage,
@@ -33,12 +34,14 @@ const EVENT_LABELS_FR: Record<string, string> = {
   rotate_admin_portal_slug: 'Adresse secrète renouvelée (grâce 1 h)',
   rotate_admin_portal_slug_cron: 'Renouvellement auto 7 jours (grâce 1 h)',
   revoke_previous_admin_portal_now: 'Ancienne URL coupée en urgence',
-  resend_admin_portal_email: 'Lien actif renvoyé par email à la direction',
+  resend_admin_portal_email: 'Lien actif envoyé par email à l’équipe active',
   create_employee_invite_code: 'Code personnel généré pour un employé',
+  send_employee_invite_email: 'Code personnel envoyé par email à l’employé',
   revoke_employee_invite_code: 'Code personnel en attente annulé',
   activate_staff_via_invite_code: 'Employé activé avec son code personnel',
   block_staff_member: 'Accès employé bloqué',
   reactivate_staff_member: 'Accès employé réactivé',
+  delete_blocked_staff_member: 'Membre bloqué supprimé définitivement',
   update_staff_role: 'Rôle employé modifié',
   update_owner_security_email: 'Email de direction mis à jour',
   bootstrap_first_owner: 'Compte Propriétaire initialisé',
@@ -87,8 +90,10 @@ function AdminEquipePage() {
   const revokePreviousMut = useMutation(api.team.revokePreviousPortalNow)
   const resendEmailMut = useMutation(api.team.resendCurrentPortalLinkEmail)
   const createInviteMut = useMutation(api.team.createEmployeeInviteCode)
+  const sendInviteEmailMut = useMutation(api.team.sendEmployeeInviteByEmail)
   const revokeInviteMut = useMutation(api.team.revokeEmployeeInviteCode)
   const setMemberStatusMut = useMutation(api.team.setMemberActiveStatus)
+  const removeBlockedMut = useMutation(api.team.removeBlockedTeamMember)
   const updateRoleMut = useMutation(api.team.updateMemberRole)
   const updateOwnerEmailMut = useMutation(api.team.updateOwnerSecurityEmail)
 
@@ -105,15 +110,21 @@ function AdminEquipePage() {
 
   // Création d'un code personnel attribué à un nouvel employé
   const [inviteLabel, setInviteLabel] = useState('')
+  const [inviteEmail, setInviteEmail] = useState('')
   const [inviteRole, setInviteRole] = useState<'receptionist' | 'manager'>(
     'receptionist',
   )
   const [freshInvite, setFreshInvite] = useState<{
+    id: Id<'staffAccessCodes'>
     code: string
     label: string
     roleGranted: 'receptionist' | 'manager'
     expiresAt: number
+    emailSentTo: string | null
   } | null>(null)
+  const [freshInviteEmailDraft, setFreshInviteEmailDraft] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] =
+    useState<Id<'memberships'> | null>(null)
 
   if (!isManager) {
     return (
@@ -141,10 +152,11 @@ function AdminEquipePage() {
   }
 
   const activeSlug = overview.adminPortalSlug || portalSlug
-  const portalFullUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/${activeSlug}/admin`
-      : `/${activeSlug}/admin`
+  const portalOrigin =
+    typeof window !== 'undefined' ? window.location.origin : undefined
+  const portalFullUrl = portalOrigin
+    ? `${portalOrigin}/${activeSlug}/admin`
+    : `/${activeSlug}/admin`
 
   const whatsappUrlShareText = `Bonjour l’équipe ${overview.hotelName}, voici le lien d’accès admin valide jusqu’au ${formatFrDate(overview.adminPortalExpiresAt)} :\n${portalFullUrl}`
 
@@ -153,7 +165,7 @@ function AdminEquipePage() {
     label: string
     expiresAt: number
   }) =>
-    `Bonjour ${invite.label}, voici votre accès privé ${overview.hotelName} (valide jusqu’au ${formatFrDate(invite.expiresAt)}) :\n\n1. Ouvrez le portail : ${portalFullUrl}\n2. Cliquez sur « Créer un compte » (Email + Mot de passe)\n3. Saisissez votre code personnel : ${invite.code}`
+    `Bonjour ${invite.label}, voici votre accès privé ${overview.hotelName} (valide jusqu’au ${formatFrDate(invite.expiresAt)}) :\n\n1. Ouvrez le portail : ${portalFullUrl}\n2. Cliquez sur « Créer un compte » (Email + Mot de passe)\n3. Saisissez votre code personnel : ${invite.code}\n4. Saisissez votre nom au complet\n5. Entrez votre numéro de téléphone puis validez`
 
   const handleCopy = async (key: string, text: string) => {
     try {
@@ -170,9 +182,12 @@ function AdminEquipePage() {
     setActionNotice(null)
     setBusyKey('rotate-portal')
     try {
-      const res = await rotatePortalMut({ hotelId })
+      const res = await rotatePortalMut({
+        hotelId,
+        portalBaseUrl: portalOrigin,
+      })
       setActionNotice(
-        `Nouvelle adresse /${res.newAdminPortalSlug}/admin activée pour 7 jours et envoyée à ${res.emailSentTo}. L’ancienne adresse reste accessible encore 1 heure avant de basculer automatiquement en 404.`,
+        `Nouvelle adresse /${res.newAdminPortalSlug}/admin activée pour 7 jours et envoyée automatiquement par email à ${res.recipientCount > 1 ? `${res.recipientCount} membres actifs (direction + équipe)` : res.emailSentTo}. L’ancienne adresse reste accessible encore 1 heure avant de basculer en 404.`,
       )
       navigate({
         to: '/$portalSlug/admin/equipe',
@@ -181,9 +196,7 @@ function AdminEquipePage() {
       })
     } catch (err) {
       setActionError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de renouveler l’adresse privée.',
+        formatUserError(err, 'Impossible de renouveler l’adresse privée.'),
       )
     } finally {
       setBusyKey(null)
@@ -200,9 +213,7 @@ function AdminEquipePage() {
       )
     } catch (err) {
       setActionError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de couper l’ancienne adresse.',
+        formatUserError(err, 'Impossible de couper l’ancienne adresse.'),
       )
     } finally {
       setBusyKey(null)
@@ -214,15 +225,16 @@ function AdminEquipePage() {
     setActionNotice(null)
     setBusyKey('resend-email')
     try {
-      const res = await resendEmailMut({ hotelId })
+      const res = await resendEmailMut({
+        hotelId,
+        portalBaseUrl: portalOrigin,
+      })
       setActionNotice(
-        `Le lien actif vient d’être renvoyé par email à ${res.emailSentTo}.`,
+        `Le lien actif vient d’être envoyé par email à ${res.recipientCount > 1 ? `${res.recipientCount} membres actifs (direction + équipe)` : res.emailSentTo}.`,
       )
     } catch (err) {
       setActionError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible d’envoyer l’email pour le moment.',
+        formatUserError(err, 'Impossible d’envoyer l’email pour le moment.'),
       )
     } finally {
       setBusyKey(null)
@@ -239,19 +251,62 @@ function AdminEquipePage() {
         hotelId,
         label: inviteLabel,
         roleGranted: inviteRole,
+        recipientEmail: inviteEmail.trim() || undefined,
       })
       setInviteLabel('')
+      setInviteEmail('')
       setFreshInvite({
+        id: res.id,
         code: res.code,
         label: res.label,
         roleGranted: res.roleGranted,
         expiresAt: res.expiresAt,
+        emailSentTo: null,
       })
+      setFreshInviteEmailDraft(res.recipientEmail || '')
     } catch (err) {
       setActionError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de générer ce code employé.',
+        formatUserError(err, 'Impossible de générer ce code employé.'),
+      )
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleSendFreshInviteEmail = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!freshInvite) return
+    const targetEmail = freshInviteEmailDraft.trim()
+    if (!targetEmail || !targetEmail.includes('@')) {
+      setActionError(
+        'Saisissez une adresse email valide pour envoyer ce code personnel.',
+      )
+      return
+    }
+
+    setActionError(null)
+    setActionNotice(null)
+    setBusyKey('send-fresh-invite-email')
+    try {
+      const res = await sendInviteEmailMut({
+        hotelId,
+        codeId: freshInvite.id,
+        plainCode: freshInvite.code,
+        recipientEmail: targetEmail,
+        portalBaseUrl: portalOrigin,
+      })
+      setFreshInvite((prev) =>
+        prev ? { ...prev, emailSentTo: res.emailSentTo } : prev,
+      )
+      setActionNotice(
+        `Le code personnel (${freshInvite.code}) et les 5 étapes d’activation ont été envoyés par email à ${res.emailSentTo}.`,
+      )
+    } catch (err) {
+      setActionError(
+        formatUserError(
+          err,
+          'Impossible d’envoyer le code personnel par email.',
+        ),
       )
     } finally {
       setBusyKey(null)
@@ -264,9 +319,7 @@ function AdminEquipePage() {
     try {
       await revokeInviteMut({ hotelId, codeId })
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Impossible d’annuler ce code.',
-      )
+      setActionError(formatUserError(err, 'Impossible d’annuler ce code.'))
     } finally {
       setBusyKey(null)
     }
@@ -279,11 +332,11 @@ function AdminEquipePage() {
     try {
       await updateOwnerEmailMut({ hotelId, email: ownerEmailDraft })
       setEditingOwnerEmail(false)
-      setActionNotice('Email de direction mis à jour pour les prochains envois.')
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Adresse email invalide.',
+      setActionNotice(
+        'Email de direction mis à jour pour les prochains envois.',
       )
+    } catch (err) {
+      setActionError(formatUserError(err, 'Adresse email invalide.'))
     } finally {
       setBusyKey(null)
     }
@@ -294,6 +347,7 @@ function AdminEquipePage() {
     nextActive: boolean,
   ) => {
     setActionError(null)
+    setConfirmDeleteId(null)
     setBusyKey(`member-${membershipId}`)
     try {
       await setMemberStatusMut({
@@ -303,9 +357,26 @@ function AdminEquipePage() {
       })
     } catch (err) {
       setActionError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de modifier le statut de ce membre.',
+        formatUserError(err, 'Impossible de modifier le statut de ce membre.'),
+      )
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleDeleteBlockedMember = async (membershipId: Id<'memberships'>) => {
+    setActionError(null)
+    setActionNotice(null)
+    setBusyKey(`delete-${membershipId}`)
+    try {
+      const res = await removeBlockedMut({ hotelId, membershipId })
+      setConfirmDeleteId(null)
+      setActionNotice(
+        `${res.deletedName} a été supprimé définitivement de l’équipe. Un nouveau code personnel sera obligatoire pour le réinviter.`,
+      )
+    } catch (err) {
+      setActionError(
+        formatUserError(err, 'Impossible de supprimer ce membre bloqué.'),
       )
     } finally {
       setBusyKey(null)
@@ -322,9 +393,7 @@ function AdminEquipePage() {
       await updateRoleMut({ hotelId, membershipId, role: nextRole })
     } catch (err) {
       setActionError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de modifier le rôle de ce membre.',
+        formatUserError(err, 'Impossible de modifier le rôle de ce membre.'),
       )
     } finally {
       setBusyKey(null)
@@ -370,9 +439,10 @@ function AdminEquipePage() {
         </h1>
         <p className="mt-1.5 max-w-[70ch] text-sm leading-relaxed text-[#57534e]">
           1) L’adresse privée change automatiquement tous les 7 jours (avec 1
-          heure de transition avant la 404). 2) Tout nouvel employé doit saisir
-          un code personnel à usage unique généré ci-dessous pour rejoindre
-          l’équipe.
+          heure de transition avant la 404) et est envoyée par mail à la
+          direction ainsi qu’à tous les membres actifs. 2) Tout nouvel employé
+          doit saisir un code personnel à usage unique généré ci-dessous pour
+          rejoindre l’équipe.
         </p>
       </div>
 
@@ -401,8 +471,8 @@ function AdminEquipePage() {
       {/* Encart temporaire affichant 1 seule fois le code personnel fraîchement généré */}
       {freshInvite && (
         <section className="border-2 border-[#b45309] bg-amber-50 p-6 text-[#181513]">
-          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
-            <div className="space-y-2">
+          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
+            <div className="space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#b45309]">
                 <CheckCircle2 className="h-4 w-4" />
                 <span>
@@ -425,15 +495,56 @@ function AdminEquipePage() {
                 </span>
               </div>
               <p className="text-xs text-[#57534e]">
-                Envoyez ce code avec le lien actif à l’employé. Dès qu’il aura
-                créé son compte et saisi ce code, sa fiche apparaîtra reliée à
-                ce code dans « Membres de l’équipe ».
+                Envoyez ce code avec le lien actif à l’employé (WhatsApp, copie
+                ou email). Dès qu’il aura créé son compte et validé son code, sa
+                fiche apparaîtra dans « Membres de l’équipe ».
               </p>
+
+              {/* Envoi direct du code personnel par email */}
+              <form
+                className="flex flex-col gap-2 border-t border-amber-200/80 pt-3 sm:flex-row sm:items-center"
+                onSubmit={handleSendFreshInviteEmail}
+              >
+                <div className="relative flex-1 sm:max-w-xs">
+                  <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#57534e]" />
+                  <input
+                    aria-label="Adresse email de l’employé"
+                    className="h-11 w-full rounded-none border border-stone-300 bg-white pr-3 pl-9 text-xs text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:outline-none"
+                    onChange={(e) => setFreshInviteEmailDraft(e.target.value)}
+                    placeholder="email.employe@gmail.com"
+                    required
+                    type="email"
+                    value={freshInviteEmailDraft}
+                  />
+                </div>
+                <Button
+                  className="h-11"
+                  disabled={busyKey === 'send-fresh-invite-email'}
+                  size="sm"
+                  type="submit"
+                  variant="terracotta"
+                >
+                  <Send className="mr-1.5 h-3.5 w-3.5" />
+                  <span>
+                    {busyKey === 'send-fresh-invite-email'
+                      ? 'Envoi en cours...'
+                      : freshInvite.emailSentTo
+                        ? 'Renvoyer par mail'
+                        : 'Envoyer par mail'}
+                  </span>
+                </Button>
+                {freshInvite.emailSentTo && (
+                  <span className="inline-flex items-center gap-1.5 border border-[#047857]/30 bg-emerald-50 px-2.5 py-1.5 text-xs text-[#047857]">
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Envoyé à {freshInvite.emailSentTo}</span>
+                  </span>
+                )}
+              </form>
             </div>
 
             <div className="flex flex-wrap gap-2.5">
               <Button
-                className="h-11"
+                className="h-11 bg-white"
                 onClick={() =>
                   void handleCopy(
                     'fresh-invite',
@@ -471,7 +582,10 @@ function AdminEquipePage() {
 
               <button
                 className="h-11 cursor-pointer border border-stone-300 bg-white px-3.5 text-xs text-[#57534e] hover:text-[#181513]"
-                onClick={() => setFreshInvite(null)}
+                onClick={() => {
+                  setFreshInvite(null)
+                  setFreshInviteEmailDraft('')
+                }}
                 type="button"
               >
                 Fermer
@@ -532,7 +646,7 @@ function AdminEquipePage() {
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Mail className="h-4 w-4 text-[#fcd34d]" />
                   <span>
-                    Email destinataire (direction uniquement) :{' '}
+                    Email direction :{' '}
                     <strong className="text-white">
                       {overview.ownerSecurityEmail}
                     </strong>
@@ -579,6 +693,18 @@ function AdminEquipePage() {
                   </button>
                 </form>
               )}
+
+              <p className="text-xs text-stone-200">
+                Diffusion automatique par mail :{' '}
+                <strong className="text-[#fcd34d] tabular-nums">
+                  {overview.activeEmailRecipients.length} membre
+                  {overview.activeEmailRecipients.length > 1 ? 's' : ''} actif
+                  {overview.activeEmailRecipients.length > 1 ? 's' : ''}
+                </strong>{' '}
+                <span className="text-stone-400">
+                  (direction + équipe active · les comptes bloqués sont exclus)
+                </span>
+              </p>
 
               <p className="text-xs text-stone-300">
                 Dernier envoi email :{' '}
@@ -641,7 +767,7 @@ function AdminEquipePage() {
               variant="outline"
             >
               <Send className="mr-1.5 h-3.5 w-3.5" />
-              <span>Renvoyer par mail</span>
+              <span>Envoyer à l’équipe par mail</span>
             </Button>
 
             <Button
@@ -684,7 +810,7 @@ function AdminEquipePage() {
           className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-12"
           onSubmit={handleCreateInvite}
         >
-          <div className="sm:col-span-5">
+          <div className="sm:col-span-4">
             <label
               className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]"
               htmlFor="invite-employee-label"
@@ -702,7 +828,24 @@ function AdminEquipePage() {
             />
           </div>
 
-          <div className="sm:col-span-4">
+          <div className="sm:col-span-3">
+            <label
+              className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]"
+              htmlFor="invite-employee-email"
+            >
+              Email employé (optionnel)
+            </label>
+            <input
+              className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
+              id="invite-employee-email"
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder="aminata@gmail.com"
+              type="email"
+              value={inviteEmail}
+            />
+          </div>
+
+          <div className="sm:col-span-2">
             <label
               className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]"
               htmlFor="invite-employee-role"
@@ -710,7 +853,7 @@ function AdminEquipePage() {
               Rôle attribué
             </label>
             <select
-              className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+              className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
               id="invite-employee-role"
               onChange={(e) =>
                 setInviteRole(e.target.value as 'receptionist' | 'manager')
@@ -763,6 +906,17 @@ function AdminEquipePage() {
                       <span className="tabular-nums">
                         · Expire le {formatFrDate(invite.expiresAt)}
                       </span>
+                      {invite.emailSentTo && invite.emailStatus === 'sent' && (
+                        <span className="inline-flex items-center gap-1 text-[#047857]">
+                          <Mail className="h-3 w-3" />
+                          <span>Envoyé à {invite.emailSentTo}</span>
+                        </span>
+                      )}
+                      {invite.emailSentTo && invite.emailStatus === 'failed' && (
+                        <span className="text-[#9f1239]">
+                          · Échec mail ({invite.emailSentTo})
+                        </span>
+                      )}
                     </div>
                   </div>
                   <button
@@ -976,18 +1130,67 @@ function AdminEquipePage() {
                             <Ban className="h-3.5 w-3.5" />
                             <span>Bloquer l’accès</span>
                           </button>
+                        ) : confirmDeleteId === member.membershipId ? (
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            <button
+                              className="inline-flex h-10 cursor-pointer items-center gap-1.5 bg-[#9f1239] px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#881337] disabled:opacity-60"
+                              disabled={
+                                busyKey === `delete-${member.membershipId}`
+                              }
+                              onClick={() =>
+                                void handleDeleteBlockedMember(
+                                  member.membershipId,
+                                )
+                              }
+                              type="button"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>
+                                {busyKey === `delete-${member.membershipId}`
+                                  ? 'Suppression...'
+                                  : 'Confirmer'}
+                              </span>
+                            </button>
+                            <button
+                              className="inline-flex h-10 cursor-pointer items-center border border-stone-300 bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#57534e] hover:text-[#181513]"
+                              onClick={() => setConfirmDeleteId(null)}
+                              type="button"
+                            >
+                              Annuler
+                            </button>
+                          </div>
                         ) : (
-                          <button
-                            className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-[#047857] bg-white px-3.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#047857] transition-colors hover:bg-[#047857] hover:text-white disabled:opacity-60"
-                            disabled={busyKey === `member-${member.membershipId}`}
-                            onClick={() =>
-                              void handleToggleMember(member.membershipId, true)
-                            }
-                            type="button"
-                          >
-                            <UserCheck className="h-3.5 w-3.5" />
-                            <span>Réactiver</span>
-                          </button>
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            <button
+                              className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-[#047857] bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#047857] transition-colors hover:bg-[#047857] hover:text-white disabled:opacity-60"
+                              disabled={
+                                busyKey === `member-${member.membershipId}`
+                              }
+                              onClick={() =>
+                                void handleToggleMember(
+                                  member.membershipId,
+                                  true,
+                                )
+                              }
+                              type="button"
+                            >
+                              <UserCheck className="h-3.5 w-3.5" />
+                              <span>Réactiver</span>
+                            </button>
+                            <button
+                              className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-rose-300 bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239] transition-colors hover:bg-[#9f1239] hover:text-white disabled:opacity-60"
+                              disabled={
+                                busyKey === `delete-${member.membershipId}`
+                              }
+                              onClick={() =>
+                                setConfirmDeleteId(member.membershipId)
+                              }
+                              type="button"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Supprimer</span>
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>

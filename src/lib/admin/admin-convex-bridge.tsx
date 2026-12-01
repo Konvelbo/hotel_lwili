@@ -11,6 +11,7 @@ import {
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { AdminPortalNotFound } from '@/components/admin/AdminPortalNotFound'
+import { formatUserError } from '@/lib/format-error'
 import {
   registerConvexAdminHandlers,
   syncAdminStoreFromConvex,
@@ -131,9 +132,10 @@ export function AdminConvexBridge({
       .catch((err) => {
         bootstrappedRef.current = false
         setBootstrapError(
-          err instanceof Error
-            ? err.message
-            : 'Impossible d’initialiser le compte propriétaire.',
+          formatUserError(
+            err,
+            'Impossible d’initialiser le compte propriétaire.',
+          ),
         )
       })
   }, [
@@ -464,7 +466,11 @@ export function AdminConvexBridge({
         })
       },
       async rotateAdminPortalSlug() {
-        const res = await rotateSlugMut({ hotelId })
+        const res = await rotateSlugMut({
+          hotelId,
+          portalBaseUrl:
+            typeof window !== 'undefined' ? window.location.origin : undefined,
+        })
         return res.newAdminPortalSlug
       },
     })
@@ -511,9 +517,10 @@ export function AdminConvexBridge({
       setInviteCodeInput('')
     } catch (err) {
       setProfileError(
-        err instanceof Error
-          ? err.message
-          : 'Code invalide ou expiré. Contactez la direction.',
+        formatUserError(
+          err,
+          'Code invalide ou expiré. Contactez la direction.',
+        ),
       )
     } finally {
       setProfileSubmitting(false)
@@ -580,7 +587,7 @@ export function AdminConvexBridge({
           </p>
           <button
             className="mt-6 inline-flex h-11 cursor-pointer items-center gap-2 border border-stone-300 px-5 text-xs font-medium uppercase tracking-[0.1em] text-[#181513] hover:bg-[#faf8f5]"
-            onClick={() => void signOut()}
+            onClick={() => void signOut({ redirectUrl: `/${portalSlug}/admin` })}
             type="button"
           >
             <LogOut className="h-4 w-4" />
@@ -609,7 +616,7 @@ export function AdminConvexBridge({
           </p>
           <button
             className="mt-7 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 border border-[#181513] bg-[#181513] px-4 text-xs font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-stone-800"
-            onClick={() => void signOut()}
+            onClick={() => void signOut({ redirectUrl: `/${portalSlug}/admin` })}
             type="button"
           >
             <LogOut className="h-4 w-4" />
@@ -729,7 +736,7 @@ export function AdminConvexBridge({
 
             <button
               className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 border border-stone-300 px-4 text-xs font-medium uppercase tracking-[0.1em] text-[#57534e] transition-colors hover:border-[#181513] hover:text-[#181513]"
-              onClick={() => void signOut()}
+              onClick={() => void signOut({ redirectUrl: `/${portalSlug}/admin` })}
               type="button"
             >
               <LogOut className="h-3.5 w-3.5" />

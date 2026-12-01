@@ -232,16 +232,184 @@ function formatFrDateTime(ts: number): string {
   }
 }
 
+function resolveSafeBaseUrl(portalBaseUrl?: string): string {
+  const fromClient = portalBaseUrl?.trim() || ''
+  if (/^https?:\/\/[^\s/]+/i.test(fromClient)) {
+    return fromClient.replace(/\/+$/, '')
+  }
+  return (process.env.PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '')
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+/**
+ * Met à jour le statut d'envoi email sur un code personnel d'invitation employé.
+ */
+export const recordEmployeeInviteEmailStatus = internalMutation({
+  args: {
+    codeId: v.id('staffAccessCodes'),
+    recipient: v.string(),
+    status: v.union(v.literal('queued'), v.literal('sent'), v.literal('failed')),
+    errorText: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.codeId, {
+      emailSentTo: args.recipient,
+      emailStatus: args.status,
+      emailSentAt: args.status === 'sent' ? Date.now() : undefined,
+      emailError: args.errorText,
+    })
+  },
+})
+
+/**
+ * Envoie par email (Resend) un code personnel d'activation employé + lien portail actif
+ * avec les 5 étapes complètes d'activation.
+ */
+export const sendEmployeeInviteCodeEmail = internalAction({
+  args: {
+    hotelId: v.id('hotels'),
+    codeId: v.id('staffAccessCodes'),
+    hotelName: v.string(),
+    employeeLabel: v.string(),
+    roleGranted: v.union(v.literal('receptionist'), v.literal('manager')),
+    plainCode: v.string(),
+    portalSlug: v.string(),
+    portalBaseUrl: v.optional(v.string()),
+    recipientEmail: v.string(),
+    expiresAt: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const apiKey = process.env.RESEND_API_KEY
+    const fromAddress =
+      process.env.RESEND_FROM_EMAIL || `${args.hotelName} <onboarding@resend.dev>`
+    const siteBase = resolveSafeBaseUrl(args.portalBaseUrl)
+    const portalPath = `/${args.portalSlug}/admin`
+    const portalDisplayUrl = siteBase ? `${siteBase}${portalPath}` : portalPath
+    const expiryLabel = formatFrDateTime(args.expiresAt)
+    const roleLabel =
+      args.roleGranted === 'manager'
+        ? 'Gérant / Propriétaire'
+        : 'Réceptionniste'
+
+    if (!apiKey) {
+      const err = 'RESEND_API_KEY non configuré sur Convex.'
+      await ctx.runMutation(
+        internal.notifications.recordEmployeeInviteEmailStatus,
+        {
+          codeId: args.codeId,
+          recipient: args.recipientEmail,
+          status: 'queued',
+          errorText: err,
+        },
+      )
+      await ctx.runMutation(internal.notifications.logNotification, {
+        hotelId: args.hotelId,
+        channel: 'email',
+        recipient: args.recipientEmail,
+        eventKey: 'staff_invite_code_email',
+        status: 'queued',
+        errorText: err,
+      })
+      return
+    }
+
+    const safeHotel = escapeHtml(args.hotelName)
+    const safeLabel = escapeHtml(args.employeeLabel)
+    const safeCode = escapeHtml(args.plainCode)
+    const safeUrl = escapeHtml(portalDisplayUrl)
+
+    const res = await sendViaResend({
+      apiKey,
+      from: fromAddress,
+      to: args.recipientEmail,
+      subject: `[Accès Équipe] Votre code personnel — ${args.hotelName}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #181513; max-width: 600px; margin: 0 auto; border: 1px solid #d6d3d1; background: #ffffff;">
+          <div style="background: #141210; color: #ffffff; padding: 24px 28px; border-bottom: 2px solid #b45309;">
+            <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #fcd34d; margin: 0 0 6px;">${safeHotel} · Invitation Équipe</p>
+            <h1 style="font-family: Georgia, serif; font-size: 22px; font-weight: normal; margin: 0;">Votre code personnel d’accès</h1>
+          </div>
+
+          <div style="padding: 28px;">
+            <p style="font-size: 14px; color: #181513; margin: 0 0 14px; line-height: 1.6;">
+              Bonjour <strong>${safeLabel}</strong>,
+            </p>
+            <p style="font-size: 13px; color: #57534e; margin: 0 0 18px; line-height: 1.6;">
+              La direction de <strong>${safeHotel}</strong> vous a attribué un accès <strong>${roleLabel}</strong> (code à usage unique, valide jusqu’au <strong>${expiryLabel}</strong>).
+            </p>
+
+            <div style="background: #faf8f5; border: 2px solid #b45309; padding: 20px; text-align: center; margin: 20px 0;">
+              <p style="font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #b45309; margin: 0 0 8px;">Votre code personnel (usage unique)</p>
+              <p style="font-family: 'Courier New', monospace; font-size: 26px; font-weight: 700; letter-spacing: 3px; color: #181513; margin: 0;">${safeCode}</p>
+              <p style="font-size: 12px; color: #57534e; margin: 10px 0 0;">Expire le <strong>${expiryLabel}</strong> (heure de Ouagadougou)</p>
+            </div>
+
+            <div style="background: #faf8f5; border: 1px solid #e7e5e4; padding: 16px 18px; margin: 20px 0;">
+              <p style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #57534e; margin: 0 0 10px; font-weight: 600;">Étapes pour activer votre accès</p>
+              <ol style="margin: 0; padding-left: 18px; font-size: 13px; color: #181513; line-height: 1.8;">
+                <li>Ouvrez le portail privé : <span style="font-family: 'Courier New', monospace; color: #b45309;">${safeUrl}</span></li>
+                <li>Cliquez sur <strong>« Créer un compte »</strong> (Email + Mot de passe)</li>
+                <li>Saisissez votre code personnel : <strong>${safeCode}</strong></li>
+                <li>Saisissez votre <strong>nom au complet</strong></li>
+                <li>Entrez votre <strong>numéro de téléphone</strong> puis validez</li>
+              </ol>
+            </div>
+
+            ${
+              siteBase
+                ? `<p style="text-align: center; margin: 22px 0;"><a href="${safeUrl}" style="display: inline-block; background: #b45309; color: #ffffff; text-decoration: none; padding: 13px 26px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; font-weight: 600;">Ouvrir le portail admin</a></p>`
+                : ''
+            }
+
+            <p style="font-size: 12px; color: #57534e; margin: 18px 0 0; line-height: 1.5;">
+              Ce code est strictement nominatif et ne peut être utilisé qu’une seule fois. Ne le partagez pas.
+            </p>
+          </div>
+        </div>
+      `,
+    })
+
+    await ctx.runMutation(
+      internal.notifications.recordEmployeeInviteEmailStatus,
+      {
+        codeId: args.codeId,
+        recipient: args.recipientEmail,
+        status: res.ok ? 'sent' : 'failed',
+        errorText: res.error,
+      },
+    )
+
+    await ctx.runMutation(internal.notifications.logNotification, {
+      hotelId: args.hotelId,
+      channel: 'email',
+      recipient: args.recipientEmail,
+      eventKey: 'staff_invite_code_email',
+      status: res.ok ? 'sent' : 'failed',
+      errorText: res.error,
+    })
+  },
+})
+
 /**
  * Envoie le lien secret du portail admin (`/$portalSlug/admin`, renouvelé tous les 7 jours)
- * UNIQUEMENT par email au propriétaire / chef de l'établissement via Resend.
+ * automatiquement par email à la direction ET à tous les membres actifs de l'équipe via Resend.
+ * Les membres bloqués ou supprimés ne sont jamais inclus dans `recipientEmails`.
  */
 export const sendWeeklyAdminPortalLinkEmail = internalAction({
   args: {
     hotelId: v.id('hotels'),
     hotelName: v.string(),
     portalSlug: v.string(),
+    portalBaseUrl: v.optional(v.string()),
     recipientEmail: v.string(),
+    recipientEmails: v.optional(v.array(v.string())),
     expiresAt: v.number(),
     reason: v.string(), // 'initial_setup' | 'weekly_cron' | 'manual_rotation' | 'owner_resend'
   },
@@ -249,98 +417,142 @@ export const sendWeeklyAdminPortalLinkEmail = internalAction({
     const apiKey = process.env.RESEND_API_KEY
     const fromAddress =
       process.env.RESEND_FROM_EMAIL || `${args.hotelName} <onboarding@resend.dev>`
-    const siteBase = (process.env.PUBLIC_SITE_URL || '').replace(/\/+$/, '')
+    const siteBase = resolveSafeBaseUrl(args.portalBaseUrl)
     const portalPath = `/${args.portalSlug}/admin`
     const portalDisplayUrl = siteBase ? `${siteBase}${portalPath}` : portalPath
     const expiryLabel = formatFrDateTime(args.expiresAt)
+
+    // Déduplique les destinataires actifs (direction + membres actifs)
+    const seen = new Set<string>()
+    const recipients: string[] = []
+    for (const candidate of [args.recipientEmail, ...(args.recipientEmails ?? [])]) {
+      const cleaned = candidate.trim()
+      const key = cleaned.toLowerCase()
+      if (!cleaned || !cleaned.includes('@') || seen.has(key)) continue
+      seen.add(key)
+      recipients.push(cleaned)
+    }
+
+    const summaryTarget =
+      recipients.length > 1
+        ? `${recipients.length} membres actifs (direction + équipe)`
+        : recipients[0] || args.recipientEmail
 
     const reasonLabel =
       args.reason === 'weekly_cron'
         ? 'Renouvellement automatique tous les 7 jours'
         : args.reason === 'manual_rotation'
-          ? 'Nouvelle adresse générée manuellement par la direction'
+          ? 'Nouvelle adresse générée par la direction'
           : args.reason === 'owner_resend'
-            ? 'Rappel du lien actif demandé par la direction'
+            ? 'Rappel du lien actif envoyé à toute l’équipe active'
             : 'Activation de votre adresse privée renouvelée tous les 7 jours'
 
     if (!apiKey) {
       const err = 'RESEND_API_KEY non configuré sur Convex.'
       await ctx.runMutation(internal.notifications.recordPortalEmailStatus, {
         hotelId: args.hotelId,
-        recipient: args.recipientEmail,
+        recipient: summaryTarget,
         status: 'queued',
         errorText: err,
       })
-      await ctx.runMutation(internal.notifications.logNotification, {
-        hotelId: args.hotelId,
-        channel: 'email',
-        recipient: args.recipientEmail,
-        eventKey: 'admin_weekly_portal_url',
-        status: 'queued',
-        errorText: err,
-      })
+      for (const to of recipients) {
+        await ctx.runMutation(internal.notifications.logNotification, {
+          hotelId: args.hotelId,
+          channel: 'email',
+          recipient: to,
+          eventKey: 'admin_weekly_portal_url',
+          status: 'queued',
+          errorText: err,
+        })
+      }
       return
     }
 
-    const whatsappReadyText = `Bonjour l’équipe ${args.hotelName}, voici le lien d’accès admin valide jusqu’au ${expiryLabel} : ${portalDisplayUrl} (l’ancien lien n’est plus actif).`
+    const safeHotel = escapeHtml(args.hotelName)
+    const safeUrl = escapeHtml(portalDisplayUrl)
+    const whatsappReadyText = `Bonjour l’équipe ${args.hotelName}, voici le lien d’accès admin valide jusqu’au ${expiryLabel} : ${portalDisplayUrl} (l’ancien lien bascule en 404 après 1 heure).`
 
-    const res = await sendViaResend({
-      apiKey,
-      from: fromAddress,
-      to: args.recipientEmail,
-      subject: `[Accès 7j] Nouveau lien portail admin — ${args.hotelName}`,
-      html: `
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #181513; max-width: 600px; margin: 0 auto; border: 1px solid #d6d3d1; background: #ffffff;">
-          <div style="background: #141210; color: #ffffff; padding: 24px 28px; border-bottom: 2px solid #b45309;">
-            <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #fcd34d; margin: 0 0 6px;">${args.hotelName} · Portail Privé</p>
-            <h1 style="font-family: Georgia, serif; font-size: 22px; font-weight: normal; margin: 0;">Votre lien d’accès admin (valide 7 jours)</h1>
-          </div>
+    let sentCount = 0
+    const failedErrors: string[] = []
 
-          <div style="padding: 28px;">
-            <p style="font-size: 13px; color: #57534e; margin: 0 0 18px; line-height: 1.6;">
-              <strong>Motif :</strong> ${reasonLabel}.<br />
-              Ce lien est envoyé <strong>exclusivement à la direction</strong>. L’adresse précédente renvoie désormais une page 404 « Page introuvable ». Transférez ce lien aux employés autorisés (ex. sur WhatsApp).
-            </p>
+    for (let i = 0; i < recipients.length; i += 1) {
+      const to = recipients[i]
+      // Espace légèrement les envois multiples pour respecter le débit Resend
+      if (i > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 450))
+      }
 
-            <div style="background: #faf8f5; border: 1px solid #181513; padding: 20px; text-align: center; margin: 20px 0;">
-              <p style="font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #b45309; margin: 0 0 8px;">Code d’URL actif</p>
-              <p style="font-family: 'Courier New', monospace; font-size: 22px; font-weight: 700; letter-spacing: 1px; color: #181513; margin: 0;">${portalDisplayUrl}</p>
-              <p style="font-size: 12px; color: #57534e; margin: 10px 0 0;">Valide jusqu’au <strong>${expiryLabel}</strong> (heure de Ouagadougou)</p>
+      const res = await sendViaResend({
+        apiKey,
+        from: fromAddress,
+        to,
+        subject: `[Accès 7j] Lien portail admin — ${args.hotelName}`,
+        html: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #181513; max-width: 600px; margin: 0 auto; border: 1px solid #d6d3d1; background: #ffffff;">
+            <div style="background: #141210; color: #ffffff; padding: 24px 28px; border-bottom: 2px solid #b45309;">
+              <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #fcd34d; margin: 0 0 6px;">${safeHotel} · Portail Privé</p>
+              <h1 style="font-family: Georgia, serif; font-size: 22px; font-weight: normal; margin: 0;">Adresse privée active du portail admin (7 jours)</h1>
             </div>
 
-            ${
-              siteBase
-                ? `<p style="text-align: center; margin: 18px 0;"><a href="${portalDisplayUrl}" style="display: inline-block; background: #b45309; color: #ffffff; text-decoration: none; padding: 12px 24px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase;">Ouvrir le portail admin</a></p>`
-                : ''
-            }
+            <div style="padding: 28px;">
+              <p style="font-size: 13px; color: #57534e; margin: 0 0 18px; line-height: 1.6;">
+                <strong>Motif :</strong> ${reasonLabel}.<br />
+                Ce lien est envoyé automatiquement à <strong>la direction et à tous les membres actifs de l’équipe</strong>. L’ancienne adresse reste accessible pendant <strong>1 heure de transition</strong> avant de basculer en 404 « Page introuvable ».
+              </p>
 
-            <div style="background: #faf8f5; border: 1px solid #e7e5e4; padding: 14px 16px; margin: 20px 0;">
-              <p style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #57534e; margin: 0 0 6px;">Message prêt à transférer à votre équipe (WhatsApp)</p>
-              <p style="font-size: 13px; color: #181513; margin: 0; line-height: 1.5;">${whatsappReadyText}</p>
+              <div style="background: #faf8f5; border: 1px solid #181513; padding: 20px; text-align: center; margin: 20px 0;">
+                <p style="font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #b45309; margin: 0 0 8px;">Adresse privée active</p>
+                <p style="font-family: 'Courier New', monospace; font-size: 20px; font-weight: 700; letter-spacing: 0.5px; color: #181513; margin: 0; word-break: break-all;">${safeUrl}</p>
+                <p style="font-size: 12px; color: #57534e; margin: 10px 0 0;">Valide jusqu’au <strong>${expiryLabel}</strong> (heure de Ouagadougou)</p>
+              </div>
+
+              ${
+                siteBase
+                  ? `<p style="text-align: center; margin: 18px 0;"><a href="${safeUrl}" style="display: inline-block; background: #b45309; color: #ffffff; text-decoration: none; padding: 12px 24px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase;">Ouvrir le portail admin</a></p>`
+                  : ''
+              }
+
+              <div style="background: #faf8f5; border: 1px solid #e7e5e4; padding: 14px 16px; margin: 20px 0;">
+                <p style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #57534e; margin: 0 0 6px;">Rappel rapide (WhatsApp)</p>
+                <p style="font-size: 13px; color: #181513; margin: 0; line-height: 1.5;">${escapeHtml(whatsappReadyText)}</p>
+              </div>
+
+              <p style="font-size: 12px; color: #57534e; margin: 20px 0 0; line-height: 1.5;">
+                Les comptes déjà actifs accèdent directement au portail via cette adresse. Les comptes bloqués ou supprimés par la direction ne reçoivent pas ce lien et restent bloqués.
+              </p>
             </div>
-
-            <p style="font-size: 12px; color: #57534e; margin: 20px 0 0; line-height: 1.5;">
-              Les comptes déjà actifs (propriétaire et employés) accèdent directement à l’admin via ce lien. Un employé bloqué dans l’onglet <strong>Équipe</strong> reste bloqué même avec ce lien.
-            </p>
           </div>
-        </div>
-      `,
-    })
+        `,
+      })
+
+      if (res.ok) {
+        sentCount += 1
+      } else {
+        failedErrors.push(`${to}: ${res.error || 'échec Resend'}`)
+      }
+
+      await ctx.runMutation(internal.notifications.logNotification, {
+        hotelId: args.hotelId,
+        channel: 'email',
+        recipient: to,
+        eventKey: 'admin_weekly_portal_url',
+        status: res.ok ? 'sent' : 'failed',
+        errorText: res.error,
+      })
+    }
+
+    const finalStatus = sentCount > 0 ? 'sent' : 'failed'
+    const finalSummary =
+      sentCount > 1
+        ? `${sentCount}/${recipients.length} membres actifs`
+        : summaryTarget
 
     await ctx.runMutation(internal.notifications.recordPortalEmailStatus, {
       hotelId: args.hotelId,
-      recipient: args.recipientEmail,
-      status: res.ok ? 'sent' : 'failed',
-      errorText: res.error,
-    })
-
-    await ctx.runMutation(internal.notifications.logNotification, {
-      hotelId: args.hotelId,
-      channel: 'email',
-      recipient: args.recipientEmail,
-      eventKey: 'admin_weekly_portal_url',
-      status: res.ok ? 'sent' : 'failed',
-      errorText: res.error,
+      recipient: finalSummary,
+      status: finalStatus,
+      errorText:
+        failedErrors.length > 0 ? failedErrors.join(' | ').slice(0, 240) : undefined,
     })
   },
 })

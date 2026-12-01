@@ -1,4 +1,4 @@
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { mutation, query } from './_generated/server'
 import { internal } from './_generated/api'
 import {
@@ -8,6 +8,7 @@ import {
 } from './lib/auth'
 import { recordAuditLog } from './lib/audit'
 import { generateAdminPortalSlug } from './lib/booking/bookingCode'
+import { resolveActivePortalRecipients } from './team'
 
 /**
  * Résout un portail admin discret (Variante B : `/$portalSlug/admin`),
@@ -43,12 +44,12 @@ export const ensureFirstHotelManager = mutation({
   handler: async (ctx, { portalSlug }) => {
     const identity = await ctx.auth.getUserIdentity()
     if (!identity) {
-      throw new Error('Authentification Clerk requise.')
+      throw new ConvexError('Authentification Clerk requise.')
     }
 
     const hotel = await resolveHotelByAdminPortalSlug(ctx, portalSlug)
     if (!hotel) {
-      throw new Error('Portail établissement invalide.')
+      throw new ConvexError('Portail établissement invalide.')
     }
 
     const now = Date.now()
@@ -64,7 +65,7 @@ export const ensureFirstHotelManager = mutation({
         .collect()
 
       if (existingMemberships.length > 0) {
-        throw new Error(
+        throw new ConvexError(
           'Accès refusé : un gérant est déjà configuré pour cet établissement. Demandez une invitation.',
         )
       }
@@ -93,7 +94,7 @@ export const ensureFirstHotelManager = mutation({
 
     if (membership) {
       if (!membership.isActive) {
-        throw new Error('Votre accès à cet établissement a été désactivé.')
+        throw new ConvexError('Votre accès à cet établissement a été désactivé.')
       }
       return { ok: true, hotelId: hotel._id, role: membership.role }
     }
@@ -104,7 +105,7 @@ export const ensureFirstHotelManager = mutation({
       .collect()
 
     if (hotelMemberships.length > 0) {
-      throw new Error('Accès refusé à cet établissement.')
+      throw new ConvexError('Accès refusé à cet établissement.')
     }
 
     await ctx.db.insert('memberships', {
@@ -478,7 +479,7 @@ export const updateHotelSettings = mutation({
     ])
 
     const hotel = await ctx.db.get(args.hotelId)
-    if (!hotel) throw new Error('Établissement introuvable.')
+    if (!hotel) throw new ConvexError('Établissement introuvable.')
 
     const patch: Record<string, unknown> = { updatedAt: Date.now() }
     if (args.name !== undefined) patch.name = args.name.trim()
@@ -514,22 +515,32 @@ export const updateHotelSettings = mutation({
  * par le gérant ou le super-admin (ex. en cas de départ d'un employé).
  */
 export const rotateAdminPortalSlug = mutation({
-  args: { hotelId: v.id('hotels') },
-  handler: async (ctx, { hotelId }) => {
+  args: {
+    hotelId: v.id('hotels'),
+    portalBaseUrl: v.optional(v.string()),
+  },
+  handler: async (ctx, { hotelId, portalBaseUrl }) => {
     const { user } = await requireHotelRole(ctx, hotelId, [
       'manager',
       'super_admin',
     ])
 
     const hotel = await ctx.db.get(hotelId)
-    if (!hotel) throw new Error('Établissement introuvable.')
+    if (!hotel) throw new ConvexError('Établissement introuvable.')
 
     const previousSlug = hotel.adminPortalSlug
     const nextSlug = generateAdminPortalSlug(hotel.slug)
     const now = Date.now()
     const expiresAt = now + 7 * 24 * 60 * 60 * 1000
     const previousValidUntil = now + 60 * 60 * 1000
-    const recipientEmail = (hotel.ownerSecurityEmail || hotel.email).trim()
+    const { ownerEmail, recipients } = await resolveActivePortalRecipients(
+      ctx,
+      hotel,
+    )
+    const sentToLabel =
+      recipients.length > 1
+        ? `${recipients.length} membres actifs (direction + équipe)`
+        : ownerEmail
 
     await ctx.db.patch(hotel._id, {
       adminPortalSlug: nextSlug,
@@ -537,7 +548,7 @@ export const rotateAdminPortalSlug = mutation({
       adminPortalExpiresAt: expiresAt,
       previousAdminPortalSlug: previousSlug,
       previousAdminPortalValidUntil: previousValidUntil,
-      adminPortalEmailSentTo: recipientEmail,
+      adminPortalEmailSentTo: sentToLabel,
       adminPortalEmailStatus: 'queued',
       adminPortalEmailError: undefined,
       updatedAt: now,
@@ -550,7 +561,9 @@ export const rotateAdminPortalSlug = mutation({
         hotelId: hotel._id,
         hotelName: hotel.name,
         portalSlug: nextSlug,
-        recipientEmail,
+        portalBaseUrl,
+        recipientEmail: ownerEmail,
+        recipientEmails: recipients,
         expiresAt,
         reason: 'manual_rotation',
       },
@@ -563,13 +576,18 @@ export const rotateAdminPortalSlug = mutation({
       entityId: hotel._id,
       action: 'rotate_admin_portal_slug',
       before: { adminPortalSlug: previousSlug },
-      after: { adminPortalSlug: nextSlug, recipientEmail },
+      after: {
+        adminPortalSlug: nextSlug,
+        recipientCount: recipients.length,
+        recipients,
+      },
     })
 
     return {
       newAdminPortalSlug: nextSlug,
       rotatedAt: now,
       expiresAt,
+      recipientCount: recipients.length,
     }
   },
 })
