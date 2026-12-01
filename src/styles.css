@@ -490,5 +490,22 @@ body {
   }
 }
 
+/* ==========================================================================
+   FOOTER — MOT-SYMBOLE GRAVÉ EN CREUX & RÉVÉLATIONS (STYLE TROVE)
+   ========================================================================== */
+.lwili-pressed-mark {
+  color: #e6e2da;
+  --press-shade: #00000038;
+  --press-light: #ffffff96;
+  --press-floor: #0000000b;
+  --press-lip: #ffffffe8;
+}
+
+@supports (color: color-mix(in oklab, white, black)) {
+  .lwili-pressed-mark {
+    color: color-mix(in oklab, #f2efe9, #181513 4.5%);
+  }
+}
+
 
 

@@ -1,26 +1,17 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import gsap from 'gsap'
-import {
-  ArrowUp,
-  ArrowUpRight,
-  Clock,
-  Mail,
-  MapPin,
-  MessageCircle,
-  Phone,
-} from 'lucide-react'
+import { ArrowUp, MapPin, MessageCircle } from 'lucide-react'
 import { LWILI_HOTEL_CONFIG } from '@/lib/booking/lwili-catalog'
 
 const useIsoLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
-const EXPLORE_LINKS = [
+const FOOTER_LINKS = [
   { to: '/', label: 'Accueil', exact: true },
-  { to: '/chambres', label: 'Chambres & Suites', exact: false },
-  { to: '/calendrier', label: 'Calendrier des disponibilités', exact: false },
+  { to: '/chambres', label: 'Chambres', exact: false },
+  { to: '/calendrier', label: 'Calendrier', exact: false },
   { to: '/services', label: 'Services & FAQ', exact: false },
-  { to: '/reservation', label: 'Réserver un séjour', exact: false },
   { to: '/ma-reservation', label: 'Ma réservation', exact: false },
 ] as const
 
@@ -30,64 +21,256 @@ const WHATSAPP_URL = `https://wa.me/${LWILI_HOTEL_CONFIG.whatsappPhone.replace(/
 )}`
 
 const focusRing =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300'
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]'
+
+/**
+ * Rideau de pied de page (exactement comme trove.quest) :
+ * - Mesure la hauteur réelle du contenu via ResizeObserver,
+ * - Applique `[clip-path:inset(0)]` sur le conteneur en flux et `fixed inset-x-0 bottom-0`
+ *   sur le contenu interne : au scroll, la section éditoriale au-dessus coulisse vers le haut
+ *   pour dévoiler en douceur le colophon et le grand mot-symbole gravé « LWILI HOTEL ».
+ */
+function FooterCurtain({ children }: { children: React.ReactNode }) {
+  const innerRef = useRef<HTMLDivElement>(null)
+  const [curtainHeight, setCurtainHeight] = useState<number | null>(null)
+  const [viewportHeight, setViewportHeight] = useState<number>(900)
+
+  useIsoLayoutEffect(() => {
+    const el = innerRef.current
+    if (!el) return
+
+    const syncMetrics = () => {
+      const nextH = el.offsetHeight
+      const nextVh = window.innerHeight || 900
+      setCurtainHeight((prev) => {
+        if (prev !== nextH) {
+          const win = window as unknown as {
+            __lenis?: { resize?: () => void }
+          }
+          win.__lenis?.resize?.()
+        }
+        return nextH
+      })
+      setViewportHeight(nextVh)
+    }
+
+    syncMetrics()
+    const ro = new ResizeObserver(syncMetrics)
+    ro.observe(el)
+    window.addEventListener('resize', syncMetrics, { passive: true })
+
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', syncMetrics)
+    }
+  }, [])
+
+  // Sur très petits écrans paysage où le rideau dépasse la hauteur du viewport,
+  // bascule proprement en flux normal pour ne jamais tronquer le haut du colophon.
+  const isFixedCurtain =
+    curtainHeight !== null && viewportHeight > curtainHeight + 36
+
+  return (
+    <div
+      data-curtain="true"
+      className="relative z-20 border-t border-stone-300/80 bg-[#f2efe9] [clip-path:inset(0)]"
+      style={
+        isFixedCurtain && curtainHeight !== null
+          ? { height: curtainHeight }
+          : undefined
+      }
+    >
+      <div
+        ref={innerRef}
+        className={
+          isFixedCurtain
+            ? 'fixed inset-x-0 bottom-0 bg-[#f2efe9]'
+            : 'relative w-full bg-[#f2efe9]'
+        }
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Mot-symbole monumental « LWILI HOTEL » gravé en creux (letterpress / deboss)
+ * utilisant exactement la chaîne SVG 4 passes de trove.quest :
+ * ombre interne supérieure, reflet interne inférieur, fond de cavité adouci et lèvre externe lumineuse.
+ */
+function PressedLwiliWordmark() {
+  const rawId = useId()
+  const filterId = `lwili-deboss-${rawId.replace(/:/g, '')}`
+
+  return (
+    <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10 select-none overflow-hidden">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1160 222"
+        className="lwili-pressed-mark block w-full h-auto"
+        style={{ aspectRatio: '1160 / 222' }}
+      >
+        <defs>
+          <filter
+            id={filterId}
+            x="-2%"
+            y="-8%"
+            width="104%"
+            height="116%"
+            colorInterpolationFilters="sRGB"
+          >
+            {/* 1. Ombre interne supérieure (arête gravée) */}
+            <feOffset in="SourceAlpha" dy="1.8" result="down" />
+            <feGaussianBlur in="down" stdDeviation="1.1" result="downSoft" />
+            <feComposite
+              in="SourceAlpha"
+              in2="downSoft"
+              operator="out"
+              result="topBand"
+            />
+            <feFlood
+              style={{ floodColor: 'var(--press-shade)' }}
+              result="shadeInk"
+            />
+            <feComposite
+              in="shadeInk"
+              in2="topBand"
+              operator="in"
+              result="innerShade"
+            />
+
+            {/* 2. Reflet interne inférieur (biseau accrochant la lumière) */}
+            <feOffset in="SourceAlpha" dy="-1.0" result="up" />
+            <feGaussianBlur in="up" stdDeviation="0.65" result="upSoft" />
+            <feComposite
+              in="SourceAlpha"
+              in2="upSoft"
+              operator="out"
+              result="bottomBand"
+            />
+            <feFlood
+              style={{ floodColor: 'var(--press-light)' }}
+              result="lightInk"
+            />
+            <feComposite
+              in="lightInk"
+              in2="bottomBand"
+              operator="in"
+              result="innerLight"
+            />
+
+            {/* 3. Profondeur de cavité adoucie */}
+            <feOffset in="SourceAlpha" dy="5.0" result="deep" />
+            <feGaussianBlur in="deep" stdDeviation="3.4" result="deepSoft" />
+            <feComposite
+              in="SourceAlpha"
+              in2="deepSoft"
+              operator="out"
+              result="floorBand"
+            />
+            <feFlood
+              style={{ floodColor: 'var(--press-floor)' }}
+              result="floorInk"
+            />
+            <feComposite
+              in="floorInk"
+              in2="floorBand"
+              operator="in"
+              result="floor"
+            />
+
+            {/* 4. Lèvre externe claire sur le bord inférieur du papier/pierre */}
+            <feOffset in="SourceAlpha" dy="1.05" result="lipDown" />
+            <feComposite
+              in="lipDown"
+              in2="SourceAlpha"
+              operator="out"
+              result="lipBand"
+            />
+            <feFlood
+              style={{ floodColor: 'var(--press-lip)' }}
+              result="lipInk"
+            />
+            <feComposite
+              in="lipInk"
+              in2="lipBand"
+              operator="in"
+              result="lip"
+            />
+
+            <feMerge>
+              <feMergeNode in="lip" />
+              <feMergeNode in="SourceGraphic" />
+              <feMergeNode in="floor" />
+              <feMergeNode in="innerShade" />
+              <feMergeNode in="innerLight" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        <g filter={`url(#${filterId})`}>
+          <text
+            x="580"
+            y="214"
+            textAnchor="middle"
+            transform="translate(580 214) scale(0.84 1.32) translate(-580 -214)"
+            fill="currentColor"
+            style={{
+              fontFamily:
+                '"Lora", "Lora Fallback", Georgia, "Times New Roman", serif',
+              fontWeight: 600,
+              fontSize: '216px',
+              letterSpacing: '-0.03em',
+              wordSpacing: '-0.08em',
+            }}
+          >
+            LWILI HOTEL
+          </text>
+        </g>
+      </svg>
+    </div>
+  )
+}
 
 export const Footer = () => {
   const year = new Date().getFullYear()
-  const footerRef = useRef<HTMLElement>(null)
+  const inviteRef = useRef<HTMLElement>(null)
   const topBtnArrowRef = useRef<SVGSVGElement>(null)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
+  // Révélation éditoriale identique à trove.quest :
+  // 1) filet supérieur scaleX(0 → 1) depuis la gauche,
+  // 2) titre display montant à 80ms,
+  // 3) texte d'invitation + CTA montant à 180ms (rejoué si l'on remonte au-dessus).
   useIsoLayoutEffect(() => {
-    const root = footerRef.current
+    const root = inviteRef.current
     if (!root) return
 
     let tl: gsap.core.Timeline | null = null
 
     const ctx = gsap.context(() => {
-      const topRule = root.querySelector<HTMLElement>('[data-footer-top-rule]')
-      const dividerRules = root.querySelectorAll<HTMLElement>(
-        '[data-footer-h-rule]',
-      )
-      const colDividers = root.querySelectorAll<HTMLElement>(
-        '[data-footer-v-rule]',
-      )
-      const headline = root.querySelector<HTMLElement>('[data-footer-headline]')
-      const ctas = root.querySelectorAll<HTMLElement>('[data-footer-cta]')
-      const cols = root.querySelectorAll<HTMLElement>('[data-footer-col]')
-      const wordmark = root.querySelector<HTMLElement>('[data-footer-wordmark]')
-      const bottomItems = root.querySelectorAll<HTMLElement>(
-        '[data-footer-bottom]',
-      )
+      const rule = root.querySelector<HTMLElement>('[data-footer-rule]')
+      const head = root.querySelector<HTMLElement>('[data-footer-head]')
+      const body = root.querySelector<HTMLElement>('[data-footer-body]')
 
-      const allTargets = [
-        topRule,
-        headline,
-        ...Array.from(ctas),
-        ...Array.from(dividerRules),
-        ...Array.from(colDividers),
-        ...Array.from(cols),
-        wordmark,
-        ...Array.from(bottomItems),
-      ].filter(Boolean) as HTMLElement[]
-
-      gsap.set(allTargets, { willChange: 'transform, opacity' })
+      const targets = [rule, head, body].filter(Boolean) as HTMLElement[]
+      gsap.set(targets, { willChange: 'transform, opacity' })
 
       tl = gsap.timeline({
         paused: true,
         onComplete: () => {
-          gsap.set(allTargets, { clearProps: 'willChange' })
+          gsap.set(targets, { clearProps: 'willChange' })
         },
       })
 
-      // 1. Trait architectural supérieur terre cuite & or qui se trace de gauche à droite
-      if (topRule) {
+      if (rule) {
         tl.from(
-          topRule,
+          rule,
           {
             scaleX: 0,
             transformOrigin: 'left center',
-            duration: 0.42,
+            duration: 0.72,
             ease: 'power3.out',
             force3D: true,
           },
@@ -95,29 +278,13 @@ export const Footer = () => {
         )
       }
 
-      // 2. Titre éditorial émergeant derrière son masque horizontal + boutons d'action
-      if (headline) {
+      if (head) {
         tl.from(
-          headline,
+          head,
           {
-            yPercent: 105,
+            y: 16,
             opacity: 0,
-            duration: 0.38,
-            ease: 'power3.out',
-            force3D: true,
-          },
-          0.04,
-        )
-      }
-
-      if (ctas.length > 0) {
-        tl.from(
-          ctas,
-          {
-            y: 20,
-            opacity: 0,
-            duration: 0.35,
-            stagger: 0.04,
+            duration: 0.56,
             ease: 'power3.out',
             force3D: true,
           },
@@ -125,89 +292,25 @@ export const Footer = () => {
         )
       }
 
-      // 3. Filets structurels horizontaux et verticaux + cadence des 4 colonnes
-      if (dividerRules.length > 0) {
+      if (body) {
         tl.from(
-          dividerRules,
-          {
-            scaleX: 0,
-            transformOrigin: 'left center',
-            duration: 0.4,
-            stagger: 0.045,
-            ease: 'power2.inOut',
-            force3D: true,
-          },
-          0.09,
-        )
-      }
-
-      if (colDividers.length > 0) {
-        tl.from(
-          colDividers,
-          {
-            scaleY: 0,
-            transformOrigin: 'top center',
-            duration: 0.36,
-            stagger: 0.035,
-            ease: 'power2.inOut',
-            force3D: true,
-          },
-          0.1,
-        )
-      }
-
-      if (cols.length > 0) {
-        tl.from(
-          cols,
-          {
-            y: 22,
-            opacity: 0,
-            duration: 0.36,
-            stagger: 0.035,
-            ease: 'power3.out',
-            force3D: true,
-          },
-          0.11,
-        )
-      }
-
-      // 4. Moment focal : signature monumentale « Hôtel Lwili » jaillissant de son masque
-      if (wordmark) {
-        tl.from(
-          wordmark,
-          {
-            yPercent: 108,
-            opacity: 0,
-            duration: 0.42,
-            ease: 'power3.out',
-            force3D: true,
-          },
-          0.16,
-        )
-      }
-
-      if (bottomItems.length > 0) {
-        tl.from(
-          bottomItems,
+          body,
           {
             y: 12,
             opacity: 0,
-            duration: 0.32,
-            stagger: 0.035,
-            ease: 'power2.out',
+            duration: 0.48,
+            ease: 'power3.out',
             force3D: true,
           },
-          0.22,
+          0.18,
         )
       }
     }, root)
 
-    // Déclenchement temps réel par IntersectionObserver (immunisé contre les hauteurs
-    // dynamiques Convex / parallax / accordéons FAQ) : play à l'entrée, reverse si remonté hors écran
     const syncVisibility = () => {
       if (!tl) return
       const rect = root.getBoundingClientRect()
-      if (rect.top < window.innerHeight * 0.94 && rect.bottom > 0) {
+      if (rect.top < window.innerHeight * 0.9 && rect.bottom > 0) {
         tl.play()
       } else if (rect.top >= window.innerHeight) {
         tl.reverse()
@@ -225,7 +328,7 @@ export const Footer = () => {
           tl.reverse()
         }
       },
-      { threshold: 0.05 },
+      { rootMargin: '0px 0px -10% 0px', threshold: 0 },
     )
     observer.observe(root)
     syncVisibility()
@@ -240,8 +343,8 @@ export const Footer = () => {
     const arrow = topBtnArrowRef.current
     if (!arrow) return
     gsap.to(arrow, {
-      y: active ? -3 : 0,
-      duration: 0.22,
+      y: active ? -2.5 : 0,
+      duration: 0.2,
       ease: 'power1.inOut',
       overwrite: 'auto',
       force3D: true,
@@ -258,289 +361,158 @@ export const Footer = () => {
       }
     }
     if (win.__lenis) {
-      win.__lenis.scrollTo(0, { duration: 1.2 })
+      win.__lenis.scrollTo(0, { duration: 1.1 })
       return
     }
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   return (
-    <footer
-      ref={footerRef}
+    <div
       data-lwili-footer
-      className="relative z-20 bg-[#0c0a09] font-sans text-white overflow-hidden [contain:layout_style]"
+      className="relative z-20 font-sans text-[#181513]"
     >
-      {/* Filet supérieur terre cuite & or dessiné au scroll */}
-      <div
-        data-footer-top-rule
-        aria-hidden="true"
-        className="h-px w-full bg-gradient-to-r from-[#b45309] via-amber-400/75 to-white/15"
-      />
+      {/* 1. BANDE ÉDITORIALE D'INVITATION (coulisse au-dessus du rideau au défilement) */}
+      <section
+        ref={inviteRef}
+        aria-label="Réservation directe"
+        className="relative z-20 bg-[#faf8f5] pt-24 lg:pt-32 pb-16 lg:pb-24"
+      >
+        <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10 grid grid-cols-4 gap-x-4 sm:grid-cols-6 sm:gap-x-6 lg:grid-cols-12">
+          {/* Filet supérieur animé scaleX(0 → 1) */}
+          <div
+            data-footer-rule
+            aria-hidden="true"
+            className="col-span-full mb-12 lg:mb-16 border-t border-stone-300/90"
+          />
 
-      {/* Trame tissée Lwili Peendé ultra-discrète en toile de fond */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.035] bg-repeat bg-center"
-        style={{
-          backgroundImage: "url('/images/lwili-pattern.webp')",
-          backgroundSize: '260px auto',
-        }}
-      />
+          {/* Grand titre serif à gauche (7 colonnes) */}
+          <h2
+            data-footer-head
+            className="col-span-full lg:col-span-7 font-serif font-normal text-[clamp(40px,5vw,76px)] leading-[0.98] tracking-[-0.03em] text-[#181513] text-balance"
+          >
+            Votre séjour vous attend.
+          </h2>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-6 sm:px-10 lg:px-14 pt-16 sm:pt-24 pb-24">
-        {/* 1. Bande d'invitation éditoriale + actions directes */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8 pb-14 sm:pb-16">
-          <div className="max-w-2xl overflow-hidden">
-            <h2
-              data-footer-headline
-              className="font-serif text-3xl sm:text-4xl lg:text-[2.75rem] font-normal leading-[1.12] tracking-[-0.02em] text-white text-balance"
-            >
-              Préparez votre séjour au cœur de{' '}
-              <span className="text-amber-300">Dapoya</span>
-            </h2>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <Link
-              data-footer-cta
-              to="/reservation"
-              className={`inline-flex h-12 items-center gap-2.5 bg-[#b45309] hover:bg-[#92400e] px-6 text-xs font-medium uppercase tracking-[0.12em] text-white transition-colors duration-200 rounded-none ${focusRing}`}
-            >
-              <span>Réserver en direct</span>
-              <ArrowUpRight aria-hidden="true" className="w-4 h-4 shrink-0" />
-            </Link>
-            <Link
-              data-footer-cta
-              to="/ma-reservation"
-              className={`inline-flex h-12 items-center gap-2 border border-white/25 hover:border-amber-300 hover:text-amber-300 px-5 text-xs font-medium uppercase tracking-[0.12em] text-stone-100 transition-colors duration-200 rounded-none ${focusRing}`}
-            >
-              <span>Suivre ma réservation</span>
-            </Link>
+          {/* Texte d'invitation + CTA unique à droite (5 colonnes, aligné en bas) */}
+          <div
+            data-footer-body
+            className="col-span-full mt-6 lg:col-span-5 lg:col-start-8 lg:mt-0 lg:self-end"
+          >
+            <p className="max-w-[440px] text-[16px] sm:text-[17px] leading-[1.55] text-stone-600 text-pretty">
+              Bungalows en terre cuite et suites paisibles au cœur de Dapoya à
+              Ouagadougou. Réservez en direct au meilleur tarif garanti, sans
+              commission.
+            </p>
+            <div className="mt-8">
+              <Link
+                to="/reservation"
+                className={`inline-flex items-center justify-center rounded-none bg-[#181513] hover:bg-[#b45309] text-[#faf8f5] transition-colors duration-150 font-sans text-[11px] font-medium uppercase tracking-[0.12em] whitespace-nowrap px-5 py-3 ${focusRing}`}
+              >
+                Réserver un séjour
+              </Link>
+            </div>
           </div>
         </div>
+      </section>
 
-        {/* Filet horizontal animé */}
-        <div
-          data-footer-h-rule
-          aria-hidden="true"
-          className="h-px w-full bg-white/15"
-        />
+      {/* 2. RIDEAU FIXE DÉVOILÉ AU SCROLL : COLOPHON + MOT-SYMBOLE GRAVÉ « LWILI HOTEL » */}
+      <FooterCurtain>
+        <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10 grid grid-cols-4 gap-x-4 sm:grid-cols-6 sm:gap-x-6 lg:grid-cols-12 gap-y-6 pt-20 sm:pt-24 pb-12 sm:pb-16">
+          {/* Colophon / adresse & horaires à gauche (6 colonnes) */}
+          <p className="col-span-full max-w-[560px] text-[11.5px] leading-[1.65] text-stone-500 lg:col-span-6">
+            Résidence Hôtel Lwili · 12-63 Avenue Sacré-Cœur de Dapoya,
+            Ouagadougou, Burkina Faso. Arrivée dès{' '}
+            {LWILI_HOTEL_CONFIG.checkInTime.replace(':', 'h')} · Départ jusqu’à{' '}
+            {LWILI_HOTEL_CONFIG.checkOutTime.replace(':', 'h')} · Réception et
+            sécurité 24h/24 au{' '}
+            <a
+              href={`tel:${LWILI_HOTEL_CONFIG.phone.replace(/\s+/g, '')}`}
+              className={`tabular-nums text-stone-600 hover:text-[#181513] transition-colors duration-150 ${focusRing}`}
+            >
+              {LWILI_HOTEL_CONFIG.phone}
+            </a>{' '}
+            ou par email à{' '}
+            <a
+              href={`mailto:${LWILI_HOTEL_CONFIG.email}`}
+              className={`text-stone-600 hover:text-[#181513] underline decoration-stone-400/60 underline-offset-2 transition-colors duration-150 ${focusRing}`}
+            >
+              {LWILI_HOTEL_CONFIG.email}
+            </a>
+            .
+          </p>
 
-        {/* 2. Grille architecturale à 4 colonnes */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-y-12 lg:gap-y-0 py-14 sm:py-16">
-          {/* Colonne 1 : La Maison & Horaires */}
-          <div
-            data-footer-col
-            className="sm:col-span-2 lg:col-span-4 lg:pr-10 flex flex-col justify-between gap-6"
-          >
-            <div>
-              <h3 className="font-serif text-xl font-normal text-white mb-4">
-                Résidence Hôtel Lwili
-              </h3>
-              <p className="text-sm text-stone-300 leading-relaxed max-w-[38ch] text-pretty">
-                Bungalows en terre crue, toits de chaume et suites d’artisanat
-                dans un jardin paisible à Ouagadougou. Réservation directe au
-                meilleur tarif, sans commission.
-              </p>
-            </div>
-
-            <div className="pt-4 border-t border-white/10 flex flex-col gap-2 text-xs text-stone-300 tabular-nums">
-              <div className="flex items-center gap-2.5">
-                <Clock
-                  aria-hidden="true"
-                  className="w-3.5 h-3.5 text-amber-300 shrink-0"
-                />
-                <span>
-                  Arrivée dès {LWILI_HOTEL_CONFIG.checkInTime.replace(':', 'h')} ·
-                  Départ jusqu’à{' '}
-                  {LWILI_HOTEL_CONFIG.checkOutTime.replace(':', 'h')}
-                </span>
-              </div>
-              <p className="text-stone-400 pl-6">
-                Réception et sécurité assurées 24h/24
-              </p>
-            </div>
-          </div>
-
-          {/* Colonne 2 : Explorer */}
-          <nav
-            data-footer-col
-            aria-label="Navigation pied de page"
-            className="relative lg:col-span-3 lg:px-8"
-          >
-            <span
-              data-footer-v-rule
-              aria-hidden="true"
-              className="hidden lg:block absolute left-0 top-0 bottom-0 w-px bg-white/15"
-            />
-            <h3 className="font-serif text-lg font-normal text-white mb-5">
-              Explorer
-            </h3>
-            <ul className="flex flex-col gap-1">
-              {EXPLORE_LINKS.map((item) => (
-                <li key={item.to}>
+          {/* Navigation + copyright + icônes d'action à droite (5 colonnes, grille Trove 2×2) */}
+          <div className="col-span-full lg:col-span-5 lg:col-start-8">
+            <footer className="flex flex-col gap-2.5 text-[11.5px] text-stone-500 items-start lg:grid lg:grid-cols-[1fr_auto] lg:items-center lg:gap-x-4 pt-0">
+              <nav
+                aria-label="Navigation pied de page"
+                className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 lg:col-start-1 lg:row-start-1"
+              >
+                {FOOTER_LINKS.map((item) => (
                   <Link
+                    key={item.to}
                     to={item.to}
                     activeOptions={{ exact: item.exact }}
-                    className={`group inline-flex items-center justify-between w-full py-2 text-sm text-stone-300 hover:text-amber-300 data-[status=active]:text-amber-300 data-[status=active]:font-medium transition-colors duration-200 ${focusRing}`}
+                    className={`transition-colors duration-150 hover:text-[#181513] data-[status=active]:text-[#181513] data-[status=active]:font-medium ${focusRing}`}
                   >
-                    <span>{item.label}</span>
-                    <ArrowUpRight
-                      aria-hidden="true"
-                      className="w-3.5 h-3.5 text-stone-500 group-hover:text-amber-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-data-[status=active]:text-amber-300 transition-[color,transform] duration-200 shrink-0"
-                    />
+                    {item.label}
                   </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
+                ))}
+              </nav>
 
-          {/* Colonne 3 : Réception & Contact */}
-          <div
-            data-footer-col
-            className="relative lg:col-span-3 lg:px-8 flex flex-col gap-5"
-          >
-            <span
-              data-footer-v-rule
-              aria-hidden="true"
-              className="hidden lg:block absolute left-0 top-0 bottom-0 w-px bg-white/15"
-            />
-            <h3 className="font-serif text-lg font-normal text-white">
-              Réception &amp; Contact
-            </h3>
-            <ul className="flex flex-col gap-3 text-sm text-stone-300">
-              <li>
+              <p className="lg:col-start-1 lg:row-start-2 tabular-nums">
+                © {year} Résidence Hôtel Lwili. Tous droits réservés.
+              </p>
+
+              <div className="flex items-center gap-4 lg:col-start-2 lg:row-start-1 lg:justify-self-end">
                 <a
-                  href={`tel:${LWILI_HOTEL_CONFIG.phone.replace(/\s+/g, '')}`}
-                  className={`inline-flex items-center gap-3 py-1 tabular-nums hover:text-amber-300 transition-colors duration-200 ${focusRing}`}
+                  href={MAPS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Localiser l’Hôtel Lwili sur Google Maps"
+                  title="Google Maps"
+                  className={`-m-1.5 p-1.5 text-stone-500 hover:text-[#181513] transition-colors duration-150 ${focusRing}`}
                 >
-                  <Phone
-                    aria-hidden="true"
-                    className="w-4 h-4 text-amber-300/90 shrink-0"
-                  />
-                  <span>{LWILI_HOTEL_CONFIG.phone}</span>
+                  <MapPin aria-hidden="true" className="size-3.5" />
                 </a>
-              </li>
-              <li>
+
                 <a
                   href={WHATSAPP_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`inline-flex items-center gap-3 py-1 hover:text-amber-300 transition-colors duration-200 ${focusRing}`}
+                  aria-label="Écrire à l’Hôtel Lwili sur WhatsApp"
+                  title="WhatsApp"
+                  className={`-m-1.5 p-1.5 text-stone-500 hover:text-[#181513] transition-colors duration-150 ${focusRing}`}
                 >
-                  <MessageCircle
-                    aria-hidden="true"
-                    className="w-4 h-4 text-emerald-400 shrink-0"
-                  />
-                  <span>Écrire sur WhatsApp</span>
-                  <span className="sr-only">
-                    {' '}
-                    (s’ouvre dans un nouvel onglet)
-                  </span>
+                  <MessageCircle aria-hidden="true" className="size-3.5" />
                 </a>
-              </li>
-              <li>
-                <a
-                  href={`mailto:${LWILI_HOTEL_CONFIG.email}`}
-                  className={`inline-flex items-center gap-3 py-1 hover:text-amber-300 transition-colors duration-200 break-all ${focusRing}`}
+
+                <button
+                  type="button"
+                  onClick={scrollToTop}
+                  onMouseEnter={() => animateBackToTopHover(true)}
+                  onMouseLeave={() => animateBackToTopHover(false)}
+                  onFocus={() => animateBackToTopHover(true)}
+                  onBlur={() => animateBackToTopHover(false)}
+                  aria-label="Revenir en haut de la page"
+                  title="Haut de page"
+                  className={`-m-1.5 p-1.5 text-stone-500 hover:text-[#181513] transition-colors duration-150 cursor-pointer ${focusRing}`}
                 >
-                  <Mail
+                  <ArrowUp
+                    ref={topBtnArrowRef}
                     aria-hidden="true"
-                    className="w-4 h-4 text-amber-300/90 shrink-0"
+                    className="size-3.5"
                   />
-                  <span>{LWILI_HOTEL_CONFIG.email}</span>
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          {/* Colonne 4 : Localisation */}
-          <div
-            data-footer-col
-            className="relative sm:col-span-2 lg:col-span-2 lg:pl-8 flex flex-col justify-between gap-5"
-          >
-            <span
-              data-footer-v-rule
-              aria-hidden="true"
-              className="hidden lg:block absolute left-0 top-0 bottom-0 w-px bg-white/15"
-            />
-            <div>
-              <h3 className="font-serif text-lg font-normal text-white mb-5">
-                Nous trouver
-              </h3>
-              <address className="text-sm not-italic leading-relaxed text-stone-300">
-                12-63 Avenue Sacré-Cœur de Dapoya
-                <br />
-                Ouagadougou, Burkina Faso
-              </address>
-              <p className="mt-3 text-xs tabular-nums text-stone-400">
-                12.3821° N, 1.5220° O
-              </p>
-            </div>
-
-            <a
-              href={MAPS_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.1em] text-amber-300 hover:text-amber-200 underline underline-offset-4 decoration-amber-300/40 hover:decoration-amber-200 transition-colors duration-200 w-fit py-1 ${focusRing}`}
-            >
-              <MapPin aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-              <span>Google Maps</span>
-              <ArrowUpRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-              <span className="sr-only"> (s’ouvre dans un nouvel onglet)</span>
-            </a>
+                </button>
+              </div>
+            </footer>
           </div>
         </div>
 
-        {/* Filet horizontal animé */}
-        <div
-          data-footer-h-rule
-          aria-hidden="true"
-          className="h-px w-full bg-white/15"
-        />
-
-        {/* 3. Signature architecturale monumentale masquée (moment focal au scroll) */}
-        <div className="pt-10 pb-8 flex flex-col gap-8">
-          <div className="overflow-hidden py-1">
-            <p
-              data-footer-wordmark
-              className="font-serif font-normal tracking-[-0.03em] leading-[1.02] text-white/95 select-none"
-              style={{ fontSize: 'clamp(2.75rem, 8.5vw, 6rem)' }}
-            >
-              Hôtel <span className="text-amber-300">Lwili</span>
-            </p>
-          </div>
-
-          {/* 4. Barre inférieure : droits & retour en haut */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6 border-t border-white/10">
-            <p
-              data-footer-bottom
-              className="text-xs text-stone-400 tabular-nums"
-            >
-              © {year} Résidence Hôtel Lwili · Ouagadougou, Burkina Faso. Tous
-              droits réservés.
-            </p>
-
-            <button
-              data-footer-bottom
-              type="button"
-              onClick={scrollToTop}
-              onMouseEnter={() => animateBackToTopHover(true)}
-              onMouseLeave={() => animateBackToTopHover(false)}
-              onFocus={() => animateBackToTopHover(true)}
-              onBlur={() => animateBackToTopHover(false)}
-              className={`inline-flex h-11 w-fit items-center gap-2.5 border border-white/25 hover:border-amber-300 bg-white/[0.03] px-5 text-xs font-medium uppercase tracking-[0.12em] text-stone-100 hover:text-amber-300 transition-colors duration-200 cursor-pointer rounded-none ${focusRing}`}
-            >
-              <span>Haut de page</span>
-              <ArrowUp
-                ref={topBtnArrowRef}
-                aria-hidden="true"
-                className="w-3.5 h-3.5 shrink-0"
-              />
-            </button>
-          </div>
-        </div>
-      </div>
-    </footer>
+        {/* Mot-symbole monumental « LWILI HOTEL » gravé en creux pleine largeur */}
+        <PressedLwiliWordmark />
+      </FooterCurtain>
+    </div>
   )
 }

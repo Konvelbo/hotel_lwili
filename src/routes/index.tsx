@@ -447,7 +447,7 @@ function HomePage() {
       {/* 6. SECTION L'EXPÉRIENCE LWILI (GALERIE PHOTO INTERACTIVE) */}
       <PhotoGallery />
 
-      {/* FOOTER NOIR ÉLÉGANT STELLAR STYLE */}
+      {/* FOOTER ÉDITORIAL & RIDEAU GRAVÉ LWILI HOTEL */}
       <Footer />
     </div>
   )
