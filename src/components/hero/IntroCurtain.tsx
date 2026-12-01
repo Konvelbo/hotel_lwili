@@ -369,8 +369,8 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
         style={{ opacity: 1 }}
       >
         <div className="flex flex-col items-center gap-2.5">
-          <div className="w-5 h-9 border border-white/60 flex items-start justify-center p-1 bg-black/60 rounded-none">
-            <div className="w-1 h-2.5 bg-amber-400 lwili-scroll-cue rounded-none" />
+          <div className="w-5 h-9 border border-white/60 flex items-start justify-center p-1 bg-black/60 rounded-full">
+            <div className="w-1 h-2.5 bg-amber-400 lwili-scroll-cue rounded-full" />
           </div>
           <span className="text-xs uppercase tracking-[0.2em] font-sans text-stone-200 font-medium">
             Défiler pour explorer

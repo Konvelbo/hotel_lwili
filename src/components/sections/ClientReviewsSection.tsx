@@ -18,8 +18,8 @@ import { cn } from '@/lib/utils'
 const useIsoLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
-/** Transition smooth GSAP (1.2s ease) + délai d'attente (2.5s) avant le message suivant */
-const REVIEW_TRANSITION_DURATION = 1.2
+/** Transition smooth GSAP (0.5s ease) + délai d'attente (2.5s) avant le message suivant */
+const REVIEW_TRANSITION_DURATION = 0.5
 const REVIEW_DELAY_DURATION = 2.5
 const REVIEW_EASE = 'power2.inOut'
 
@@ -224,7 +224,7 @@ export function ClientReviewsSection() {
     }
   }, [activeIndex, isTransitioning, goToIndex])
 
-  // Phase 2 — Transition smooth GSAP (1.2s ease) entre le message sortant et entrant
+  // Phase 2 — Transition smooth GSAP (0.5s ease) entre le message sortant et entrant
   useIsoLayoutEffect(() => {
     if (!isTransitioning || outgoingIndex === null) return
 

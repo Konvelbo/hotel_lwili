@@ -87,7 +87,7 @@ export const Footer = () => {
           {
             scaleX: 0,
             transformOrigin: 'left center',
-            duration: 0.65,
+            duration: 0.42,
             ease: 'power3.out',
             force3D: true,
           },
@@ -102,11 +102,11 @@ export const Footer = () => {
           {
             yPercent: 105,
             opacity: 0,
-            duration: 0.6,
+            duration: 0.38,
             ease: 'power3.out',
             force3D: true,
           },
-          0.06,
+          0.04,
         )
       }
 
@@ -116,12 +116,12 @@ export const Footer = () => {
           {
             y: 20,
             opacity: 0,
-            duration: 0.55,
-            stagger: 0.06,
+            duration: 0.35,
+            stagger: 0.04,
             ease: 'power3.out',
             force3D: true,
           },
-          0.12,
+          0.08,
         )
       }
 
@@ -132,12 +132,12 @@ export const Footer = () => {
           {
             scaleX: 0,
             transformOrigin: 'left center',
-            duration: 0.6,
-            stagger: 0.07,
+            duration: 0.4,
+            stagger: 0.045,
             ease: 'power2.inOut',
             force3D: true,
           },
-          0.14,
+          0.09,
         )
       }
 
@@ -147,12 +147,12 @@ export const Footer = () => {
           {
             scaleY: 0,
             transformOrigin: 'top center',
-            duration: 0.55,
-            stagger: 0.05,
+            duration: 0.36,
+            stagger: 0.035,
             ease: 'power2.inOut',
             force3D: true,
           },
-          0.16,
+          0.1,
         )
       }
 
@@ -162,12 +162,12 @@ export const Footer = () => {
           {
             y: 22,
             opacity: 0,
-            duration: 0.55,
-            stagger: 0.055,
+            duration: 0.36,
+            stagger: 0.035,
             ease: 'power3.out',
             force3D: true,
           },
-          0.18,
+          0.11,
         )
       }
 
@@ -178,11 +178,11 @@ export const Footer = () => {
           {
             yPercent: 108,
             opacity: 0,
-            duration: 0.65,
+            duration: 0.42,
             ease: 'power3.out',
             force3D: true,
           },
-          0.28,
+          0.16,
         )
       }
 
@@ -192,12 +192,12 @@ export const Footer = () => {
           {
             y: 12,
             opacity: 0,
-            duration: 0.5,
-            stagger: 0.05,
+            duration: 0.32,
+            stagger: 0.035,
             ease: 'power2.out',
             force3D: true,
           },
-          0.36,
+          0.22,
         )
       }
     }, root)
@@ -241,8 +241,8 @@ export const Footer = () => {
     if (!arrow) return
     gsap.to(arrow, {
       y: active ? -3 : 0,
-      duration: 0.35,
-      ease: 'power2.inOut',
+      duration: 0.22,
+      ease: 'power1.inOut',
       overwrite: 'auto',
       force3D: true,
     })

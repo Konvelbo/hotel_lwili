@@ -346,12 +346,12 @@ const Gallery4 = ({
               >
                 <div
                   className={cn(
-                    "transition-transform duration-700 ease-out",
+                    "transition-transform duration-400 ease-out",
                     hasRevealed ? "translate-y-0" : "translate-y-4",
                   )}
                   style={{
                     transitionDelay: hasRevealed
-                      ? `${Math.min(index, 4) * 70}ms`
+                      ? `${Math.min(index, 4) * 45}ms`
                       : "0ms",
                   }}
                 >
@@ -432,7 +432,7 @@ const Gallery4 = ({
                               ? "Déjà prise · Voir d’autres dates"
                               : "Découvrir & réserver"}
                           </span>
-                          <ArrowRight className="ml-2 size-4 transition-transform duration-300 group-hover:translate-x-1.5" />
+                          <ArrowRight className="ml-2 size-4 transition-transform duration-200 group-hover:translate-x-1.5" />
                         </div>
                       </div>
                     </div>

@@ -46,14 +46,14 @@ export function HeroSection({
           y: 0,
           yPercent: 0,
           opacity: 1,
-          duration: 0.65,
+          duration: 0.42,
           ease: "expo.out",
           force3D: true,
           onComplete: () => {
             navEl.style.pointerEvents = "auto"
           },
         },
-        0.05
+        0.02
       )
 
       // Puis ses éléments ondulent en vague de gauche à droite
@@ -65,13 +65,13 @@ export function HeroSection({
           {
             y: 0,
             opacity: 1,
-            duration: 0.55,
+            duration: 0.35,
             ease: "expo.out",
-            stagger: { each: 0.045, from: "start" },
+            stagger: { each: 0.03, from: "start" },
             force3D: true,
             clearProps: "transform",
           },
-          0.14
+          0.07
         )
       }
     }
@@ -84,14 +84,14 @@ export function HeroSection({
         {
           x: 0,
           opacity: 1,
-          duration: 0.7,
+          duration: 0.45,
           ease: "power3.out",
           force3D: true,
           onComplete: () => {
             textEl.style.pointerEvents = "auto"
           },
         },
-        0.35
+        0.15
       )
     }
 
@@ -103,14 +103,14 @@ export function HeroSection({
         {
           opacity: 1,
           y: 0,
-          duration: 0.65,
+          duration: 0.42,
           ease: "power3.out",
           force3D: true,
           onComplete: () => {
             cardEl.style.pointerEvents = "auto"
           },
         },
-        0.65
+        0.3
       )
     }
 

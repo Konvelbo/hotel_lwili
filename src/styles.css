@@ -321,13 +321,7 @@ body {
 }
 
 .lwili-scroll-cue {
-  animation: lwili-scroll-cue 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lwili-scroll-cue {
-    animation: none;
-  }
+  animation: lwili-scroll-cue 1.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 /* ==========================================================================

@@ -75,8 +75,8 @@ export function Hero04({
           {
             opacity: 1,
             y: 0,
-            duration: 0.65,
-            stagger: 0.1,
+            duration: 0.42,
+            stagger: 0.06,
             ease: 'power2.out',
             force3D: true,
           },

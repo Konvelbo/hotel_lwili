@@ -30,13 +30,16 @@ interface NavbarProps {
 type NavKey = "hotel" | "chambres" | "calendrier" | "services" | "ma-reservation"
 
 /** Durées vives et fluides 100 % GSAP (toutes en ease + play / reverse) */
-const WATER_SEGMENT_DURATION = 0.65 // fond liquide navbar (0.65s) et fond dropdown (0.65s)
-const NAV_DURATION = 0.45 // survol liens navbar, chevrons, logo, CTA, scroll hide & tiroir mobile
-const DD_BAR_DURATION = 0.45 // barre bottom des éléments & carte du dropdown (+ zoom image)
-const DD_TEXT_DURATION = 0.35 // texte, description & flèche du dropdown (démarre après la barre à 0.45s)
-const TAB_SWAP_DURATION = 0.4 // transition des éléments au changement d'onglet
-const PANEL_HEIGHT_DURATION = 0.45 // adaptation fluide de hauteur entre onglets
+const WATER_SEGMENT_DURATION = 0.48 // fond liquide navbar (0.48s) et fond dropdown (0.48s)
+const NAV_TEXT_DURATION = 0.22 // survol réactif des textes navbar, chevrons, logo & CTA
+const NAV_SHELL_DURATION = 0.4 // masquage au scroll & tiroir mobile
+const DD_BAR_DURATION = 0.26 // barre bottom des éléments & carte du dropdown (+ zoom image)
+const DD_TEXT_DURATION = 0.22 // texte, description & flèche du dropdown (démarre juste après la barre à 0.26s)
+const TAB_SWAP_DURATION = 0.24 // transition vive des textes au changement d'onglet
+const PANEL_HEIGHT_DURATION = 0.3 // adaptation fluide de hauteur entre onglets
 const NAV_EASE = "power2.inOut"
+const TEXT_EASE = "power1.inOut"
+const HOVER_TIMING_SIG = `${NAV_TEXT_DURATION}-${DD_BAR_DURATION}-${DD_TEXT_DURATION}-${NAV_EASE}-${TEXT_EASE}`
 
 const HOVER_OPEN_DELAY_MS = 45
 const HOVER_CLOSE_DELAY_MS = 140
@@ -128,9 +131,12 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     },
   )
 
-  // Cache de timelines GSAP par élément (1 timeline persistante en play / reverse par nœud)
+  // Cache de timelines GSAP par élément (1 timeline persistante en play / reverse par nœud, invalidée si les durées changent)
   const hoverTimelinesRef = useRef(
-    new WeakMap<HTMLElement, { tl: gsap.core.Timeline; key?: string }>(),
+    new WeakMap<
+      HTMLElement,
+      { tl: gsap.core.Timeline; key?: string; sig: string }
+    >(),
   )
 
   const hideTlRef = useRef<gsap.core.Timeline | null>(null)
@@ -203,17 +209,20 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     const el = logoRef.current
     if (!el) return
     let entry = hoverTimelinesRef.current.get(el)
-    if (!entry) {
+    if (!entry || entry.sig !== HOVER_TIMING_SIG) {
+      const prevProgress = entry?.tl.progress() ?? (active ? 0 : 0)
+      entry?.tl.kill()
       const tl = gsap.timeline({ paused: true }).fromTo(
         el,
         { color: NAV_COLORS.white },
         {
           color: NAV_COLORS.amberLogo,
-          duration: NAV_DURATION,
-          ease: NAV_EASE,
+          duration: NAV_TEXT_DURATION,
+          ease: TEXT_EASE,
         },
       )
-      entry = { tl }
+      tl.progress(prevProgress).pause()
+      entry = { tl, sig: HOVER_TIMING_SIG }
       hoverTimelinesRef.current.set(el, entry)
     }
     if (active) entry.tl.play()
@@ -225,15 +234,17 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     const fill = ctaFillRef.current
     if (!el) return
     let entry = hoverTimelinesRef.current.get(el)
-    if (!entry) {
+    if (!entry || entry.sig !== HOVER_TIMING_SIG) {
+      const prevProgress = entry?.tl.progress() ?? 0
+      entry?.tl.kill()
       const tl = gsap.timeline({ paused: true })
       tl.fromTo(
         el,
         { borderColor: NAV_COLORS.ctaBorderIdle },
         {
           borderColor: NAV_COLORS.ctaBorderHover,
-          duration: NAV_DURATION,
-          ease: NAV_EASE,
+          duration: NAV_TEXT_DURATION,
+          ease: TEXT_EASE,
         },
         0,
       )
@@ -243,14 +254,15 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
           { scaleX: 0, transformOrigin: "left center" },
           {
             scaleX: 1,
-            duration: NAV_DURATION,
-            ease: NAV_EASE,
+            duration: NAV_TEXT_DURATION,
+            ease: TEXT_EASE,
             force3D: true,
           },
           0,
         )
       }
-      entry = { tl }
+      tl.progress(prevProgress).pause()
+      entry = { tl, sig: HOVER_TIMING_SIG }
       hoverTimelinesRef.current.set(el, entry)
     }
     if (active) entry.tl.play()
@@ -259,15 +271,17 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
 
   /**
    * Hover d'un lien ou de la carte image dans le dropdown (100 % GSAP séquentiel) :
-   * - Aller (.play())   : 1) barre bottom se remplit (0.45s) -> 2) texte & flèche (0.35s, décalage 0.45s)
+   * - Aller (.play())   : 1) barre bottom se remplit (0.26s) -> 2) texte & flèche (0.22s, décalage 0.26s)
    * - Retour (.reverse()): miroir exact depuis la position courante (sans jamais se figer)
-   * - Carte image       : aucune animation sur la couleur des bordures, uniquement la barre bottom (0.45s)
+   * - Carte image       : aucune animation sur la couleur des bordures, uniquement la barre bottom (0.26s)
    */
   const animateDropdownItemHover = useCallback(
     (linkEl: HTMLElement | null, active: boolean) => {
       if (!linkEl) return
       let entry = hoverTimelinesRef.current.get(linkEl)
-      if (!entry) {
+      if (!entry || entry.sig !== HOVER_TIMING_SIG) {
+        const prevProgress = entry?.tl.progress() ?? 0
+        entry?.tl.kill()
         const barDuration = DD_BAR_DURATION
         const textDuration = DD_TEXT_DURATION
         const textDelay = DD_BAR_DURATION
@@ -315,7 +329,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
             {
               color: NAV_COLORS.amberText,
               duration: textDuration,
-              ease: NAV_EASE,
+              ease: TEXT_EASE,
             },
             textDelay,
           )
@@ -328,7 +342,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
             {
               color: NAV_COLORS.descHover,
               duration: textDuration,
-              ease: NAV_EASE,
+              ease: TEXT_EASE,
             },
             textDelay,
           )
@@ -343,14 +357,15 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
               x: 3,
               y: -3,
               duration: textDuration,
-              ease: NAV_EASE,
+              ease: TEXT_EASE,
               force3D: true,
             },
             textDelay,
           )
         }
 
-        entry = { tl }
+        tl.progress(prevProgress).pause()
+        entry = { tl, sig: HOVER_TIMING_SIG }
         hoverTimelinesRef.current.set(linkEl, entry)
       }
 
@@ -485,8 +500,8 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
 
     const tl = gsap.timeline({ paused: true })
     if (items.length > 0) {
-      const startAt = 0.08
-      const stagger = 0.055
+      const startAt = 0.04
+      const stagger = 0.04
       const itemDuration = Math.max(
         0.45,
         1 - startAt - Math.max(0, items.length - 1) * stagger,
@@ -494,13 +509,13 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
 
       tl.fromTo(
         items,
-        { opacity: 0, y: -20, force3D: true },
+        { opacity: 0, y: -16, force3D: true },
         {
           opacity: 1,
           y: 0,
           duration: itemDuration,
           stagger,
-          ease: NAV_EASE,
+          ease: TEXT_EASE,
           force3D: true,
         },
         startAt,
@@ -519,7 +534,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
         { yPercent: 0 },
         {
           yPercent: -105,
-          duration: NAV_DURATION,
+          duration: NAV_SHELL_DURATION,
           ease: NAV_EASE,
           force3D: true,
         },
@@ -709,7 +724,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       services: "/services",
       "ma-reservation": "/ma-reservation",
     }
-    const duration = NAV_DURATION
+    const duration = NAV_TEXT_DURATION
     const hoveredKey = hoveredNavKeyRef.current
     const openKey = activeDropdownRef.current
 
@@ -731,14 +746,14 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
         key === "hotel" || key === "chambres" ? chevronRefs.current[key] : null
 
       let entry = hoverTimelinesRef.current.get(el)
-      if (!entry || entry.key !== baseColor) {
+      if (!entry || entry.key !== baseColor || entry.sig !== HOVER_TIMING_SIG) {
         const prevProgress = entry?.tl.progress() ?? (isActive ? 1 : 0)
         entry?.tl.kill()
         const tl = gsap.timeline({ paused: true })
         tl.fromTo(
           el,
           { color: baseColor },
-          { color: NAV_COLORS.amberNav, duration, ease: NAV_EASE },
+          { color: NAV_COLORS.amberNav, duration, ease: TEXT_EASE },
           0,
         )
         if (chevron) {
@@ -749,14 +764,14 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
               color: NAV_COLORS.amberNav,
               rotation: 180,
               duration,
-              ease: NAV_EASE,
+              ease: TEXT_EASE,
               force3D: true,
             },
             0,
           )
         }
         tl.progress(prevProgress).pause()
-        entry = { tl, key: baseColor }
+        entry = { tl, key: baseColor, sig: HOVER_TIMING_SIG }
         hoverTimelinesRef.current.set(el, entry)
       }
 
@@ -873,13 +888,13 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       if (items.length > 0) {
         tabSwapTweenRef.current = gsap.fromTo(
           items,
-          { opacity: 0, y: -14, force3D: true },
+          { opacity: 0, y: -12, force3D: true },
           {
             opacity: 1,
             y: 0,
             duration: TAB_SWAP_DURATION,
-            stagger: 0.035,
-            ease: NAV_EASE,
+            stagger: 0.025,
+            ease: TEXT_EASE,
             force3D: true,
             onComplete: () => {
               tabSwapTweenRef.current = null
@@ -890,7 +905,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     }
   }, [displayDropdown, buildItemsTimeline, renderWater])
 
-  // 7. Tiroir mobile réversible (`play()` / `reverse()` sur 0.45s)
+  // 7. Tiroir mobile réversible (`play()` / `reverse()` sur 0.4s)
   useEffect(() => {
     if (mobileMenuOpen) {
       setRenderedMobile(true)
@@ -927,7 +942,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
         {
           opacity: 1,
           y: 0,
-          duration: NAV_DURATION,
+          duration: NAV_SHELL_DURATION,
           ease: NAV_EASE,
           force3D: true,
         },
@@ -937,16 +952,16 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       if (items.length > 0) {
         tl.fromTo(
           items,
-          { opacity: 0, y: -12 },
+          { opacity: 0, y: -10 },
           {
             opacity: 1,
             y: 0,
-            duration: 0.4,
-            stagger: 0.035,
-            ease: NAV_EASE,
+            duration: 0.28,
+            stagger: 0.025,
+            ease: TEXT_EASE,
             force3D: true,
           },
-          0.05,
+          0.04,
         )
       }
 
