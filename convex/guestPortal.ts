@@ -89,7 +89,7 @@ export const lookupGuestBooking = query({
       return null
     }
 
-    const [bookingRooms, bookingExtras] = await Promise.all([
+    const [bookingRooms, bookingExtras, bookingPayments] = await Promise.all([
       ctx.db
         .query('bookingRooms')
         .withIndex('by_booking', (q) => q.eq('bookingId', booking._id))
@@ -98,7 +98,32 @@ export const lookupGuestBooking = query({
         .query('bookingExtras')
         .withIndex('by_booking', (q) => q.eq('bookingId', booking._id))
         .collect(),
+      ctx.db
+        .query('payments')
+        .withIndex('by_booking', (q) => q.eq('bookingId', booking._id))
+        .collect(),
     ])
+
+    const invoices = (
+      await Promise.all(
+        bookingPayments
+          .filter((p) => p.status === 'paid' && Boolean(p.invoiceStorageId))
+          .sort((a, b) => (b.paidAt ?? b.createdAt) - (a.paidAt ?? a.createdAt))
+          .map(async (p) => {
+            const pdfUrl = p.invoiceStorageId
+              ? await ctx.storage.getUrl(p.invoiceStorageId)
+              : null
+            if (!pdfUrl) return null
+            return {
+              paymentId: p._id,
+              invoiceNumber: p.invoiceNumber ?? p.receiptNumber ?? 'FACTURE',
+              amountXof: p.amountXof,
+              paidAt: p.paidAt ?? p.createdAt,
+              pdfUrl,
+            }
+          }),
+      )
+    ).filter((x): x is NonNullable<typeof x> => x !== null)
 
     const roomType = bookingRooms[0]
       ? await ctx.db.get(bookingRooms[0].roomTypeId)
@@ -147,6 +172,7 @@ export const lookupGuestBooking = query({
       balanceRemainingXof: Math.max(0, booking.totalXof - booking.amountPaidXof),
       cancellationPreview,
       dateChangeRequest: booking.dateChangeRequest,
+      invoices,
     }
   },
 })

@@ -144,8 +144,9 @@ function AdminParametresPage() {
             </p>
             <p className="max-w-[65ch] text-xs leading-relaxed text-stone-300">
               En cas de départ d’un collaborateur, renouvelez cette adresse en 1
-              clic : l’ancienne URL renvoie immédiatement une page 404 et la
-              nouvelle est envoyée à votre email de direction.
+              clic : l’ancienne URL reste accessible pendant 1 heure de grâce
+              avant de renvoyer 404, et la nouvelle est envoyée à votre email de
+              direction.
             </p>
           </div>
 

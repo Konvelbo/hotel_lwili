@@ -5,6 +5,7 @@ import {
   BedDouble,
   CalendarDays,
   ClipboardList,
+  Clock,
   CreditCard,
   ExternalLink,
   Grid2X2,
@@ -20,12 +21,18 @@ import { useAdminStore } from '@/lib/admin/admin-store'
 interface AdminPortalShellProps {
   portalSlug: string
   hotelName: string
+  isGracePeriodSlug?: boolean
+  graceEndsAt?: number | null
+  activePortalSlug?: string
   children: React.ReactNode
 }
 
 export function AdminPortalShell({
   portalSlug,
   hotelName,
+  isGracePeriodSlug = false,
+  graceEndsAt = null,
+  activePortalSlug,
   children,
 }: AdminPortalShellProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
@@ -185,6 +192,35 @@ export function AdminPortalShell({
       </header>
 
       <main className="mx-auto max-w-[1600px] px-4 py-7 sm:px-6 sm:py-9">
+        {isGracePeriodSlug && graceEndsAt && (
+          <div className="mb-6 flex flex-col justify-between gap-3 border border-amber-500/50 bg-amber-50 px-5 py-3.5 text-xs text-amber-950 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-2.5">
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" />
+              <span>
+                <strong>Adresse du portail renouvelée :</strong> cette ancienne
+                URL restera accessible encore{' '}
+                <strong className="tabular-nums">
+                  {Math.max(
+                    1,
+                    Math.ceil((graceEndsAt - Date.now()) / (60 * 1000)),
+                  )}{' '}
+                  min
+                </strong>{' '}
+                avant de basculer en 404. Utilisez la nouvelle adresse transmise
+                par la direction.
+              </span>
+            </div>
+            {isManagerOrSuper && activePortalSlug && (
+              <Link
+                className="inline-flex h-9 shrink-0 items-center border border-[#181513] bg-[#181513] px-3.5 text-[11px] font-medium uppercase tracking-[0.1em] text-white hover:bg-stone-800"
+                params={{ portalSlug: activePortalSlug }}
+                to="/$portalSlug/admin/equipe"
+              >
+                Ouvrir la nouvelle URL
+              </Link>
+            )}
+          </div>
+        )}
         {children}
       </main>
     </div>

@@ -151,15 +151,44 @@ export interface AdminBlockItem {
   createdAt: number
 }
 
+export type InvoiceEmailStatus = 'not_sent' | 'queued' | 'sent' | 'failed'
+
+export interface RecordManualPaymentInput {
+  bookingId: string
+  amountXof: number
+  method: ManualPaymentMethod
+  note?: string
+  sendInvoiceEmail?: boolean
+  overrideRecipientEmail?: string
+  stickerNumber?: string
+  customerCompany?: string
+  customerIfu?: string
+  customerRccm?: string
+  customerAddress?: string
+}
+
 export interface AdminPaymentRecord {
   id: string
   receiptNumber: string
+  invoiceNumber?: string
   bookingCode: string
   guestName: string
+  guestEmail?: string
+  guestPhone?: string
   amountXof: number
   method: ManualPaymentMethod
   note?: string
   paidAt: number
+  invoicePdfUrl?: string
+  invoiceStickerNumber?: string
+  invoiceCustomerCompany?: string
+  invoiceCustomerIfu?: string
+  invoiceCustomerRccm?: string
+  invoiceCustomerAddress?: string
+  invoiceEmailStatus?: InvoiceEmailStatus
+  invoiceEmailSentAt?: number
+  invoiceEmailSentTo?: string
+  invoiceEmailError?: string
 }
 
 export interface AdminSeasonItem {

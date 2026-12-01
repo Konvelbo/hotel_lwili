@@ -63,6 +63,11 @@ export default defineSchema({
     adminPortalSlug: v.string(),
     adminPortalRotatedAt: v.number(),
     adminPortalExpiresAt: v.optional(v.number()),
+    // Délai de grâce d'1 heure sur l'ancienne URL lors d'une rotation (avant 404 définitive)
+    previousAdminPortalSlug: v.optional(v.string()),
+    previousAdminPortalValidUntil: v.optional(v.number()),
+    // Compteur séquentiel ininterrompu des factures normalisées DGI (Art. 564 CGI)
+    invoiceSequence: v.optional(v.number()),
     // Email du propriétaire recevant exclusivement le lien admin renouvelé tous les 7 jours
     ownerSecurityEmail: v.optional(v.string()),
     adminPortalEmailSentTo: v.optional(v.string()),
@@ -79,6 +84,7 @@ export default defineSchema({
   })
     .index('by_slug', ['slug'])
     .index('by_admin_portal_slug', ['adminPortalSlug'])
+    .index('by_previous_admin_portal_slug', ['previousAdminPortalSlug'])
     .index('by_custom_domain', ['customDomain'])
     .index('by_subdomain', ['subdomain']),
 
@@ -411,6 +417,26 @@ export default defineSchema({
     provider: v.string(),
     providerTxId: v.optional(v.string()),
     receiptNumber: v.optional(v.string()),
+    // Facture normalisée DGI Burkina Faso (série ininterrompue + PDF stocké + suivi envoi)
+    invoiceNumber: v.optional(v.string()),
+    invoiceStorageId: v.optional(v.id('_storage')),
+    invoiceGeneratedAt: v.optional(v.number()),
+    invoiceStickerNumber: v.optional(v.string()),
+    invoiceCustomerCompany: v.optional(v.string()),
+    invoiceCustomerIfu: v.optional(v.string()),
+    invoiceCustomerRccm: v.optional(v.string()),
+    invoiceCustomerAddress: v.optional(v.string()),
+    invoiceEmailStatus: v.optional(
+      v.union(
+        v.literal('not_sent'),
+        v.literal('queued'),
+        v.literal('sent'),
+        v.literal('failed'),
+      ),
+    ),
+    invoiceEmailSentAt: v.optional(v.number()),
+    invoiceEmailSentTo: v.optional(v.string()),
+    invoiceEmailError: v.optional(v.string()),
     recordedByUserId: v.optional(v.id('users')),
     paidAt: v.optional(v.number()),
     metadataJson: v.optional(v.string()),

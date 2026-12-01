@@ -3,10 +3,10 @@ import { useClerk, useUser } from '@clerk/tanstack-react-start'
 import { useConvexAuth, useMutation, useQuery } from 'convex/react'
 import {
   AlertTriangle,
+  KeyRound,
   LogOut,
   ShieldAlert,
   ShieldCheck,
-  UserPlus,
 } from 'lucide-react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -40,7 +40,7 @@ export function AdminConvexBridge({
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
 
   const bootstrapOwnerMut = useMutation(api.team.bootstrapFirstOwner)
-  const completeProfileMut = useMutation(api.team.completeNewStaffProfile)
+  const redeemInviteMut = useMutation(api.team.redeemEmployeeInviteCode)
   const syncProfileMut = useMutation(api.team.syncCurrentUserProfile)
 
   const createManualBookingMut = useMutation(api.adminBookings.createManualBooking)
@@ -48,6 +48,12 @@ export function AdminConvexBridge({
   const createBlockMut = useMutation(api.adminBookings.createBlock)
   const deleteBlockMut = useMutation(api.adminBookings.deleteBlock)
   const recordPaymentMut = useMutation(api.payments.recordManualPayment)
+  const sendPaymentInvoiceMut = useMutation(
+    api.payments.sendPaymentInvoiceByEmail,
+  )
+  const updateInvoiceMetadataMut = useMutation(
+    api.payments.updatePaymentInvoiceMetadata,
+  )
   const updateHousekeepingMut = useMutation(api.rooms.updateHousekeepingStatus)
   const updateRoomStatusMut = useMutation(api.rooms.updateRoomOperationalStatus)
   const setCategoryOccupancyMut = useMutation(api.rooms.setRoomTypeOccupancy)
@@ -68,7 +74,8 @@ export function AdminConvexBridge({
   const bootstrappedRef = useRef(false)
   const syncedEmailRef = useRef(false)
 
-  // Profil rapide d'un nouvel employé arrivant via le lien actif de la semaine
+  // Activation obligatoire d'un nouvel employé via code personnel attribué par le propriétaire
+  const [inviteCodeInput, setInviteCodeInput] = useState('')
   const [fullNameInput, setFullNameInput] = useState('')
   const [phoneInput, setPhoneInput] = useState('')
   const [profileSubmitting, setProfileSubmitting] = useState(false)
@@ -87,9 +94,9 @@ export function AdminConvexBridge({
 
   const isAuthorized = accessState?.status === 'authorized'
 
-  // Pré-remplissage Nom / Téléphone pour un nouvel employé
+  // Pré-remplissage Nom / Téléphone pour un nouvel employé devant saisir son code personnel
   useEffect(() => {
-    if (accessState?.status === 'needs_profile') {
+    if (accessState?.status === 'needs_invite_code') {
       const candidateName = accessState.prefillName || clerkFullName || ''
       if (candidateName && !fullNameInput) {
         setFullNameInput(candidateName)
@@ -259,8 +266,39 @@ export function AdminConvexBridge({
           amountXof: input.amountXof,
           method: input.method,
           note: input.note || undefined,
+          sendInvoiceEmail: input.sendInvoiceEmail,
+          overrideRecipientEmail: input.overrideRecipientEmail || undefined,
+          stickerNumber: input.stickerNumber || undefined,
+          customerCompany: input.customerCompany || undefined,
+          customerIfu: input.customerIfu || undefined,
+          customerRccm: input.customerRccm || undefined,
+          customerAddress: input.customerAddress || undefined,
         })
-        return { receiptNumber: res.receiptNumber, amountXof: input.amountXof }
+        return {
+          paymentId: res.paymentId,
+          receiptNumber: res.receiptNumber,
+          invoiceNumber: res.invoiceNumber,
+          amountXof: input.amountXof,
+          emailQueued: res.emailQueued,
+        }
+      },
+      async sendPaymentInvoiceByEmail(input) {
+        await sendPaymentInvoiceMut({
+          hotelId,
+          paymentId: input.paymentId as Id<'payments'>,
+          recipientEmail: input.recipientEmail || undefined,
+        })
+      },
+      async updatePaymentInvoiceMetadata(input) {
+        await updateInvoiceMetadataMut({
+          hotelId,
+          paymentId: input.paymentId as Id<'payments'>,
+          stickerNumber: input.stickerNumber || undefined,
+          customerCompany: input.customerCompany || undefined,
+          customerIfu: input.customerIfu || undefined,
+          customerRccm: input.customerRccm || undefined,
+          customerAddress: input.customerAddress || undefined,
+        })
       },
       async updateHousekeeping(roomId, housekeepingStatus) {
         await updateHousekeepingMut({
@@ -442,6 +480,8 @@ export function AdminConvexBridge({
     createBlockMut,
     deleteBlockMut,
     recordPaymentMut,
+    sendPaymentInvoiceMut,
+    updateInvoiceMetadataMut,
     updateHousekeepingMut,
     updateRoomStatusMut,
     setCategoryOccupancyMut,
@@ -456,22 +496,24 @@ export function AdminConvexBridge({
     rotateSlugMut,
   ])
 
-  const handleCompleteProfile = async (e: React.FormEvent) => {
+  const handleRedeemInvite = async (e: React.FormEvent) => {
     e.preventDefault()
     setProfileError(null)
     setProfileSubmitting(true)
     try {
-      await completeProfileMut({
+      await redeemInviteMut({
         portalSlug,
+        code: inviteCodeInput,
         fullName: fullNameInput,
         phone: phoneInput,
         email: clerkEmail,
       })
+      setInviteCodeInput('')
     } catch (err) {
       setProfileError(
         err instanceof Error
           ? err.message
-          : 'Impossible d’enregistrer votre profil employé.',
+          : 'Code invalide ou expiré. Contactez la direction.',
       )
     } finally {
       setProfileSubmitting(false)
@@ -578,26 +620,48 @@ export function AdminConvexBridge({
     )
   }
 
-  // Nouvel employé arrivant via la bonne URL active : saisie rapide Nom + Téléphone uniquement
-  if (accessState.status === 'needs_profile') {
+  // Sécurité couche 2 : nouvel employé ou inconnu → Code personnel OBLIGATOIRE attribué par le propriétaire
+  if (accessState.status === 'needs_invite_code') {
     const displayedEmail = clerkEmail || accessState.prefillEmail
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#141210] p-4 font-sans">
         <div className="w-full max-w-md border border-white/15 bg-white text-[#181513] shadow-[0_20px_25px_-5px_rgba(0,0,0,0.35)]">
           <div className="border-b border-stone-200 bg-[#1a1715] px-6 py-6 text-white">
             <div className="mb-3 flex h-10 w-10 items-center justify-center border border-[#fcd34d]/35 bg-[#fcd34d]/10 text-[#fcd34d]">
-              <UserPlus className="h-4 w-4" />
+              <KeyRound className="h-4 w-4" />
             </div>
             <h1 className="font-serif text-2xl font-normal text-white text-balance">
-              Complétez votre profil employé
+              Activer mon accès employé
             </h1>
             <p className="mt-1.5 text-xs leading-relaxed text-stone-300">
-              Ces informations permettent à la direction de vous identifier dans
-              l’espace Équipe de {accessState.hotelName}.
+              Saisissez le code personnel à usage unique généré par le
+              propriétaire de {accessState.hotelName} ainsi que votre identité.
             </p>
           </div>
 
-          <form className="space-y-4 p-6" onSubmit={handleCompleteProfile}>
+          <form className="space-y-4 p-6" onSubmit={handleRedeemInvite}>
+            <div>
+              <label
+                className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]"
+                htmlFor="staff-invite-code"
+              >
+                Code personnel attribué par la direction *
+              </label>
+              <input
+                autoComplete="one-time-code"
+                autoFocus
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 font-mono text-sm uppercase tracking-[0.14em] text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                id="staff-invite-code"
+                onChange={(e) =>
+                  setInviteCodeInput(e.target.value.toUpperCase())
+                }
+                placeholder="Ex : LWL-8K4P-92XQ"
+                required
+                type="text"
+                value={inviteCodeInput}
+              />
+            </div>
+
             <div>
               <label
                 className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]"
@@ -658,8 +722,8 @@ export function AdminConvexBridge({
               <ShieldCheck className="h-4 w-4" />
               <span>
                 {profileSubmitting
-                  ? 'Enregistrement...'
-                  : 'Accéder à l’espace admin'}
+                  ? 'Vérification du code...'
+                  : 'Valider mon code et accéder'}
               </span>
             </button>
 

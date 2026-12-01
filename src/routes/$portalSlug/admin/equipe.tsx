@@ -11,10 +11,12 @@ import {
   Mail,
   MessageCircle,
   Phone,
+  Plus,
   RefreshCw,
   Send,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   UserCheck,
   Users,
 } from 'lucide-react'
@@ -28,10 +30,13 @@ export const Route = createFileRoute('/$portalSlug/admin/equipe')({
 })
 
 const EVENT_LABELS_FR: Record<string, string> = {
-  rotate_admin_portal_slug: 'Adresse secrète renouvelée manuellement',
-  rotate_admin_portal_slug_cron: 'Renouvellement automatique (7 jours)',
+  rotate_admin_portal_slug: 'Adresse secrète renouvelée (grâce 1 h)',
+  rotate_admin_portal_slug_cron: 'Renouvellement auto 7 jours (grâce 1 h)',
+  revoke_previous_admin_portal_now: 'Ancienne URL coupée en urgence',
   resend_admin_portal_email: 'Lien actif renvoyé par email à la direction',
-  activate_staff_via_portal_url: 'Nouvel employé rejoint via le lien actif',
+  create_employee_invite_code: 'Code personnel généré pour un employé',
+  revoke_employee_invite_code: 'Code personnel en attente annulé',
+  activate_staff_via_invite_code: 'Employé activé avec son code personnel',
   block_staff_member: 'Accès employé bloqué',
   reactivate_staff_member: 'Accès employé réactivé',
   update_staff_role: 'Rôle employé modifié',
@@ -79,7 +84,10 @@ function AdminEquipePage() {
   )
 
   const rotatePortalMut = useMutation(api.team.rotateWeeklyPortalSlugNow)
+  const revokePreviousMut = useMutation(api.team.revokePreviousPortalNow)
   const resendEmailMut = useMutation(api.team.resendCurrentPortalLinkEmail)
+  const createInviteMut = useMutation(api.team.createEmployeeInviteCode)
+  const revokeInviteMut = useMutation(api.team.revokeEmployeeInviteCode)
   const setMemberStatusMut = useMutation(api.team.setMemberActiveStatus)
   const updateRoleMut = useMutation(api.team.updateMemberRole)
   const updateOwnerEmailMut = useMutation(api.team.updateOwnerSecurityEmail)
@@ -95,6 +103,18 @@ function AdminEquipePage() {
   const [editingOwnerEmail, setEditingOwnerEmail] = useState(false)
   const [ownerEmailDraft, setOwnerEmailDraft] = useState('')
 
+  // Création d'un code personnel attribué à un nouvel employé
+  const [inviteLabel, setInviteLabel] = useState('')
+  const [inviteRole, setInviteRole] = useState<'receptionist' | 'manager'>(
+    'receptionist',
+  )
+  const [freshInvite, setFreshInvite] = useState<{
+    code: string
+    label: string
+    roleGranted: 'receptionist' | 'manager'
+    expiresAt: number
+  } | null>(null)
+
   if (!isManager) {
     return (
       <div className="mx-auto max-w-xl border border-stone-200 bg-white p-8">
@@ -105,9 +125,8 @@ function AdminEquipePage() {
           Accès réservé à la direction
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-[#57534e]">
-          Seul le propriétaire ou un gérant peut consulter la liste des accès,
-          renouveler l’adresse privée de la semaine ou bloquer un compte
-          employé.
+          Seul le propriétaire ou un gérant peut générer des codes personnels
+          d’employés, renouveler l’adresse privée ou bloquer un compte.
         </p>
       </div>
     )
@@ -116,7 +135,7 @@ function AdminEquipePage() {
   if (!hotelId || overview === undefined) {
     return (
       <div className="border border-stone-200 bg-white p-8 text-xs uppercase tracking-[0.14em] text-[#57534e]">
-        Chargement de l’équipe et de l’adresse privée...
+        Chargement de l’équipe et des accès...
       </div>
     )
   }
@@ -127,7 +146,14 @@ function AdminEquipePage() {
       ? `${window.location.origin}/${activeSlug}/admin`
       : `/${activeSlug}/admin`
 
-  const whatsappShareText = `Bonjour l’équipe ${overview.hotelName}, voici le lien d’accès admin valide jusqu’au ${formatFrDate(overview.adminPortalExpiresAt)} :\n${portalFullUrl}`
+  const whatsappUrlShareText = `Bonjour l’équipe ${overview.hotelName}, voici le lien d’accès admin valide jusqu’au ${formatFrDate(overview.adminPortalExpiresAt)} :\n${portalFullUrl}`
+
+  const buildInviteShareText = (invite: {
+    code: string
+    label: string
+    expiresAt: number
+  }) =>
+    `Bonjour ${invite.label}, voici votre accès privé ${overview.hotelName} (valide jusqu’au ${formatFrDate(invite.expiresAt)}) :\n\n1. Ouvrez le portail : ${portalFullUrl}\n2. Cliquez sur « Créer un compte » (Email + Mot de passe)\n3. Saisissez votre code personnel : ${invite.code}`
 
   const handleCopy = async (key: string, text: string) => {
     try {
@@ -146,7 +172,7 @@ function AdminEquipePage() {
     try {
       const res = await rotatePortalMut({ hotelId })
       setActionNotice(
-        `Nouvelle adresse /${res.newAdminPortalSlug}/admin activée pour 7 jours et envoyée à ${res.emailSentTo}. L’ancienne adresse renvoie désormais une 404.`,
+        `Nouvelle adresse /${res.newAdminPortalSlug}/admin activée pour 7 jours et envoyée à ${res.emailSentTo}. L’ancienne adresse reste accessible encore 1 heure avant de basculer automatiquement en 404.`,
       )
       navigate({
         to: '/$portalSlug/admin/equipe',
@@ -158,6 +184,25 @@ function AdminEquipePage() {
         err instanceof Error
           ? err.message
           : 'Impossible de renouveler l’adresse privée.',
+      )
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleRevokePreviousNow = async () => {
+    setActionError(null)
+    setBusyKey('revoke-prev')
+    try {
+      await revokePreviousMut({ hotelId })
+      setActionNotice(
+        'L’ancienne URL a été coupée immédiatement et renvoie désormais une 404.',
+      )
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de couper l’ancienne adresse.',
       )
     } finally {
       setBusyKey(null)
@@ -178,6 +223,49 @@ function AdminEquipePage() {
         err instanceof Error
           ? err.message
           : 'Impossible d’envoyer l’email pour le moment.',
+      )
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleCreateInvite = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setActionError(null)
+    setActionNotice(null)
+    setBusyKey('create-invite')
+    try {
+      const res = await createInviteMut({
+        hotelId,
+        label: inviteLabel,
+        roleGranted: inviteRole,
+      })
+      setInviteLabel('')
+      setFreshInvite({
+        code: res.code,
+        label: res.label,
+        roleGranted: res.roleGranted,
+        expiresAt: res.expiresAt,
+      })
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de générer ce code employé.',
+      )
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleRevokeInvite = async (codeId: Id<'staffAccessCodes'>) => {
+    setActionError(null)
+    setBusyKey(`revoke-${codeId}`)
+    try {
+      await revokeInviteMut({ hotelId, codeId })
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Impossible d’annuler ce code.',
       )
     } finally {
       setBusyKey(null)
@@ -251,9 +339,17 @@ function AdminEquipePage() {
     return true
   })
 
+  const graceRemainingMin = overview.previousAdminPortalValidUntil
+    ? Math.max(
+        1,
+        Math.ceil(
+          (overview.previousAdminPortalValidUntil - Date.now()) / (60 * 1000),
+        ),
+      )
+    : null
+
   return (
     <div className="space-y-8">
-      {/* En-tête sobre sans kicker (fil d'Ariane + titre Lora) */}
       <div>
         <nav
           aria-label="Fil d'Ariane"
@@ -270,12 +366,13 @@ function AdminEquipePage() {
           <span className="font-medium text-[#181513]">Équipe &amp; Accès</span>
         </nav>
         <h1 className="font-serif text-3xl font-normal tracking-[-0.015em] text-[#181513] text-balance">
-          Équipe &amp; accès au portail
+          Équipe &amp; double sécurité du portail
         </h1>
-        <p className="mt-1.5 max-w-[68ch] text-sm leading-relaxed text-[#57534e]">
-          L’adresse privée du portail change automatiquement tous les 7 jours et
-          est envoyée uniquement à votre email de direction. L’ancienne URL
-          devient immédiatement une page 404.
+        <p className="mt-1.5 max-w-[70ch] text-sm leading-relaxed text-[#57534e]">
+          1) L’adresse privée change automatiquement tous les 7 jours (avec 1
+          heure de transition avant la 404). 2) Tout nouvel employé doit saisir
+          un code personnel à usage unique généré ci-dessous pour rejoindre
+          l’équipe.
         </p>
       </div>
 
@@ -301,13 +398,96 @@ function AdminEquipePage() {
         </div>
       )}
 
-      {/* BLOC 1 : Adresse privée renouvelée tous les 7 jours */}
+      {/* Encart temporaire affichant 1 seule fois le code personnel fraîchement généré */}
+      {freshInvite && (
+        <section className="border-2 border-[#b45309] bg-amber-50 p-6 text-[#181513]">
+          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#b45309]">
+                <CheckCircle2 className="h-4 w-4" />
+                <span>
+                  Code personnel généré pour {freshInvite.label} (affiché une
+                  seule fois)
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <code className="border border-[#181513] bg-white px-4 py-2 font-mono text-2xl font-bold tracking-[0.16em] text-[#181513]">
+                  {freshInvite.code}
+                </code>
+                <span className="text-xs text-[#57534e]">
+                  Rôle :{' '}
+                  <strong className="text-[#181513]">
+                    {freshInvite.roleGranted === 'manager'
+                      ? 'Gérant / Propriétaire'
+                      : 'Réceptionniste'}
+                  </strong>{' '}
+                  · Expire le {formatFrDate(freshInvite.expiresAt)}
+                </span>
+              </div>
+              <p className="text-xs text-[#57534e]">
+                Envoyez ce code avec le lien actif à l’employé. Dès qu’il aura
+                créé son compte et saisi ce code, sa fiche apparaîtra reliée à
+                ce code dans « Membres de l’équipe ».
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5">
+              <Button
+                className="h-11"
+                onClick={() =>
+                  void handleCopy(
+                    'fresh-invite',
+                    buildInviteShareText(freshInvite),
+                  )
+                }
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {copiedKey === 'fresh-invite' ? (
+                  <>
+                    <Check className="mr-1.5 h-4 w-4 text-[#047857]" />
+                    <span>Message copié</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="mr-1.5 h-4 w-4" />
+                    <span>Copier lien + code</span>
+                  </>
+                )}
+              </Button>
+
+              <a
+                className="inline-flex h-11 items-center gap-2 bg-[#047857] px-4 text-xs font-medium uppercase tracking-[0.1em] text-white transition-colors hover:bg-[#065f46]"
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  buildInviteShareText(freshInvite),
+                )}`}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                <MessageCircle className="h-4 w-4" />
+                <span>Envoyer WhatsApp</span>
+              </a>
+
+              <button
+                className="h-11 cursor-pointer border border-stone-300 bg-white px-3.5 text-xs text-[#57534e] hover:text-[#181513]"
+                onClick={() => setFreshInvite(null)}
+                type="button"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* BLOC 1 : Adresse privée renouvelée tous les 7 jours (+ délai de grâce 1 heure) */}
       <section className="border border-stone-800 bg-[#141210] p-6 text-white sm:p-7">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
           <div className="space-y-4">
             <div className="flex items-center gap-2.5 text-xs font-medium uppercase tracking-[0.12em] text-[#fcd34d]">
               <KeyRound className="h-4 w-4" />
-              <span>Adresse privée active (cycle de 7 jours)</span>
+              <span>Couche 1 · Adresse privée active (cycle de 7 jours)</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -323,7 +503,30 @@ function AdminEquipePage() {
               </span>
             </div>
 
-            {/* Email propriétaire destinataire exclusif */}
+            {overview.previousAdminPortalSlug && graceRemainingMin !== null && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border border-amber-400/35 bg-amber-400/10 px-4 py-2.5 text-xs text-amber-100">
+                <span>
+                  Ancienne URL{' '}
+                  <code className="font-mono text-[#fcd34d]">
+                    /{overview.previousAdminPortalSlug}/admin
+                  </code>{' '}
+                  en délai de grâce : bascule en 404 dans{' '}
+                  <strong className="tabular-nums">
+                    {graceRemainingMin} min
+                  </strong>
+                  .
+                </span>
+                <button
+                  className="h-8 cursor-pointer border border-rose-400/60 bg-rose-950/60 px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-rose-200 transition-colors hover:bg-rose-800 hover:text-white disabled:opacity-60"
+                  disabled={busyKey === 'revoke-prev'}
+                  onClick={() => void handleRevokePreviousNow()}
+                  type="button"
+                >
+                  Couper immédiatement
+                </button>
+              </div>
+            )}
+
             <div className="space-y-2 border-t border-white/10 pt-4 text-xs text-stone-200">
               {!editingOwnerEmail ? (
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -421,7 +624,7 @@ function AdminEquipePage() {
 
             <a
               className="inline-flex h-11 items-center gap-2 bg-[#047857] px-4 text-xs font-medium uppercase tracking-[0.1em] text-white transition-colors hover:bg-[#065f46]"
-              href={`https://wa.me/?text=${encodeURIComponent(whatsappShareText)}`}
+              href={`https://wa.me/?text=${encodeURIComponent(whatsappUrlShareText)}`}
               rel="noopener noreferrer"
               target="_blank"
             >
@@ -456,13 +659,129 @@ function AdminEquipePage() {
                     : 'mr-1.5 h-4 w-4'
                 }
               />
-              <span>Renouveler l’URL maintenant</span>
+              <span>Renouveler l’URL (grâce 1 h)</span>
             </Button>
           </div>
         </div>
       </section>
 
-      {/* BLOC 2 & 3 : Liste de l'équipe + Journal de sécurité */}
+      {/* BLOC 2 : Couche 2 — Créer un code personnel par employé + Codes en attente */}
+      <section className="border border-stone-200 bg-white p-6">
+        <div className="flex flex-col justify-between gap-2 border-b border-stone-200 pb-4 sm:flex-row sm:items-end">
+          <div>
+            <h2 className="font-serif text-xl font-normal text-[#181513]">
+              Couche 2 · Attribuer un code personnel à un nouvel employé
+            </h2>
+            <p className="mt-1 max-w-[68ch] text-xs leading-relaxed text-[#57534e]">
+              Sans un code personnel généré ici, personne ne peut créer de
+              compte admin même en trouvant l’URL. Chaque code est nominatif,
+              valable 7 jours et à usage unique.
+            </p>
+          </div>
+        </div>
+
+        <form
+          className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-12"
+          onSubmit={handleCreateInvite}
+        >
+          <div className="sm:col-span-5">
+            <label
+              className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]"
+              htmlFor="invite-employee-label"
+            >
+              Nom / poste de l’employé *
+            </label>
+            <input
+              className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
+              id="invite-employee-label"
+              onChange={(e) => setInviteLabel(e.target.value)}
+              placeholder="Ex : Aminata Ouédraogo — Réception"
+              required
+              type="text"
+              value={inviteLabel}
+            />
+          </div>
+
+          <div className="sm:col-span-4">
+            <label
+              className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]"
+              htmlFor="invite-employee-role"
+            >
+              Rôle attribué
+            </label>
+            <select
+              className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+              id="invite-employee-role"
+              onChange={(e) =>
+                setInviteRole(e.target.value as 'receptionist' | 'manager')
+              }
+              value={inviteRole}
+            >
+              <option value="receptionist">Réceptionniste</option>
+              <option value="manager">Gérant / Propriétaire</option>
+            </select>
+          </div>
+
+          <div className="flex items-end sm:col-span-3">
+            <Button
+              className="h-11 w-full"
+              disabled={busyKey === 'create-invite'}
+              type="submit"
+              variant="terracotta"
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              <span>Générer le code</span>
+            </Button>
+          </div>
+        </form>
+
+        {overview.pendingInvites.length > 0 && (
+          <div className="mt-6 border-t border-stone-200 pt-5">
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.11em] text-[#57534e]">
+              Codes attribués en attente d’activation (
+              {overview.pendingInvites.length})
+            </h3>
+            <div className="divide-y divide-stone-200 border border-stone-200">
+              {overview.pendingInvites.map((invite) => (
+                <div
+                  className="flex flex-wrap items-center justify-between gap-3 bg-[#faf8f5] px-4 py-3 text-xs"
+                  key={invite.id}
+                >
+                  <div>
+                    <strong className="text-sm font-medium text-[#181513]">
+                      {invite.label}
+                    </strong>
+                    <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-[#57534e]">
+                      <code className="border border-stone-300 bg-white px-2 py-0.5 font-mono text-[11px] text-[#181513]">
+                        {invite.codeHint}
+                      </code>
+                      <span>
+                        {invite.roleGranted === 'manager'
+                          ? 'Gérant / Propriétaire'
+                          : 'Réceptionniste'}
+                      </span>
+                      <span className="tabular-nums">
+                        · Expire le {formatFrDate(invite.expiresAt)}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-rose-300 bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239] transition-colors hover:bg-[#9f1239] hover:text-white disabled:opacity-60"
+                    disabled={busyKey === `revoke-${invite.id}`}
+                    onClick={() => void handleRevokeInvite(invite.id)}
+                    type="button"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Annuler ce code</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* BLOC 3 & 4 : Liste des employés reliés à leur code + Journal de sécurité */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <section className="border border-stone-200 bg-white xl:col-span-8">
           <div className="flex flex-col justify-between gap-3 border-b border-stone-200 px-6 py-4 sm:flex-row sm:items-center">
@@ -514,14 +833,15 @@ function AdminEquipePage() {
             <div className="px-6 py-12 text-center text-sm text-[#57534e]">
               {memberFilter === 'blocked'
                 ? 'Aucun employé bloqué pour le moment.'
-                : 'Aucun membre dans cette vue. Partagez l’adresse active de la semaine à un employé pour qu’il crée son compte.'}
+                : 'Aucun membre dans cette catégorie.'}
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[700px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[760px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-stone-200 bg-[#fbf9f6] text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                     <th className="px-6 py-3.5">Identité (Nom · Email · Tél.)</th>
+                    <th className="px-4 py-3.5">Code attribué</th>
                     <th className="px-4 py-3.5">Rôle</th>
                     <th className="px-4 py-3.5">Statut</th>
                     <th className="px-6 py-3.5 text-right">Contrôle</th>
@@ -558,9 +878,28 @@ function AdminEquipePage() {
                             </span>
                           )}
                         </div>
-                        <p className="mt-1 text-[11px] text-[#57534e] tabular-nums">
-                          Inscrit le {formatFrDate(member.createdAt)}
-                        </p>
+                      </td>
+
+                      <td className="px-4 py-4">
+                        {member.assignedCodeHint ? (
+                          <div className="space-y-1">
+                            <code className="border border-stone-200 bg-[#faf8f5] px-2 py-0.5 font-mono text-[11px] text-[#181513]">
+                              {member.assignedCodeHint}
+                            </code>
+                            {member.assignedCodeLabel && (
+                              <p className="text-[11px] text-[#57534e]">
+                                Attribué à : {member.assignedCodeLabel}
+                              </p>
+                            )}
+                            <p className="text-[11px] text-[#57534e] tabular-nums">
+                              Confirmé le {formatFrDate(member.assignedAt)}
+                            </p>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[#57534e]">
+                            Compte fondateur
+                          </span>
+                        )}
                       </td>
 
                       <td className="px-4 py-4">
@@ -665,7 +1004,7 @@ function AdminEquipePage() {
             Journal de sécurité
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-[#57534e]">
-            Rotations d’adresse 7 jours, arrivées d’employés et blocages.
+            Rotations d’adresse, codes attribués et blocages d’employés.
           </p>
 
           <div className="mt-4 divide-y divide-stone-200 text-xs">

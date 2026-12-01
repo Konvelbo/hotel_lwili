@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
+  Download,
+  FileText,
   Loader2,
   MessageCircle,
   Search,
@@ -52,6 +54,13 @@ interface NormalizedGuestBooking {
   totalXof: number
   amountPaidXof: number
   source: 'convex' | 'local_demo'
+  invoices?: Array<{
+    paymentId: string
+    invoiceNumber: string
+    amountXof: number
+    paidAt: number
+    pdfUrl: string
+  }>
 }
 
 function MaReservationPage() {
@@ -121,6 +130,7 @@ function MaReservationPage() {
         totalXof: convexBooking.totalXof,
         amountPaidXof: convexBooking.amountPaidXof,
         source: 'convex',
+        invoices: convexBooking.invoices ?? [],
       }
     : localFallbackBooking
       ? {
@@ -401,6 +411,43 @@ function MaReservationPage() {
                 </div>
               </div>
             </div>
+
+            {booking.invoices && booking.invoices.length > 0 && (
+              <div className="space-y-2.5 border border-stone-200 bg-[#faf8f5] p-4">
+                <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.11em] text-[#57534e]">
+                  <FileText className="h-4 w-4 text-[#b45309]" />
+                  <span>Vos factures normalisées (PDF)</span>
+                </div>
+                <div className="divide-y divide-stone-200 border border-stone-200 bg-white">
+                  {booking.invoices.map((inv) => (
+                    <div
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+                      key={inv.paymentId}
+                    >
+                      <div>
+                        <strong className="text-[#181513] tabular-nums">
+                          Facture {inv.invoiceNumber}
+                        </strong>
+                        <span className="ml-2 text-[#57534e] tabular-nums">
+                          · {formatXof(inv.amountXof)}
+                        </span>
+                      </div>
+                      <Button asChild size="sm" variant="default">
+                        <a
+                          download={`Facture-${inv.invoiceNumber}-${booking.bookingCode}.pdf`}
+                          href={inv.pdfUrl}
+                          rel="noopener noreferrer"
+                          target="_blank"
+                        >
+                          <Download className="mr-1.5 h-3.5 w-3.5" />
+                          <span>Télécharger PDF</span>
+                        </a>
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {canCancel && cancellationPreview && (
               <div className="border border-stone-200 bg-[#faf8f5] p-4 text-xs text-stone-700">

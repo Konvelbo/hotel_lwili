@@ -33,7 +33,7 @@ import type {
   CreatePhysicalRoomInput,
   CreateRoomWithDetailsInput,
   HousekeepingStatus,
-  ManualPaymentMethod,
+  RecordManualPaymentInput,
   RoomOperationalStatus,
   UpdateRoomTypeDetailsInput,
 } from './types'
@@ -89,12 +89,25 @@ export interface ConvexAdminHandlers {
     reason: string
   }) => Promise<void>
   deleteBlock: (blockId: string) => Promise<void>
-  recordManualPayment: (input: {
-    bookingId: string
+  recordManualPayment: (input: RecordManualPaymentInput) => Promise<{
+    paymentId?: string
+    receiptNumber: string
+    invoiceNumber?: string
     amountXof: number
-    method: ManualPaymentMethod
-    note?: string
-  }) => Promise<{ receiptNumber: string; amountXof: number }>
+    emailQueued?: boolean
+  }>
+  sendPaymentInvoiceByEmail: (input: {
+    paymentId: string
+    recipientEmail?: string
+  }) => Promise<void>
+  updatePaymentInvoiceMetadata: (input: {
+    paymentId: string
+    stickerNumber?: string
+    customerCompany?: string
+    customerIfu?: string
+    customerRccm?: string
+    customerAddress?: string
+  }) => Promise<void>
   updateHousekeeping: (
     roomId: string,
     housekeepingStatus: HousekeepingStatus,
@@ -628,26 +641,28 @@ export const adminStoreActions = {
     emit()
   },
 
-  async recordManualPayment(input: {
-    bookingId: string
-    amountXof: number
-    method: ManualPaymentMethod
-    note?: string
-  }): Promise<AdminPaymentRecord> {
+  async recordManualPayment(
+    input: RecordManualPaymentInput,
+  ): Promise<AdminPaymentRecord> {
     const booking = state.bookings.find((b) => b.id === input.bookingId)
     if (!booking) throw new Error('Réservation introuvable.')
 
     if (convexHandlers) {
       const res = await convexHandlers.recordManualPayment(input)
       return {
-        id: `pay-${Date.now()}`,
+        id: res.paymentId ?? `pay-${Date.now()}`,
         receiptNumber: res.receiptNumber,
+        invoiceNumber: res.invoiceNumber ?? res.receiptNumber,
         bookingCode: booking.bookingCode,
         guestName: booking.guestName,
+        guestEmail: booking.guestEmail,
+        guestPhone: booking.guestPhone,
         amountXof: res.amountXof,
         method: input.method,
         note: input.note?.trim(),
         paidAt: Date.now(),
+        invoiceStickerNumber: input.stickerNumber?.trim() || undefined,
+        invoiceEmailStatus: res.emailQueued ? 'queued' : 'not_sent',
       }
     }
 
@@ -657,12 +672,16 @@ export const adminStoreActions = {
     const record: AdminPaymentRecord = {
       id: `pay-${Date.now()}`,
       receiptNumber: `REC-${booking.bookingCode}-${String(Date.now()).slice(-3)}`,
+      invoiceNumber: `FAC-${new Date().getFullYear()}-${String(state.payments.length + 1).padStart(5, '0')}`,
       bookingCode: booking.bookingCode,
       guestName: booking.guestName,
+      guestEmail: booking.guestEmail,
+      guestPhone: booking.guestPhone,
       amountXof: amount,
       method: input.method,
       note: input.note?.trim(),
       paidAt: Date.now(),
+      invoiceEmailStatus: input.sendInvoiceEmail ? 'sent' : 'not_sent',
     }
 
     state = {
@@ -685,6 +704,60 @@ export const adminStoreActions = {
     )
     emit()
     return record
+  },
+
+  async sendPaymentInvoiceByEmail(input: {
+    paymentId: string
+    recipientEmail?: string
+  }) {
+    if (convexHandlers) {
+      await convexHandlers.sendPaymentInvoiceByEmail(input)
+      return
+    }
+    state = {
+      ...state,
+      payments: state.payments.map((p) =>
+        p.id === input.paymentId
+          ? {
+              ...p,
+              invoiceEmailStatus: 'sent',
+              invoiceEmailSentAt: Date.now(),
+              invoiceEmailSentTo: input.recipientEmail || p.guestEmail,
+            }
+          : p,
+      ),
+    }
+    emit()
+  },
+
+  async updatePaymentInvoiceMetadata(input: {
+    paymentId: string
+    stickerNumber?: string
+    customerCompany?: string
+    customerIfu?: string
+    customerRccm?: string
+    customerAddress?: string
+  }) {
+    if (convexHandlers) {
+      await convexHandlers.updatePaymentInvoiceMetadata(input)
+      return
+    }
+    state = {
+      ...state,
+      payments: state.payments.map((p) =>
+        p.id === input.paymentId
+          ? {
+              ...p,
+              invoiceStickerNumber: input.stickerNumber,
+              invoiceCustomerCompany: input.customerCompany,
+              invoiceCustomerIfu: input.customerIfu,
+              invoiceCustomerRccm: input.customerRccm,
+              invoiceCustomerAddress: input.customerAddress,
+            }
+          : p,
+      ),
+    }
+    emit()
   },
 
   async updateHousekeeping(roomId: string, housekeepingStatus: HousekeepingStatus) {

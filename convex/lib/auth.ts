@@ -24,7 +24,7 @@ export async function requireAuthenticatedUser(
 
   if (!user) {
     throw new Error(
-      'Votre compte n’est associé à aucun hôtel. Accédez via le lien actif transmis par la direction.',
+      'Votre compte n’est associé à aucun hôtel. Saisissez le code personnel remis par la direction.',
     )
   }
 
@@ -34,8 +34,6 @@ export async function requireAuthenticatedUser(
 /**
  * Vérifie que l'utilisateur connecté possède l'un des rôles requis pour CET hôtel précis
  * (isolation SaaS multi-hôtels stricte sur `hotelId`) et que son accès est actif (`isActive`).
- * Le blocage de la porte d'entrée repose sur la rotation 7 jours de `/$portalSlug/admin` (404 sinon)
- * + ce contrôle temps réel côté serveur (coupure immédiate si un employé est bloqué).
  */
 export async function requireHotelRole(
   ctx: AuthCtx,
@@ -72,24 +70,68 @@ export async function requireHotelRole(
   return { user, role: membership.role, membership }
 }
 
+export interface ResolvedAdminPortal {
+  hotel: Doc<'hotels'>
+  isGracePeriodSlug: boolean
+  graceEndsAt: number | null
+}
+
 /**
- * Résout un hôtel à partir de son préfixe secret actif `/$portalSlug/admin`.
- * Retourne `null` si le préfixe est inconnu, expiré ou remplacé → déclenche une 404 neutre.
+ * Résout un hôtel à partir de son préfixe secret actif `/$portalSlug/admin`,
+ * OU de l'ancien préfixe pendant exactement 1 heure de grâce après une rotation
+ * (`previousAdminPortalValidUntil > Date.now()`).
+ * Passé ce délai d'1 heure (ou pour tout préfixe inconnu) → retourne `null` (404 neutre).
  */
-export async function resolveHotelByAdminPortalSlug(
+export async function resolveAdminPortalWithGrace(
   ctx: AuthCtx,
   portalSlug: string,
-): Promise<Doc<'hotels'> | null> {
+): Promise<ResolvedAdminPortal | null> {
   const normalized = portalSlug.trim().toLowerCase()
   if (!normalized || normalized === 'admin') return null
 
-  const hotel = await ctx.db
+  const activeHotel = await ctx.db
     .query('hotels')
     .withIndex('by_admin_portal_slug', (q) =>
       q.eq('adminPortalSlug', normalized),
     )
     .unique()
 
-  if (!hotel || !hotel.isActive) return null
-  return hotel
+  if (activeHotel && activeHotel.isActive) {
+    return {
+      hotel: activeHotel,
+      isGracePeriodSlug: false,
+      graceEndsAt: null,
+    }
+  }
+
+  const graceHotel = await ctx.db
+    .query('hotels')
+    .withIndex('by_previous_admin_portal_slug', (q) =>
+      q.eq('previousAdminPortalSlug', normalized),
+    )
+    .unique()
+
+  if (
+    graceHotel &&
+    graceHotel.isActive &&
+    graceHotel.previousAdminPortalValidUntil &&
+    Date.now() < graceHotel.previousAdminPortalValidUntil
+  ) {
+    return {
+      hotel: graceHotel,
+      isGracePeriodSlug: true,
+      graceEndsAt: graceHotel.previousAdminPortalValidUntil,
+    }
+  }
+
+  return null
+}
+
+/** Raccourci retournant uniquement le document `hotels` si l'URL est active ou dans sa fenêtre d'1 h. */
+export async function resolveHotelByAdminPortalSlug(
+  ctx: AuthCtx,
+  portalSlug: string,
+): Promise<Doc<'hotels'> | null> {
+  const resolved = await resolveAdminPortalWithGrace(ctx, portalSlug)
+  return resolved?.hotel ?? null
 }

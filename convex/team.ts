@@ -10,13 +10,21 @@ import { internal } from './_generated/api'
 import type { Doc } from './_generated/dataModel'
 import {
   requireHotelRole,
+  resolveAdminPortalWithGrace,
   resolveHotelByAdminPortalSlug,
 } from './lib/auth'
 import { recordAuditLog } from './lib/audit'
 import { enforceRateLimit } from './lib/rateLimit'
-import { generateAdminPortalSlug } from './lib/booking/bookingCode'
+import {
+  formatStaffAccessCodeHint,
+  generateAdminPortalSlug,
+  generateStaffAccessCode,
+  hashStaffAccessCode,
+  normalizeStaffAccessCode,
+} from './lib/booking/bookingCode'
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
+const ONE_HOUR_MS = 60 * 60 * 1000
 
 function isRealEmail(email?: string | null): email is string {
   if (!email) return false
@@ -59,19 +67,21 @@ async function resolveOwnerSecurityEmail(
 
 /**
  * Porte d'accès temps réel du portail `/$portalSlug/admin`.
- * - Si l'URL est fausse ou expirée (remplacée après 7 jours) → `invalid_portal` (affiche la 404 neutre).
- * - Si l'utilisateur a la BONNE URL et un compte actif (Propriétaire OU Employé) → `authorized` directement !
- * - Si c'est le tout premier compte créé sur l'hôtel → `needs_bootstrap` (devient Propriétaire automatiquement).
- * - Si c'est un nouvel employé arrivant via la bonne URL active → `needs_profile` (Nom + Téléphone uniquement).
- * - Si l'employé a été bloqué dans `Équipe` → `revoked` (coupure immédiate sur tous ses appareils).
+ * - URL inconnue ou ancienne URL au-delà du délai de grâce d'1 heure → `invalid_portal` (404 neutre).
+ * - Propriétaire & employés déjà activés → `authorized` directement (zéro code à ressaisir).
+ * - Tout premier compte sur l'hôtel → `needs_bootstrap` (Propriétaire automatique).
+ * - Toute autre personne qui crée un compte sur l'URL → `needs_invite_code` (Code individuel OBLIGATOIRE attribué par le gérant !).
+ * - Employé bloqué par le propriétaire → `revoked` (coupure temps réel multi-appareils).
  */
 export const getAdminAccessState = query({
   args: { portalSlug: v.string() },
   handler: async (ctx, { portalSlug }) => {
-    const hotel = await resolveHotelByAdminPortalSlug(ctx, portalSlug)
-    if (!hotel) {
+    const resolved = await resolveAdminPortalWithGrace(ctx, portalSlug)
+    if (!resolved) {
       return { status: 'invalid_portal' as const }
     }
+
+    const { hotel, isGracePeriodSlug, graceEndsAt } = resolved
 
     const identity = await ctx.auth.getUserIdentity()
     if (!identity) {
@@ -79,6 +89,8 @@ export const getAdminAccessState = query({
         status: 'unauthenticated' as const,
         hotelId: hotel._id,
         hotelName: hotel.name,
+        isGracePeriodSlug,
+        graceEndsAt,
       }
     }
 
@@ -92,12 +104,14 @@ export const getAdminAccessState = query({
       .withIndex('by_hotel', (q) => q.eq('hotelId', hotel._id))
       .collect()
 
-    // Tout premier compte sur l'hôtel → initialisation automatique en tant que Propriétaire
+    // Tout premier compte sur l'hôtel → initialisation automatique Propriétaire
     if (allHotelMemberships.length === 0) {
       return {
         status: 'needs_bootstrap' as const,
         hotelId: hotel._id,
         hotelName: hotel.name,
+        isGracePeriodSlug,
+        graceEndsAt,
       }
     }
 
@@ -112,6 +126,9 @@ export const getAdminAccessState = query({
         email: user.email,
         phone: user.phone ?? '',
         needsEmailSync: !isRealEmail(user.email),
+        isGracePeriodSlug,
+        graceEndsAt,
+        activePortalSlug: hotel.adminPortalSlug,
       }
     }
 
@@ -124,10 +141,10 @@ export const getAdminAccessState = query({
           .unique()
       : null
 
-    // Nouvel employé qui vient de créer son compte sur la BONNE URL de la semaine
+    // Sécurité couche 2 : un inconnu qui crée un compte sur l'URL DOIT saisir un code personnel valide
     if (!user || !membership) {
       return {
-        status: 'needs_profile' as const,
+        status: 'needs_invite_code' as const,
         hotelId: hotel._id,
         hotelName: hotel.name,
         prefillName: user?.fullName || identity.name || '',
@@ -137,6 +154,8 @@ export const getAdminAccessState = query({
             ? identity.email
             : '',
         prefillPhone: user?.phone || '',
+        isGracePeriodSlug,
+        graceEndsAt,
       }
     }
 
@@ -151,7 +170,7 @@ export const getAdminAccessState = query({
       }
     }
 
-    // Accès DIRECT pour le propriétaire ET les employés actifs qui possèdent la bonne URL !
+    // Accès DIRECT pour le propriétaire ET tout employé déjà validé !
     return {
       status: 'authorized' as const,
       hotelId: hotel._id,
@@ -162,6 +181,9 @@ export const getAdminAccessState = query({
       email: user.email,
       phone: user.phone ?? '',
       needsEmailSync: !isRealEmail(user.email),
+      isGracePeriodSlug,
+      graceEndsAt,
+      activePortalSlug: hotel.adminPortalSlug,
     }
   },
 })
@@ -245,7 +267,6 @@ export const bootstrapFirstOwner = mutation({
       userId: user._id,
       role: 'manager',
       isActive: true,
-      lastAccessCodeHint: hotel.adminPortalSlug,
       lastCodeVerifiedAt: now,
       createdAt: now,
     })
@@ -277,12 +298,15 @@ export const bootstrapFirstOwner = mutation({
 })
 
 /**
- * Enregistre le profil (Nom + Téléphone + Email Clerk) d'un nouvel employé
- * qui vient de créer son compte sur la BONNE URL active de la semaine (`/$portalSlug/admin`).
+ * Valide un code personnel nominatif (usage unique) créé par le propriétaire dans `Équipe`,
+ * enregistre l'identité complète (Nom, Email, Téléphone), lie le code à cet employé et
+ * l'ajoute immédiatement dans `Membres de l'équipe`.
+ * Protégé contre le brute-force (5 tentatives / 15 min) et refuse tout compte bloqué.
  */
-export const completeNewStaffProfile = mutation({
+export const redeemEmployeeInviteCode = mutation({
   args: {
     portalSlug: v.string(),
+    code: v.string(),
     fullName: v.string(),
     phone: v.string(),
     email: v.optional(v.string()),
@@ -298,11 +322,19 @@ export const completeNewStaffProfile = mutation({
       throw new Error('Lien portail expiré ou introuvable.')
     }
 
+    // Limitation anti-brute-force stricte (5 tentatives / 15 minutes)
     await enforceRateLimit(ctx, {
-      key: `staff_profile:${hotel._id}:${identity.subject}`,
-      maxRequests: 10,
+      key: `employee_invite_redeem:${hotel._id}:${identity.subject}`,
+      maxRequests: 5,
       windowMs: 15 * 60 * 1000,
     })
+
+    const normalized = normalizeStaffAccessCode(args.code)
+    if (normalized.length < 6) {
+      throw new Error(
+        'Code d’accès invalide. Vérifiez le code remis par le propriétaire (ex. LWL-8K4P-92XQ).',
+      )
+    }
 
     const cleanName = args.fullName.trim()
     const cleanPhone = args.phone.trim()
@@ -328,9 +360,37 @@ export const completeNewStaffProfile = mutation({
           .unique()
       : null
 
-    if (existingMembership && !existingMembership.isActive) {
+    if (existingMembership) {
+      if (!existingMembership.isActive) {
+        throw new Error(
+          'Votre accès à cet établissement a été bloqué par la direction.',
+        )
+      }
+      return { ok: true, role: existingMembership.role }
+    }
+
+    const codeHash = await hashStaffAccessCode(normalized)
+    const matchingCodes = await ctx.db
+      .query('staffAccessCodes')
+      .withIndex('by_hotel_hash', (q) =>
+        q.eq('hotelId', hotel._id).eq('codeHash', codeHash),
+      )
+      .collect()
+
+    const invite = matchingCodes.find(
+      (c) => c.kind === 'individual_invite' && c.status === 'active',
+    )
+
+    if (!invite) {
       throw new Error(
-        'Votre accès à cet établissement a été bloqué par la direction.',
+        'Code refusé : inconnu, déjà utilisé ou annulé par le propriétaire.',
+      )
+    }
+
+    if (invite.expiresAt <= now) {
+      await ctx.db.patch(invite._id, { status: 'expired' })
+      throw new Error(
+        'Ce code d’invitation a expiré. Demandez un nouveau code au propriétaire.',
       )
     }
 
@@ -362,34 +422,41 @@ export const completeNewStaffProfile = mutation({
       })
     }
 
-    if (!existingMembership) {
-      await ctx.db.insert('memberships', {
-        hotelId: hotel._id,
-        userId: user._id,
-        role: 'receptionist',
-        isActive: true,
-        lastAccessCodeHint: hotel.adminPortalSlug,
-        lastCodeVerifiedAt: now,
-        createdAt: now,
-      })
+    // Marque le code comme utilisé et relié à cet employé précis (usage unique strict)
+    await ctx.db.patch(invite._id, {
+      status: 'used',
+      usedByUserId: user._id,
+      usedAt: now,
+    })
 
-      await recordAuditLog(ctx, {
-        hotelId: hotel._id,
-        actorUserId: user._id,
-        entityType: 'membership',
-        entityId: user._id,
-        action: 'activate_staff_via_portal_url',
-        after: {
-          fullName: cleanName,
-          email: resolvedEmail,
-          phone: cleanPhone,
-          role: 'receptionist',
-          portalSlug: hotel.adminPortalSlug,
-        },
-      })
-    }
+    await ctx.db.insert('memberships', {
+      hotelId: hotel._id,
+      userId: user._id,
+      role: invite.roleGranted,
+      isActive: true,
+      lastAccessCodeId: invite._id,
+      lastAccessCodeHint: invite.codeHint,
+      lastCodeVerifiedAt: now,
+      createdAt: now,
+    })
 
-    return { ok: true, role: existingMembership?.role ?? ('receptionist' as const) }
+    await recordAuditLog(ctx, {
+      hotelId: hotel._id,
+      actorUserId: user._id,
+      entityType: 'membership',
+      entityId: user._id,
+      action: 'activate_staff_via_invite_code',
+      after: {
+        fullName: cleanName,
+        email: resolvedEmail,
+        phone: cleanPhone,
+        role: invite.roleGranted,
+        codeHint: invite.codeHint,
+        inviteLabel: invite.label,
+      },
+    })
+
+    return { ok: true, role: invite.roleGranted }
   },
 })
 
@@ -440,7 +507,11 @@ export const syncCurrentUserProfile = mutation({
 })
 
 /**
- * Vue complète de l'onglet `Équipe` (réservée au Propriétaire / Gérant).
+ * Vue complète de l'onglet `Équipe` (réservée au Propriétaire / Gérant) :
+ * - Adresse secrète active (cycle 7 jours) + éventuelle ancienne URL en délai de grâce d'1 heure,
+ * - Codes nominatifs en attente d'activation,
+ * - Membres de l'équipe avec le code personnel attribué relié à chaque employé,
+ * - Journal de sécurité.
  */
 export const getTeamOverview = query({
   args: { hotelId: v.id('hotels') },
@@ -453,18 +524,26 @@ export const getTeamOverview = query({
     const hotel = await ctx.db.get(hotelId)
     if (!hotel) throw new Error('Établissement introuvable.')
 
-    const [memberships, ownerSecurityEmail, auditLogs] = await Promise.all([
-      ctx.db
-        .query('memberships')
-        .withIndex('by_hotel', (q) => q.eq('hotelId', hotelId))
-        .collect(),
-      resolveOwnerSecurityEmail(ctx, hotel),
-      ctx.db
-        .query('auditLogs')
-        .withIndex('by_hotel', (q) => q.eq('hotelId', hotelId))
-        .order('desc')
-        .take(30),
-    ])
+    const now = Date.now()
+    const [memberships, allCodes, ownerSecurityEmail, auditLogs] =
+      await Promise.all([
+        ctx.db
+          .query('memberships')
+          .withIndex('by_hotel', (q) => q.eq('hotelId', hotelId))
+          .collect(),
+        ctx.db
+          .query('staffAccessCodes')
+          .withIndex('by_hotel', (q) => q.eq('hotelId', hotelId))
+          .collect(),
+        resolveOwnerSecurityEmail(ctx, hotel),
+        ctx.db
+          .query('auditLogs')
+          .withIndex('by_hotel', (q) => q.eq('hotelId', hotelId))
+          .order('desc')
+          .take(35),
+      ])
+
+    const codeById = new Map(allCodes.map((c) => [c._id, c]))
 
     const userIds = Array.from(new Set(memberships.map((m) => m.userId)))
     const usersList = await Promise.all(userIds.map((id) => ctx.db.get(id)))
@@ -477,6 +556,9 @@ export const getTeamOverview = query({
     const mappedMembers = memberships
       .map((m) => {
         const u = userMap.get(m.userId)
+        const linkedCode = m.lastAccessCodeId
+          ? codeById.get(m.lastAccessCodeId)
+          : undefined
         return {
           membershipId: m._id,
           userId: m.userId,
@@ -486,7 +568,9 @@ export const getTeamOverview = query({
           role: m.role,
           isActive: m.isActive,
           isCurrentUser: m.userId === user._id,
-          joinedPortalSlug: m.lastAccessCodeHint ?? null,
+          assignedCodeHint: linkedCode?.codeHint ?? m.lastAccessCodeHint ?? null,
+          assignedCodeLabel: linkedCode?.label ?? null,
+          assignedAt: linkedCode?.usedAt ?? m.lastCodeVerifiedAt ?? null,
           revokedAt: m.revokedAt ?? null,
           createdAt: m.createdAt,
         }
@@ -497,13 +581,33 @@ export const getTeamOverview = query({
         return a.createdAt - b.createdAt
       })
 
+    const pendingInvites = allCodes
+      .filter(
+        (c) =>
+          c.kind === 'individual_invite' &&
+          c.status === 'active' &&
+          c.expiresAt > now,
+      )
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((c) => ({
+        id: c._id,
+        codeHint: c.codeHint,
+        label: c.label ?? 'Employé invité',
+        roleGranted: c.roleGranted,
+        expiresAt: c.expiresAt,
+        createdAt: c.createdAt,
+      }))
+
     const securityEvents = auditLogs
       .filter((log) =>
         [
           'rotate_admin_portal_slug',
           'rotate_admin_portal_slug_cron',
+          'revoke_previous_admin_portal_now',
           'resend_admin_portal_email',
-          'activate_staff_via_portal_url',
+          'create_employee_invite_code',
+          'revoke_employee_invite_code',
+          'activate_staff_via_invite_code',
           'block_staff_member',
           'reactivate_staff_member',
           'update_staff_role',
@@ -525,12 +629,23 @@ export const getTeamOverview = query({
     const expiresAt =
       hotel.adminPortalExpiresAt ?? hotel.adminPortalRotatedAt + SEVEN_DAYS_MS
 
+    const hasActiveGraceUrl =
+      Boolean(hotel.previousAdminPortalSlug) &&
+      Boolean(hotel.previousAdminPortalValidUntil) &&
+      (hotel.previousAdminPortalValidUntil ?? 0) > now
+
     return {
       hotelId: hotel._id,
       hotelName: hotel.name,
       adminPortalSlug: hotel.adminPortalSlug,
       adminPortalRotatedAt: hotel.adminPortalRotatedAt,
       adminPortalExpiresAt: expiresAt,
+      previousAdminPortalSlug: hasActiveGraceUrl
+        ? hotel.previousAdminPortalSlug ?? null
+        : null,
+      previousAdminPortalValidUntil: hasActiveGraceUrl
+        ? hotel.previousAdminPortalValidUntil ?? null
+        : null,
       ownerSecurityEmail,
       adminPortalEmailSentTo: hotel.adminPortalEmailSentTo ?? ownerSecurityEmail,
       adminPortalEmailSentAt: hotel.adminPortalEmailSentAt ?? null,
@@ -538,14 +653,122 @@ export const getTeamOverview = query({
       adminPortalEmailError: hotel.adminPortalEmailError ?? null,
       currentUserId: user._id,
       members: mappedMembers,
+      pendingInvites,
       securityEvents,
     }
   },
 })
 
 /**
- * Régénère immédiatement l'URL secrète `/$portalSlug/admin` (nouveau cycle de 7 jours),
- * rend l'ancienne adresse immédiatement en 404, et envoie le nouveau lien uniquement au propriétaire.
+ * Génère un code personnel à usage unique (valide 7 jours) attribué à un employé précis.
+ * Le propriétaire remet ce code + le lien actif à l'employé pour débloquer la création de son compte.
+ */
+export const createEmployeeInviteCode = mutation({
+  args: {
+    hotelId: v.id('hotels'),
+    label: v.string(),
+    roleGranted: v.union(v.literal('receptionist'), v.literal('manager')),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireHotelRole(ctx, args.hotelId, [
+      'manager',
+      'super_admin',
+    ])
+
+    const hotel = await ctx.db.get(args.hotelId)
+    if (!hotel) throw new Error('Établissement introuvable.')
+
+    const cleanLabel = args.label.trim()
+    if (cleanLabel.length < 2) {
+      throw new Error(
+        'Indiquez le nom de l’employé (ex. Aminata Ouédraogo — Réception).',
+      )
+    }
+
+    const now = Date.now()
+    const plainCode = generateStaffAccessCode(hotel.bookingCodePrefix || 'LWL')
+    const codeHash = await hashStaffAccessCode(plainCode)
+    const codeHint = formatStaffAccessCodeHint(plainCode)
+    const expiresAt = now + SEVEN_DAYS_MS
+
+    const codeId = await ctx.db.insert('staffAccessCodes', {
+      hotelId: hotel._id,
+      kind: 'individual_invite',
+      codeHash,
+      codeHint,
+      label: cleanLabel,
+      roleGranted: args.roleGranted,
+      status: 'active',
+      expiresAt,
+      createdByUserId: user._id,
+      createdAt: now,
+    })
+
+    await recordAuditLog(ctx, {
+      hotelId: hotel._id,
+      actorUserId: user._id,
+      entityType: 'staff_access_code',
+      entityId: codeId,
+      action: 'create_employee_invite_code',
+      after: {
+        label: cleanLabel,
+        roleGranted: args.roleGranted,
+        codeHint,
+      },
+    })
+
+    return {
+      id: codeId,
+      code: plainCode,
+      codeHint,
+      label: cleanLabel,
+      roleGranted: args.roleGranted,
+      expiresAt,
+      portalSlug: hotel.adminPortalSlug,
+    }
+  },
+})
+
+/** Annule un code nominatif non encore utilisé. */
+export const revokeEmployeeInviteCode = mutation({
+  args: {
+    hotelId: v.id('hotels'),
+    codeId: v.id('staffAccessCodes'),
+  },
+  handler: async (ctx, { hotelId, codeId }) => {
+    const { user } = await requireHotelRole(ctx, hotelId, [
+      'manager',
+      'super_admin',
+    ])
+
+    const code = await ctx.db.get(codeId)
+    if (!code || code.hotelId !== hotelId) {
+      throw new Error('Code introuvable pour cet établissement.')
+    }
+
+    await ctx.db.patch(code._id, {
+      status: 'revoked',
+      revokedAt: Date.now(),
+      revokedByUserId: user._id,
+    })
+
+    await recordAuditLog(ctx, {
+      hotelId,
+      actorUserId: user._id,
+      entityType: 'staff_access_code',
+      entityId: code._id,
+      action: 'revoke_employee_invite_code',
+      after: { codeHint: code.codeHint, label: code.label },
+    })
+
+    return { ok: true }
+  },
+})
+
+/**
+ * Régénère l'URL secrète `/$portalSlug/admin` (nouveau cycle de 7 jours),
+ * maintient l'ancienne URL active pendant 1 heure de grâce avant 404 définitive,
+ * et envoie la nouvelle URL uniquement par email au propriétaire.
  */
 export const rotateWeeklyPortalSlugNow = mutation({
   args: { hotelId: v.id('hotels') },
@@ -562,12 +785,15 @@ export const rotateWeeklyPortalSlugNow = mutation({
     const previousSlug = hotel.adminPortalSlug
     const nextSlug = generateAdminPortalSlug(hotel.slug)
     const expiresAt = now + SEVEN_DAYS_MS
+    const previousValidUntil = now + ONE_HOUR_MS
     const recipientEmail = await resolveOwnerSecurityEmail(ctx, hotel)
 
     await ctx.db.patch(hotel._id, {
       adminPortalSlug: nextSlug,
       adminPortalRotatedAt: now,
       adminPortalExpiresAt: expiresAt,
+      previousAdminPortalSlug: previousSlug,
+      previousAdminPortalValidUntil: previousValidUntil,
       adminPortalEmailSentTo: recipientEmail,
       adminPortalEmailStatus: 'queued',
       adminPortalEmailError: undefined,
@@ -594,20 +820,55 @@ export const rotateWeeklyPortalSlugNow = mutation({
       entityId: hotel._id,
       action: 'rotate_admin_portal_slug',
       before: { adminPortalSlug: previousSlug },
-      after: { adminPortalSlug: nextSlug, recipientEmail },
+      after: {
+        adminPortalSlug: nextSlug,
+        previousValidUntil,
+        recipientEmail,
+      },
     })
 
     return {
       newAdminPortalSlug: nextSlug,
       expiresAt,
+      previousValidUntil,
       emailSentTo: recipientEmail,
     }
   },
 })
 
-/**
- * Renvoie par email au propriétaire le lien actif actuel (sans changer l'URL).
- */
+/** Coupe immédiatement l'ancienne URL en période de grâce (cas d'urgence, sans attendre la fin de l'heure). */
+export const revokePreviousPortalNow = mutation({
+  args: { hotelId: v.id('hotels') },
+  handler: async (ctx, { hotelId }) => {
+    const { user } = await requireHotelRole(ctx, hotelId, [
+      'manager',
+      'super_admin',
+    ])
+
+    const hotel = await ctx.db.get(hotelId)
+    if (!hotel) throw new Error('Établissement introuvable.')
+
+    const revokedSlug = hotel.previousAdminPortalSlug
+    await ctx.db.patch(hotel._id, {
+      previousAdminPortalSlug: undefined,
+      previousAdminPortalValidUntil: undefined,
+      updatedAt: Date.now(),
+    })
+
+    await recordAuditLog(ctx, {
+      hotelId: hotel._id,
+      actorUserId: user._id,
+      entityType: 'hotel',
+      entityId: hotel._id,
+      action: 'revoke_previous_admin_portal_now',
+      after: { revokedSlug },
+    })
+
+    return { ok: true }
+  },
+})
+
+/** Renvoie par email au propriétaire le lien actif actuel (sans changer l'URL). */
 export const resendCurrentPortalLinkEmail = mutation({
   args: { hotelId: v.id('hotels') },
   handler: async (ctx, { hotelId }) => {
@@ -820,10 +1081,11 @@ export const updateOwnerSecurityEmail = mutation({
 })
 
 /**
- * Tâche planifiée Convex (exécutée toutes les heures via `crons.ts`) :
- * dès que l'URL secrète `/$portalSlug/admin` d'un hôtel arrive au bout de ses 7 jours,
- * génère automatiquement une nouvelle URL (l'ancienne renvoie 404) et l'envoie
- * UNIQUEMENT par email au propriétaire via Resend.
+ * Tâche planifiée Convex (toutes les heures via `crons.ts`) :
+ * - Lorsque l'URL secrète `/$portalSlug/admin` arrive au bout de 7 jours, génère une nouvelle URL,
+ *   accorde 1 heure de grâce sur l'ancienne URL (avant 404 définitive) et envoie le nouveau lien
+ *   uniquement par email au propriétaire.
+ * - Nettoie aussi les champs `previousAdminPortalSlug` dont l'heure de grâce est échue.
  */
 export const rotateExpiredAdminPortals = internalMutation({
   args: {},
@@ -834,6 +1096,18 @@ export const rotateExpiredAdminPortals = internalMutation({
 
     for (const hotel of hotels) {
       if (!hotel.isActive) continue
+
+      // Nettoyage propre une fois l'heure de grâce écoulée
+      if (
+        hotel.previousAdminPortalSlug &&
+        hotel.previousAdminPortalValidUntil &&
+        now >= hotel.previousAdminPortalValidUntil
+      ) {
+        await ctx.db.patch(hotel._id, {
+          previousAdminPortalSlug: undefined,
+          previousAdminPortalValidUntil: undefined,
+        })
+      }
 
       const memberships = await ctx.db
         .query('memberships')
@@ -852,12 +1126,15 @@ export const rotateExpiredAdminPortals = internalMutation({
       const previousSlug = hotel.adminPortalSlug
       const nextSlug = generateAdminPortalSlug(hotel.slug)
       const nextExpiresAt = now + SEVEN_DAYS_MS
+      const previousValidUntil = now + ONE_HOUR_MS
       const recipientEmail = await resolveOwnerSecurityEmail(ctx, hotel)
 
       await ctx.db.patch(hotel._id, {
         adminPortalSlug: nextSlug,
         adminPortalRotatedAt: now,
         adminPortalExpiresAt: nextExpiresAt,
+        previousAdminPortalSlug: previousSlug,
+        previousAdminPortalValidUntil: previousValidUntil,
         adminPortalEmailSentTo: recipientEmail,
         adminPortalEmailStatus: 'queued',
         adminPortalEmailError: undefined,
@@ -883,129 +1160,16 @@ export const rotateExpiredAdminPortals = internalMutation({
         entityId: hotel._id,
         action: 'rotate_admin_portal_slug_cron',
         before: { adminPortalSlug: previousSlug },
-        after: { adminPortalSlug: nextSlug, recipientEmail },
+        after: {
+          adminPortalSlug: nextSlug,
+          previousValidUntil,
+          recipientEmail,
+        },
       })
 
       rotatedCount += 1
     }
 
     return { rotatedCount }
-  },
-})
-
-/**
- * Maintenance interne CLI : configure proprement l'email réel du propriétaire et purge
- * les données de test inutiles (anciens codes, réservations/clients/notifications de test, rateLimits)
- * tout en préservant l'établissement, les chambres, tarifs et le compte propriétaire.
- */
-export const cleanupDevDatabaseAndConfigureOwner = internalMutation({
-  args: {
-    ownerEmail: v.string(),
-    sendWelcomeLinkEmail: v.optional(v.boolean()),
-  },
-  handler: async (ctx, args) => {
-    const cleanEmail = args.ownerEmail.trim().toLowerCase()
-    const now = Date.now()
-    const expiresAt = now + SEVEN_DAYS_MS
-
-    const hotels = await ctx.db.query('hotels').collect()
-    const hotel = hotels[0]
-    if (!hotel) {
-      throw new Error('Aucun établissement trouvé dans Convex.')
-    }
-
-    // 1. Mettre à jour l'hôtel avec le vrai email propriétaire + fenêtre propre de 7 jours
-    await ctx.db.patch(hotel._id, {
-      email: cleanEmail,
-      ownerSecurityEmail: cleanEmail,
-      adminPortalRotatedAt: now,
-      adminPortalExpiresAt: expiresAt,
-      adminPortalEmailSentTo: cleanEmail,
-      adminPortalEmailStatus: args.sendWelcomeLinkEmail ? 'queued' : undefined,
-      adminPortalEmailError: undefined,
-      updatedAt: now,
-    })
-
-    // 2. Corriger le compte propriétaire (@clerk.local → vrai email) et garder les membreships propres
-    const memberships = await ctx.db
-      .query('memberships')
-      .withIndex('by_hotel', (q) => q.eq('hotelId', hotel._id))
-      .collect()
-
-    let updatedOwnerUsers = 0
-    for (const m of memberships) {
-      const u = await ctx.db.get(m.userId)
-      if (u && (m.role === 'manager' || !isRealEmail(u.email))) {
-        await ctx.db.patch(u._id, {
-          email: cleanEmail,
-          fullName:
-            u.fullName === 'Gérant Hôtel Lwili'
-              ? 'Propriétaire Hôtel Lwili'
-              : u.fullName,
-          updatedAt: now,
-        })
-        updatedOwnerUsers += 1
-      }
-      await ctx.db.patch(m._id, {
-        isActive: true,
-        lastAccessCodeId: undefined,
-        lastAccessCodeHint: hotel.adminPortalSlug,
-        lastCodeVerifiedAt: now,
-        verifiedCycleId: undefined,
-        revokedAt: undefined,
-        revokedByUserId: undefined,
-      })
-    }
-
-    // 3. Purger toutes les tables de données de test inutiles
-    const deleted: Record<string, number> = {}
-    const tablesToPurge = [
-      'staffAccessCodes',
-      'notifications',
-      'rateLimits',
-      'auditLogs',
-      'payments',
-      'refunds',
-      'bookingExtras',
-      'bookingRooms',
-      'roomNights',
-      'blocks',
-      'bookings',
-      'guests',
-    ] as const
-
-    for (const tableName of tablesToPurge) {
-      const rows = await ctx.db.query(tableName).collect()
-      for (const row of rows) {
-        await ctx.db.delete(row._id)
-      }
-      deleted[tableName] = rows.length
-    }
-
-    // 4. Envoyer un email de confirmation propre avec l'URL active actuelle au propriétaire
-    if (args.sendWelcomeLinkEmail) {
-      await ctx.scheduler.runAfter(
-        0,
-        internal.notifications.sendWeeklyAdminPortalLinkEmail,
-        {
-          hotelId: hotel._id,
-          hotelName: hotel.name,
-          portalSlug: hotel.adminPortalSlug,
-          recipientEmail: cleanEmail,
-          expiresAt,
-          reason: 'initial_setup',
-        },
-      )
-    }
-
-    return {
-      ok: true,
-      hotelName: hotel.name,
-      activePortalSlug: hotel.adminPortalSlug,
-      ownerEmail: cleanEmail,
-      expiresAt,
-      updatedOwnerUsers,
-      deleted,
-    }
   },
 })

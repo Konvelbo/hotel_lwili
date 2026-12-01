@@ -1,23 +1,32 @@
 import { v } from 'convex/values'
 import { mutation, query } from './_generated/server'
 import { internal } from './_generated/api'
-import { requireHotelRole, resolveHotelByAdminPortalSlug } from './lib/auth'
+import {
+  requireHotelRole,
+  resolveAdminPortalWithGrace,
+  resolveHotelByAdminPortalSlug,
+} from './lib/auth'
 import { recordAuditLog } from './lib/audit'
 import { generateAdminPortalSlug } from './lib/booking/bookingCode'
 
 /**
- * Résout un portail admin discret (Variante B : `/$portalSlug/admin`).
- * Retourne `null` si le préfixe est inconnu → permet d'afficher une 404 standard.
+ * Résout un portail admin discret (Variante B : `/$portalSlug/admin`),
+ * y compris pendant le délai de grâce d'1 heure de l'ancienne URL après rotation.
+ * Retourne `null` si le préfixe est inconnu ou expiré → permet d'afficher une 404 neutre.
  */
 export const resolveAdminPortal = query({
   args: { portalSlug: v.string() },
   handler: async (ctx, { portalSlug }) => {
-    const hotel = await resolveHotelByAdminPortalSlug(ctx, portalSlug)
-    if (!hotel) return null
+    const resolved = await resolveAdminPortalWithGrace(ctx, portalSlug)
+    if (!resolved) return null
+    const { hotel, isGracePeriodSlug, graceEndsAt } = resolved
     return {
       hotelId: hotel._id,
       hotelName: hotel.name,
       hotelSlug: hotel.slug,
+      activePortalSlug: hotel.adminPortalSlug,
+      isGracePeriodSlug,
+      graceEndsAt,
       currency: hotel.currency,
       timezone: hotel.timezone,
     }
@@ -327,36 +336,57 @@ export const getAdminPortalSnapshot = query({
       })
       .sort((a, b) => b.createdAt - a.createdAt)
 
-    const mappedPayments = payments.map((p) => {
-      const booking = bookingMap.get(p.bookingId)
-      const guest = booking ? guestMap.get(booking.guestId) : undefined
-      let note = ''
-      if (p.metadataJson) {
-        try {
-          const parsed = JSON.parse(p.metadataJson) as { note?: string }
-          note = parsed.note ?? ''
-        } catch {
-          // ignore
+    const mappedPayments = await Promise.all(
+      payments.map(async (p) => {
+        const booking = bookingMap.get(p.bookingId)
+        const guest = booking ? guestMap.get(booking.guestId) : undefined
+        const invoicePdfUrl = p.invoiceStorageId
+          ? await ctx.storage.getUrl(p.invoiceStorageId)
+          : null
+        let note = ''
+        if (p.metadataJson) {
+          try {
+            const parsed = JSON.parse(p.metadataJson) as { note?: string }
+            note = parsed.note ?? ''
+          } catch {
+            // ignore
+          }
         }
-      }
-      const method =
-        p.method === 'orange_money' ||
-        p.method === 'moov_money' ||
-        p.method === 'bank_transfer' ||
-        p.method === 'card'
-          ? p.method
-          : ('cash' as const)
-      return {
-        id: p._id,
-        receiptNumber: p.receiptNumber ?? `REC-${booking?.bookingCode ?? 'LWL'}`,
-        bookingCode: booking?.bookingCode ?? '—',
-        guestName: guest?.fullName ?? 'Client',
-        amountXof: p.amountXof,
-        method,
-        note: note || undefined,
-        paidAt: p.paidAt ?? p.createdAt,
-      }
-    })
+        const method =
+          p.method === 'orange_money' ||
+          p.method === 'moov_money' ||
+          p.method === 'bank_transfer' ||
+          p.method === 'card'
+            ? p.method
+            : ('cash' as const)
+        return {
+          id: p._id,
+          receiptNumber: p.receiptNumber ?? `REC-${booking?.bookingCode ?? 'LWL'}`,
+          invoiceNumber:
+            p.invoiceNumber ??
+            p.receiptNumber ??
+            `FAC-${booking?.bookingCode ?? 'LWL'}`,
+          bookingCode: booking?.bookingCode ?? '—',
+          guestName: guest?.fullName ?? 'Client',
+          guestEmail: guest?.email ?? '',
+          guestPhone: guest?.phone ?? '',
+          amountXof: p.amountXof,
+          method,
+          note: note || undefined,
+          paidAt: p.paidAt ?? p.createdAt,
+          invoicePdfUrl: invoicePdfUrl ?? undefined,
+          invoiceStickerNumber: p.invoiceStickerNumber,
+          invoiceCustomerCompany: p.invoiceCustomerCompany,
+          invoiceCustomerIfu: p.invoiceCustomerIfu,
+          invoiceCustomerRccm: p.invoiceCustomerRccm,
+          invoiceCustomerAddress: p.invoiceCustomerAddress,
+          invoiceEmailStatus: p.invoiceEmailStatus ?? 'not_sent',
+          invoiceEmailSentAt: p.invoiceEmailSentAt,
+          invoiceEmailSentTo: p.invoiceEmailSentTo,
+          invoiceEmailError: p.invoiceEmailError,
+        }
+      }),
+    )
 
     const mappedSeasons = seasons.map((s) => ({
       id: s._id,
@@ -498,12 +528,15 @@ export const rotateAdminPortalSlug = mutation({
     const nextSlug = generateAdminPortalSlug(hotel.slug)
     const now = Date.now()
     const expiresAt = now + 7 * 24 * 60 * 60 * 1000
+    const previousValidUntil = now + 60 * 60 * 1000
     const recipientEmail = (hotel.ownerSecurityEmail || hotel.email).trim()
 
     await ctx.db.patch(hotel._id, {
       adminPortalSlug: nextSlug,
       adminPortalRotatedAt: now,
       adminPortalExpiresAt: expiresAt,
+      previousAdminPortalSlug: previousSlug,
+      previousAdminPortalValidUntil: previousValidUntil,
       adminPortalEmailSentTo: recipientEmail,
       adminPortalEmailStatus: 'queued',
       adminPortalEmailError: undefined,

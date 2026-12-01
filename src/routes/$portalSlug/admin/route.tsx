@@ -58,8 +58,11 @@ function DiscreetAdminEntry() {
   return (
     <AdminClerkConvexProvider>
       <DiscreetAdminAuthGate
+        activePortalSlug={convexPortal?.activePortalSlug}
+        graceEndsAt={convexPortal?.graceEndsAt ?? null}
         hotelId={convexPortal?.hotelId}
         hotelName={convexPortal?.hotelName || store.hotelName}
+        isGracePeriodSlug={Boolean(convexPortal?.isGracePeriodSlug)}
         portalSlug={portalSlug}
       />
     </AdminClerkConvexProvider>
@@ -120,10 +123,16 @@ function DiscreetAdminAuthGate({
   portalSlug,
   hotelName,
   hotelId,
+  isGracePeriodSlug,
+  graceEndsAt,
+  activePortalSlug,
 }: {
   portalSlug: string
   hotelName: string
   hotelId?: Id<'hotels'>
+  isGracePeriodSlug: boolean
+  graceEndsAt: number | null
+  activePortalSlug?: string
 }) {
   const { isLoaded, isSignedIn } = useAuth()
   const [authMode, setAuthMode] = useState<'sign-in' | 'sign-up'>('sign-in')
@@ -211,8 +220,8 @@ function DiscreetAdminAuthGate({
                 <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" />
                 <p>
                   {authMode === 'sign-up'
-                    ? 'Réservé aux collaborateurs ayant reçu le lien privé de la semaine. Votre profil sera relié automatiquement à l’équipe.'
-                    : 'Accès direct pour les comptes actifs via l’adresse privée renouvelée tous les 7 jours.'}
+                    ? 'Après la création de votre compte, le code personnel attribué par le propriétaire vous sera obligatoire pour activer votre accès.'
+                    : 'Accès direct pour les comptes déjà activés. L’adresse privée du portail est renouvelée tous les 7 jours.'}
                 </p>
               </div>
             </div>
@@ -223,7 +232,13 @@ function DiscreetAdminAuthGate({
   }
 
   const shell = (
-    <AdminPortalShell hotelName={hotelName} portalSlug={portalSlug}>
+    <AdminPortalShell
+      activePortalSlug={activePortalSlug}
+      graceEndsAt={graceEndsAt}
+      hotelName={hotelName}
+      isGracePeriodSlug={isGracePeriodSlug}
+      portalSlug={portalSlug}
+    >
       <Outlet />
     </AdminPortalShell>
   )
