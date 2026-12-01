@@ -114,26 +114,26 @@ export function AdminPortalShell({
   return (
     <div className="min-h-screen bg-[#faf8f5] font-sans text-[#181513]">
       <header className="sticky top-0 z-40 border-b border-stone-800 bg-[#141210] text-white">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-none border border-amber-400/35 bg-amber-400/10 text-amber-300">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-none border border-[#fcd34d]/35 bg-[#fcd34d]/10 text-[#fcd34d]">
               <Shield className="h-4 w-4" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <span className="font-serif text-base leading-none text-white sm:text-lg">
                   {hotelName}
                 </span>
-                <span className="border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-amber-300">
+                <span className="border border-[#fcd34d]/35 bg-[#fcd34d]/10 px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[#fcd34d]">
                   {roleBadgeLabel}
                 </span>
               </div>
-              <p className="mt-0.5 flex items-center gap-2 text-[10px] text-stone-400">
-                <span>Portail privé · Double sécurité 7 jours</span>
+              <p className="mt-1 flex items-center gap-2.5 text-[11px] text-stone-300">
+                <span>Portail privé · Adresse renouvelée tous les 7 jours</span>
                 {isConvexConnected && (
-                  <span className="inline-flex items-center gap-1 text-emerald-400">
+                  <span className="inline-flex items-center gap-1.5 text-emerald-400">
                     <span className="h-1.5 w-1.5 bg-emerald-400" />
-                    Base synchronisée
+                    <span>Synchronisé</span>
                   </span>
                 )}
               </p>
@@ -142,31 +142,31 @@ export function AdminPortalShell({
 
           <div className="flex items-center gap-3">
             <Link
-              className="hidden items-center gap-1.5 border border-white/15 px-3 py-1.5 text-[11px] uppercase tracking-[0.1em] text-stone-300 transition-colors hover:border-white/40 hover:text-white sm:inline-flex"
+              className="hidden h-9 items-center gap-1.5 border border-white/20 px-3.5 text-[11px] font-medium uppercase tracking-[0.1em] text-stone-200 transition-colors hover:border-white/50 hover:text-white sm:inline-flex"
               to="/"
             >
               <span>Site public</span>
-              <ExternalLink className="h-3 w-3" />
+              <ExternalLink className="h-3.5 w-3.5" />
             </Link>
             <UserButton />
           </div>
         </div>
 
-        {/* Barre d'onglets scrollable 1 clic mobile & desktop */}
+        {/* Barre d'onglets scrollable 1 clic mobile & desktop (cibles 44px) */}
         <div className="border-t border-white/10 bg-[#1a1715]">
           <nav
             aria-label="Navigation administration"
-            className="mx-auto flex max-w-[1600px] items-center gap-1 overflow-x-auto px-4 py-1.5 sm:px-6"
+            className="mx-auto flex max-w-[1600px] items-center gap-1 overflow-x-auto px-4 sm:px-6"
           >
             {navItems.map((item) => {
               const Icon = item.icon
               return (
                 <Link
                   className={cn(
-                    'inline-flex shrink-0 items-center gap-1.5 rounded-none border px-3 py-2 text-[11px] font-medium uppercase tracking-[0.09em] transition-colors',
+                    'relative inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-none px-3.5 text-[11px] font-medium uppercase tracking-[0.1em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#fcd34d]',
                     item.isActive
-                      ? 'border-amber-400 bg-amber-400/15 text-amber-200'
-                      : 'border-transparent text-stone-300 hover:border-white/15 hover:text-white',
+                      ? 'bg-white/10 text-[#fcd34d]'
+                      : 'text-stone-300 hover:bg-white/5 hover:text-white',
                   )}
                   key={item.to}
                   params={{ portalSlug }}
@@ -174,6 +174,9 @@ export function AdminPortalShell({
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{item.label}</span>
+                  {item.isActive && (
+                    <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#b45309]" />
+                  )}
                 </Link>
               )
             })}
@@ -181,7 +184,7 @@ export function AdminPortalShell({
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-[1600px] px-4 py-7 sm:px-6 sm:py-9">
         {children}
       </main>
     </div>

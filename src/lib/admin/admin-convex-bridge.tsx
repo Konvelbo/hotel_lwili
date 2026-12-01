@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { useClerk } from '@clerk/tanstack-react-start'
+import { useClerk, useUser } from '@clerk/tanstack-react-start'
 import { useConvexAuth, useMutation, useQuery } from 'convex/react'
 import {
   AlertTriangle,
-  KeyRound,
-  Lock,
   LogOut,
-  Mail,
-  RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  UserPlus,
 } from 'lucide-react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
+import { AdminPortalNotFound } from '@/components/admin/AdminPortalNotFound'
 import {
   registerConvexAdminHandlers,
   syncAdminStoreFromConvex,
@@ -24,29 +22,13 @@ interface AdminConvexBridgeProps {
   children: React.ReactNode
 }
 
-function formatExpiryFr(ts: number | null): string {
-  if (!ts) return 'Cycle en attente'
-  try {
-    return new Intl.DateTimeFormat('fr-FR', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(ts))
-  } catch {
-    return new Date(ts).toISOString().slice(0, 16)
-  }
-}
-
 /**
- * Pont temps réel entre l'interface d'administration et le backend Convex authentifié via Clerk.
- * 1) Pilote en temps réel la porte de sécurité (`getAdminAccessState`) :
- *    - Bootstrap automatique du tout premier propriétaire (`needs_bootstrap`),
- *    - Activation d'un nouvel employé avec Code + Nom + Téléphone (`needs_activation`),
- *    - Double sécurité hebdomadaire 7 jours pour le Chef + l'Équipe (`needs_weekly_code`),
- *    - Coupure immédiate multi-appareils si un employé est bloqué (`revoked`),
- *    - Synchronisation live du portail si autorisé (`authorized`).
+ * Pont temps réel entre l'administration et le backend Convex authentifié via Clerk.
+ * - URL secrète invalide ou expirée (rotation 7 jours) → 404 neutre (`AdminPortalNotFound`).
+ * - Propriétaire et employés actifs ayant la bonne URL → accès DIRECT immédiat.
+ * - Tout premier compte → initialisation automatique Propriétaire (`bootstrapFirstOwner`).
+ * - Nouvel employé → saisie rapide Nom + Téléphone (`completeNewStaffProfile`) pour la fiche Équipe.
+ * - Employé bloqué par le propriétaire → coupure instantanée multi-appareils (`revoked`).
  */
 export function AdminConvexBridge({
   hotelId,
@@ -54,11 +36,12 @@ export function AdminConvexBridge({
   children,
 }: AdminConvexBridgeProps) {
   const { signOut } = useClerk()
+  const { user: clerkUser } = useUser()
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
 
   const bootstrapOwnerMut = useMutation(api.team.bootstrapFirstOwner)
-  const verifyCodeMut = useMutation(api.team.verifyAdminAccessCode)
-  const resendOwnerCodeMut = useMutation(api.team.resendWeeklyCodeToOwnerFromLock)
+  const completeProfileMut = useMutation(api.team.completeNewStaffProfile)
+  const syncProfileMut = useMutation(api.team.syncCurrentUserProfile)
 
   const createManualBookingMut = useMutation(api.adminBookings.createManualBooking)
   const transitionStatusMut = useMutation(api.adminBookings.transitionBookingStatus)
@@ -82,19 +65,20 @@ export function AdminConvexBridge({
 
   const [storeSynced, setStoreSynced] = useState(false)
   const [bootstrapError, setBootstrapError] = useState<string | null>(null)
-  const [bootstrapNotice, setBootstrapNotice] = useState<string | null>(null)
   const bootstrappedRef = useRef(false)
+  const syncedEmailRef = useRef(false)
 
-  // États du formulaire Code d'accès (activation nouvel employé ou code hebdomadaire 7j)
-  const [codeInput, setCodeInput] = useState('')
+  // Profil rapide d'un nouvel employé arrivant via le lien actif de la semaine
   const [fullNameInput, setFullNameInput] = useState('')
   const [phoneInput, setPhoneInput] = useState('')
-  const [codeSubmitting, setCodeSubmitting] = useState(false)
-  const [codeError, setCodeError] = useState<string | null>(null)
+  const [profileSubmitting, setProfileSubmitting] = useState(false)
+  const [profileError, setProfileError] = useState<string | null>(null)
 
-  // Renvoi anti-lockout du code au propriétaire
-  const [resendingOwnerEmail, setResendingOwnerEmail] = useState(false)
-  const [resendFeedback, setResendFeedback] = useState<string | null>(null)
+  const clerkEmail = clerkUser?.primaryEmailAddress?.emailAddress ?? undefined
+  const clerkFullName =
+    clerkUser?.fullName ||
+    [clerkUser?.firstName, clerkUser?.lastName].filter(Boolean).join(' ') ||
+    undefined
 
   const accessState = useQuery(
     api.team.getAdminAccessState,
@@ -105,41 +89,37 @@ export function AdminConvexBridge({
 
   // Pré-remplissage Nom / Téléphone pour un nouvel employé
   useEffect(() => {
-    if (accessState?.status === 'needs_activation') {
-      if (accessState.prefillName && !fullNameInput) {
-        setFullNameInput(accessState.prefillName)
+    if (accessState?.status === 'needs_profile') {
+      const candidateName = accessState.prefillName || clerkFullName || ''
+      if (candidateName && !fullNameInput) {
+        setFullNameInput(candidateName)
       }
       if (accessState.prefillPhone && !phoneInput) {
         setPhoneInput(accessState.prefillPhone)
       }
     }
-  }, [accessState, fullNameInput, phoneInput])
+  }, [accessState, clerkFullName, fullNameInput, phoneInput])
 
-  // Initialisation automatique du tout premier propriétaire OU du 1er cycle hebdomadaire
+  // Initialisation automatique du tout premier compte Propriétaire
   useEffect(() => {
     if (!isAuthenticated) {
       bootstrappedRef.current = false
+      syncedEmailRef.current = false
       setStoreSynced(false)
       setBootstrapError(null)
       return
     }
     if (!accessState || bootstrappedRef.current) return
-
-    const shouldBootstrap =
-      accessState.status === 'needs_bootstrap' ||
-      (accessState.status === 'authorized' && accessState.needsInitialWeeklySetup)
-
-    if (!shouldBootstrap) return
+    if (accessState.status !== 'needs_bootstrap') return
 
     bootstrappedRef.current = true
-    bootstrapOwnerMut({ portalSlug })
-      .then((res) => {
+    bootstrapOwnerMut({
+      portalSlug,
+      ownerEmail: clerkEmail,
+      ownerFullName: clerkFullName,
+    })
+      .then(() => {
         setBootstrapError(null)
-        if (res.bootstrapped) {
-          setBootstrapNotice(
-            `Compte Propriétaire initialisé. Le premier code hebdomadaire (${res.initialCodeHint}) a été envoyé par email à ${res.recipientEmail}.`,
-          )
-        }
       })
       .catch((err) => {
         bootstrappedRef.current = false
@@ -149,7 +129,41 @@ export function AdminConvexBridge({
             : 'Impossible d’initialiser le compte propriétaire.',
         )
       })
-  }, [isAuthenticated, accessState, portalSlug, bootstrapOwnerMut])
+  }, [
+    isAuthenticated,
+    accessState,
+    portalSlug,
+    clerkEmail,
+    clerkFullName,
+    bootstrapOwnerMut,
+  ])
+
+  // Auto-guérison silencieuse si le profil Convex avait un email technique @clerk.local
+  useEffect(() => {
+    if (
+      !isAuthorized ||
+      !accessState?.needsEmailSync ||
+      !clerkEmail ||
+      syncedEmailRef.current
+    ) {
+      return
+    }
+    syncedEmailRef.current = true
+    syncProfileMut({
+      hotelId,
+      email: clerkEmail,
+      fullName: clerkFullName,
+    }).catch(() => {
+      syncedEmailRef.current = false
+    })
+  }, [
+    isAuthorized,
+    accessState,
+    hotelId,
+    clerkEmail,
+    clerkFullName,
+    syncProfileMut,
+  ])
 
   const snapshot = useQuery(
     api.settings.getAdminPortalSnapshot,
@@ -442,48 +456,25 @@ export function AdminConvexBridge({
     rotateSlugMut,
   ])
 
-  const handleSubmitCode = async (e: React.FormEvent) => {
+  const handleCompleteProfile = async (e: React.FormEvent) => {
     e.preventDefault()
-    setCodeError(null)
-    setCodeSubmitting(true)
+    setProfileError(null)
+    setProfileSubmitting(true)
     try {
-      await verifyCodeMut({
+      await completeProfileMut({
         portalSlug,
-        code: codeInput,
-        fullName:
-          accessState?.status === 'needs_activation' ? fullNameInput : undefined,
-        phone:
-          accessState?.status === 'needs_activation' ? phoneInput : undefined,
+        fullName: fullNameInput,
+        phone: phoneInput,
+        email: clerkEmail,
       })
-      setCodeInput('')
     } catch (err) {
-      setCodeError(
+      setProfileError(
         err instanceof Error
           ? err.message
-          : 'Impossible de vérifier ce code d’accès.',
+          : 'Impossible d’enregistrer votre profil employé.',
       )
     } finally {
-      setCodeSubmitting(false)
-    }
-  }
-
-  const handleOwnerResendWeekly = async () => {
-    setResendFeedback(null)
-    setCodeError(null)
-    setResendingOwnerEmail(true)
-    try {
-      const res = await resendOwnerCodeMut({ portalSlug })
-      setResendFeedback(
-        `Un nouveau code hebdomadaire (${res.codeHint}) vient d’être envoyé par email à ${res.maskedEmail}.`,
-      )
-    } catch (err) {
-      setCodeError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible d’envoyer le code par email pour le moment.',
-      )
-    } finally {
-      setResendingOwnerEmail(false)
+      setProfileSubmitting(false)
     }
   }
 
@@ -495,26 +486,20 @@ export function AdminConvexBridge({
     )
   }
 
-  // Ne jamais basculer silencieusement sur un store local en mémoire qui s'efface au F5
   if (!isAuthenticated) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#faf8f5] p-6 font-sans text-[#181513]">
-        <div className="max-w-lg space-y-3 border border-amber-400 bg-white p-6">
+        <div className="max-w-lg space-y-4 border border-stone-200 bg-white p-7">
           <h1 className="font-serif text-2xl font-normal text-[#181513]">
             Connexion à la base Convex non établie
           </h1>
-          <p className="text-sm leading-relaxed text-stone-700">
-            Votre compte Clerk est bien connecté, mais Convex n’a pas encore
-            validé le jeton d’authentification. Vos modifications ne pourraient
-            pas être sauvegardées tant que la liaison Clerk ↔ Convex n’est pas
-            active.
-          </p>
-          <p className="text-xs text-stone-600">
-            Vérifiez que <code>CLERK_JWT_ISSUER_DOMAIN</code> correspond bien à
-            votre instance Clerk puis rechargez la page.
+          <p className="text-sm leading-relaxed text-[#57534e]">
+            Votre compte est bien connecté, mais Convex n’a pas encore validé le
+            jeton d’authentification. Rechargez la page ou vérifiez la variable{' '}
+            <code>CLERK_JWT_ISSUER_DOMAIN</code>.
           </p>
           <button
-            className="mt-2 inline-flex cursor-pointer items-center border border-[#181513] bg-[#181513] px-4 py-2 text-xs font-medium uppercase tracking-[0.1em] text-white hover:bg-stone-800"
+            className="inline-flex h-11 cursor-pointer items-center border border-[#181513] bg-[#181513] px-5 text-xs font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-stone-800"
             onClick={() => window.location.reload()}
             type="button"
           >
@@ -533,23 +518,30 @@ export function AdminConvexBridge({
     )
   }
 
+  // Si l'URL vient d'expirer ou d'être renouvelée en direct → 404 neutre immédiate
+  if (accessState.status === 'invalid_portal') {
+    return <AdminPortalNotFound />
+  }
+
   if (bootstrapError) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#141210] p-6 font-sans">
-        <div className="w-full max-w-md border border-rose-400/50 bg-white p-6 text-[#181513]">
-          <div className="flex items-center gap-2 text-rose-700">
+        <div className="w-full max-w-md border border-rose-300 bg-white p-7 text-[#181513]">
+          <div className="flex items-center gap-2.5 text-[#9f1239]">
             <AlertTriangle className="h-5 w-5" />
-            <h1 className="font-serif text-2xl font-normal">
+            <h1 className="font-serif text-2xl font-normal text-[#181513]">
               Erreur d’initialisation
             </h1>
           </div>
-          <p className="mt-3 text-sm text-stone-700">{bootstrapError}</p>
+          <p className="mt-3 text-sm leading-relaxed text-[#57534e]">
+            {bootstrapError}
+          </p>
           <button
-            className="mt-5 inline-flex cursor-pointer items-center gap-2 border border-stone-300 px-4 py-2 text-xs uppercase tracking-[0.1em] text-stone-700 hover:bg-stone-100"
+            className="mt-6 inline-flex h-11 cursor-pointer items-center gap-2 border border-stone-300 px-5 text-xs font-medium uppercase tracking-[0.1em] text-[#181513] hover:bg-[#faf8f5]"
             onClick={() => void signOut()}
             type="button"
           >
-            <LogOut className="h-3.5 w-3.5" />
+            <LogOut className="h-4 w-4" />
             <span>Se déconnecter</span>
           </button>
         </div>
@@ -557,32 +549,28 @@ export function AdminConvexBridge({
     )
   }
 
-  // 1) Accès révoqué / employé bloqué → éjection temps réel immédiate sur tous ses appareils
+  // Employé bloqué par le propriétaire → éjection temps réel immédiate sur tous ses appareils
   if (accessState.status === 'revoked') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#141210] p-6 font-sans">
-        <div className="w-full max-w-md border border-rose-500/40 bg-white p-7 text-[#181513]">
-          <div className="mb-4 flex h-11 w-11 items-center justify-center border border-rose-200 bg-rose-50 text-rose-700">
+        <div className="w-full max-w-md border border-rose-300 bg-white p-8 text-[#181513]">
+          <div className="mb-5 flex h-11 w-11 items-center justify-center border border-rose-300 bg-rose-50 text-[#9f1239]">
             <ShieldAlert className="h-5 w-5" />
           </div>
-          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-rose-700">
-            Accès bloqué par la direction
-          </p>
-          <h1 className="mt-1 font-serif text-2xl font-normal text-[#181513]">
+          <h1 className="font-serif text-2xl font-normal text-[#181513] text-balance">
             Votre accès à {accessState.hotelName} a été désactivé
           </h1>
-          <p className="mt-3 text-sm leading-relaxed text-stone-600">
-            Bonjour {accessState.memberName}, votre compte employé n’est plus
-            autorisé à consulter ou modifier l’espace d’administration. Si vous
-            pensez qu’il s’agit d’une erreur, contactez le propriétaire de
-            l’établissement.
+          <p className="mt-3 text-sm leading-relaxed text-[#57534e]">
+            Bonjour {accessState.memberName}, votre compte employé a été bloqué
+            par la direction. Contactez le propriétaire de l’établissement si
+            vous pensez qu’il s’agit d’une erreur.
           </p>
           <button
-            className="mt-6 inline-flex w-full cursor-pointer items-center justify-center gap-2 border border-[#181513] bg-[#181513] px-4 py-3 text-xs font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-stone-800"
+            className="mt-7 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 border border-[#181513] bg-[#181513] px-4 text-xs font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-stone-800"
             onClick={() => void signOut()}
             type="button"
           >
-            <LogOut className="h-3.5 w-3.5" />
+            <LogOut className="h-4 w-4" />
             <span>Se déconnecter</span>
           </button>
         </div>
@@ -590,49 +578,38 @@ export function AdminConvexBridge({
     )
   }
 
-  // 2) Nouvel employé : activation avec Code + Nom complet + Téléphone
-  if (accessState.status === 'needs_activation') {
+  // Nouvel employé arrivant via la bonne URL active : saisie rapide Nom + Téléphone uniquement
+  if (accessState.status === 'needs_profile') {
+    const displayedEmail = clerkEmail || accessState.prefillEmail
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#141210] p-4 font-sans">
-        <div className="w-full max-w-md border border-white/15 bg-white text-[#181513] shadow-2xl">
-          <div className="border-b border-stone-200 bg-[#1a1715] px-6 py-5 text-white">
-            <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.16em] text-amber-300">
-              <KeyRound className="h-3.5 w-3.5" />
-              <span>Activation compte employé</span>
+        <div className="w-full max-w-md border border-white/15 bg-white text-[#181513] shadow-[0_20px_25px_-5px_rgba(0,0,0,0.35)]">
+          <div className="border-b border-stone-200 bg-[#1a1715] px-6 py-6 text-white">
+            <div className="mb-3 flex h-10 w-10 items-center justify-center border border-[#fcd34d]/35 bg-[#fcd34d]/10 text-[#fcd34d]">
+              <UserPlus className="h-4 w-4" />
             </div>
-            <h1 className="mt-1 font-serif text-2xl font-normal">
-              {accessState.hotelName}
+            <h1 className="font-serif text-2xl font-normal text-white text-balance">
+              Complétez votre profil employé
             </h1>
-            <p className="mt-1 text-xs text-stone-300">
-              Renseignez le code transmis par la direction ainsi que votre
-              identité pour rejoindre l’espace d’administration.
+            <p className="mt-1.5 text-xs leading-relaxed text-stone-300">
+              Ces informations permettent à la direction de vous identifier dans
+              l’espace Équipe de {accessState.hotelName}.
             </p>
           </div>
 
-          <form className="space-y-4 p-6" onSubmit={handleSubmitCode}>
+          <form className="space-y-4 p-6" onSubmit={handleCompleteProfile}>
             <div>
-              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.1em] text-stone-600">
-                Code d’accès de la direction *
-              </label>
-              <input
-                autoComplete="one-time-code"
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 font-mono text-sm uppercase tracking-[0.14em] text-[#181513] focus:border-[#b45309] focus:outline-none"
-                onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-                placeholder="Ex. LWL-8K4P-92XQ"
-                required
-                type="text"
-                value={codeInput}
-              />
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.1em] text-stone-600">
+              <label
+                className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]"
+                htmlFor="staff-fullname"
+              >
                 Nom et prénom complets *
               </label>
               <input
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:outline-none"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                id="staff-fullname"
                 onChange={(e) => setFullNameInput(e.target.value)}
-                placeholder="Ex. Aminata Ouédraogo"
+                placeholder="Ex : Aminata Ouédraogo"
                 required
                 type="text"
                 value={fullNameInput}
@@ -640,172 +617,54 @@ export function AdminConvexBridge({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.1em] text-stone-600">
+              <label
+                className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]"
+                htmlFor="staff-phone"
+              >
                 Numéro de téléphone *
               </label>
               <input
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:outline-none"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm tabular-nums text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                id="staff-phone"
                 onChange={(e) => setPhoneInput(e.target.value)}
-                placeholder="Ex. +226 70 00 00 00"
+                placeholder="Ex : +226 70 00 00 00"
                 required
                 type="tel"
                 value={phoneInput}
               />
             </div>
 
-            {accessState.prefillEmail && (
-              <p className="border border-stone-200 bg-[#faf8f5] px-3 py-2 text-[11px] text-stone-600">
-                Compte connecté : <strong>{accessState.prefillEmail}</strong>
+            {displayedEmail && (
+              <p className="border border-stone-200 bg-[#faf8f5] px-3.5 py-2.5 text-xs text-[#57534e]">
+                Compte connecté :{' '}
+                <strong className="text-[#181513]">{displayedEmail}</strong>
               </p>
             )}
 
-            {codeError && (
-              <p className="border border-rose-300 bg-rose-50 px-3 py-2.5 text-xs text-rose-800">
-                {codeError}
+            {profileError && (
+              <p
+                className="border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-[#9f1239]"
+                role="alert"
+              >
+                {profileError}
               </p>
             )}
 
             <button
-              className="flex w-full cursor-pointer items-center justify-center gap-2 bg-[#b45309] px-4 py-3 text-xs font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-[#92400e] disabled:opacity-60"
-              disabled={codeSubmitting}
+              className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 bg-[#b45309] px-4 text-xs font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-[#92400e] disabled:opacity-60"
+              disabled={profileSubmitting}
               type="submit"
             >
               <ShieldCheck className="h-4 w-4" />
               <span>
-                {codeSubmitting ? 'Vérification...' : 'Valider et activer mon accès'}
+                {profileSubmitting
+                  ? 'Enregistrement...'
+                  : 'Accéder à l’espace admin'}
               </span>
             </button>
 
             <button
-              className="flex w-full cursor-pointer items-center justify-center gap-2 border border-stone-300 px-4 py-2.5 text-[11px] uppercase tracking-[0.1em] text-stone-600 hover:bg-stone-100"
-              onClick={() => void signOut()}
-              type="button"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Changer de compte / Se déconnecter</span>
-            </button>
-          </form>
-        </div>
-      </div>
-    )
-  }
-
-  // 3) Double sécurité hebdomadaire (7 jours) : Chef d'entreprise ET employés déjà actifs
-  if (accessState.status === 'needs_weekly_code') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#141210] p-4 font-sans">
-        <div className="w-full max-w-md border border-white/15 bg-white text-[#181513] shadow-2xl">
-          <div className="border-b border-stone-200 bg-[#1a1715] px-6 py-5 text-white">
-            <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.16em] text-amber-300">
-              <Lock className="h-3.5 w-3.5" />
-              <span>Double sécurité · Cycle 7 jours</span>
-            </div>
-            <h1 className="mt-1 font-serif text-2xl font-normal">
-              Code de la semaine requis
-            </h1>
-            <p className="mt-1 text-xs text-stone-300">
-              Bonjour {accessState.memberName}. Un nouveau code d’accès est
-              généré tous les 7 jours et envoyé uniquement par email à la
-              direction.
-            </p>
-          </div>
-
-          <form className="space-y-4 p-6" onSubmit={handleSubmitCode}>
-            {accessState.activeCodeHint && (
-              <div className="flex items-center justify-between border border-stone-200 bg-[#faf8f5] px-3 py-2 text-[11px] text-stone-600">
-                <span>
-                  Cycle actif :{' '}
-                  <strong className="font-mono text-[#181513]">
-                    {accessState.activeCodeHint}
-                  </strong>
-                </span>
-                <span>Expire le {formatExpiryFr(accessState.activeCodeExpiresAt)}</span>
-              </div>
-            )}
-
-            <div>
-              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.1em] text-stone-600">
-                Saisissez le code hebdomadaire *
-              </label>
-              <input
-                autoComplete="one-time-code"
-                autoFocus
-                className="h-12 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 font-mono text-base uppercase tracking-[0.16em] text-[#181513] focus:border-[#b45309] focus:outline-none"
-                onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-                placeholder="LWL-XXXX-XXXX"
-                required
-                type="text"
-                value={codeInput}
-              />
-            </div>
-
-            {codeError && (
-              <p className="border border-rose-300 bg-rose-50 px-3 py-2.5 text-xs text-rose-800">
-                {codeError}
-              </p>
-            )}
-
-            {resendFeedback && (
-              <p className="border border-emerald-700/25 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-900">
-                {resendFeedback}
-              </p>
-            )}
-
-            <button
-              className="flex w-full cursor-pointer items-center justify-center gap-2 bg-[#b45309] px-4 py-3 text-xs font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-[#92400e] disabled:opacity-60"
-              disabled={codeSubmitting}
-              type="submit"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              <span>
-                {codeSubmitting ? 'Vérification...' : 'Déverrouiller l’espace admin'}
-              </span>
-            </button>
-
-            {accessState.isManager ? (
-              <div className="border border-amber-300/60 bg-amber-50/70 p-3.5 text-xs text-stone-700">
-                <div className="flex items-start gap-2">
-                  <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" />
-                  <div className="space-y-2">
-                    <p>
-                      <strong>Propriétaire / Gérant :</strong> le code de cette
-                      semaine a été envoyé à{' '}
-                      <code className="bg-white px-1 py-0.5 text-[#181513]">
-                        {accessState.maskedOwnerEmail}
-                      </code>
-                      .
-                    </p>
-                    <button
-                      className="inline-flex cursor-pointer items-center gap-1.5 border border-[#b45309] bg-white px-3 py-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#b45309] transition-colors hover:bg-[#b45309] hover:text-white disabled:opacity-60"
-                      disabled={resendingOwnerEmail}
-                      onClick={() => void handleOwnerResendWeekly()}
-                      type="button"
-                    >
-                      <RefreshCw
-                        className={
-                          resendingOwnerEmail
-                            ? 'h-3 w-3 animate-spin'
-                            : 'h-3 w-3'
-                        }
-                      />
-                      <span>
-                        {resendingOwnerEmail
-                          ? 'Envoi en cours...'
-                          : 'Renvoyer un nouveau code par email'}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <p className="border border-stone-200 bg-[#faf8f5] px-3 py-2.5 text-[11px] text-stone-600">
-                Le code hebdomadaire est envoyé uniquement au chef de
-                l’établissement. Demandez-lui le code actif de cette semaine.
-              </p>
-            )}
-
-            <button
-              className="flex w-full cursor-pointer items-center justify-center gap-2 border border-stone-300 px-4 py-2.5 text-[11px] uppercase tracking-[0.1em] text-stone-600 hover:bg-stone-100"
+              className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 border border-stone-300 px-4 text-xs font-medium uppercase tracking-[0.1em] text-[#57534e] transition-colors hover:border-[#181513] hover:text-[#181513]"
               onClick={() => void signOut()}
               type="button"
             >
@@ -830,21 +689,5 @@ export function AdminConvexBridge({
     )
   }
 
-  return (
-    <>
-      {bootstrapNotice && (
-        <div className="border-b border-emerald-700/30 bg-emerald-950 px-4 py-2.5 text-center font-sans text-xs text-emerald-100">
-          <span>{bootstrapNotice}</span>
-          <button
-            className="ml-4 cursor-pointer underline hover:text-white"
-            onClick={() => setBootstrapNotice(null)}
-            type="button"
-          >
-            Fermer
-          </button>
-        </div>
-      )}
-      {children}
-    </>
-  )
+  return <>{children}</>
 }

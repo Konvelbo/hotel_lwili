@@ -197,21 +197,22 @@ export const sendBookingConfirmationEmails = internalAction({
 })
 
 /**
- * Met à jour le statut d'envoi email sur un code de sécurité admin.
+ * Met à jour le statut d'envoi email du lien portail hebdomadaire sur l'établissement.
  */
-export const recordAccessCodeEmailStatus = internalMutation({
+export const recordPortalEmailStatus = internalMutation({
   args: {
-    codeId: v.id('staffAccessCodes'),
+    hotelId: v.id('hotels'),
     recipient: v.string(),
     status: v.union(v.literal('queued'), v.literal('sent'), v.literal('failed')),
     errorText: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.codeId, {
-      emailSentTo: args.recipient,
-      emailStatus: args.status,
-      emailSentAt: args.status === 'sent' ? Date.now() : undefined,
-      emailError: args.errorText,
+    await ctx.db.patch(args.hotelId, {
+      adminPortalEmailSentTo: args.recipient,
+      adminPortalEmailStatus: args.status,
+      adminPortalEmailSentAt: args.status === 'sent' ? Date.now() : undefined,
+      adminPortalEmailError: args.errorText,
+      updatedAt: Date.now(),
     })
   },
 })
@@ -232,16 +233,14 @@ function formatFrDateTime(ts: number): string {
 }
 
 /**
- * Envoie le code de sécurité hebdomadaire (valide 7 jours) UNIQUEMENT par email
- * au propriétaire / chef de l'établissement via Resend.
+ * Envoie le lien secret du portail admin (`/$portalSlug/admin`, renouvelé tous les 7 jours)
+ * UNIQUEMENT par email au propriétaire / chef de l'établissement via Resend.
  */
-export const sendWeeklyAdminCodeEmail = internalAction({
+export const sendWeeklyAdminPortalLinkEmail = internalAction({
   args: {
     hotelId: v.id('hotels'),
     hotelName: v.string(),
     portalSlug: v.string(),
-    codeId: v.id('staffAccessCodes'),
-    plainCode: v.string(),
     recipientEmail: v.string(),
     expiresAt: v.number(),
     reason: v.string(), // 'initial_setup' | 'weekly_cron' | 'manual_rotation' | 'owner_resend'
@@ -257,17 +256,17 @@ export const sendWeeklyAdminCodeEmail = internalAction({
 
     const reasonLabel =
       args.reason === 'weekly_cron'
-        ? 'Renouvellement automatique hebdomadaire (7 jours)'
+        ? 'Renouvellement automatique tous les 7 jours'
         : args.reason === 'manual_rotation'
-          ? 'Nouveau code généré depuis l’espace Équipe'
+          ? 'Nouvelle adresse générée manuellement par la direction'
           : args.reason === 'owner_resend'
-            ? 'Nouveau code demandé depuis la porte de connexion'
-            : 'Initialisation de la double sécurité hebdomadaire'
+            ? 'Rappel du lien actif demandé par la direction'
+            : 'Activation de votre adresse privée renouvelée tous les 7 jours'
 
     if (!apiKey) {
       const err = 'RESEND_API_KEY non configuré sur Convex.'
-      await ctx.runMutation(internal.notifications.recordAccessCodeEmailStatus, {
-        codeId: args.codeId,
+      await ctx.runMutation(internal.notifications.recordPortalEmailStatus, {
+        hotelId: args.hotelId,
         recipient: args.recipientEmail,
         status: 'queued',
         errorText: err,
@@ -276,59 +275,60 @@ export const sendWeeklyAdminCodeEmail = internalAction({
         hotelId: args.hotelId,
         channel: 'email',
         recipient: args.recipientEmail,
-        eventKey: 'admin_weekly_security_code',
+        eventKey: 'admin_weekly_portal_url',
         status: 'queued',
         errorText: err,
       })
       return
     }
 
-    const whatsappReadyText = `Bonjour l’équipe ${args.hotelName}, voici le nouveau code d’accès admin pour cette semaine (valide jusqu’au ${expiryLabel}) : ${args.plainCode} — Portail : ${portalDisplayUrl}`
+    const whatsappReadyText = `Bonjour l’équipe ${args.hotelName}, voici le lien d’accès admin valide jusqu’au ${expiryLabel} : ${portalDisplayUrl} (l’ancien lien n’est plus actif).`
 
     const res = await sendViaResend({
       apiKey,
       from: fromAddress,
       to: args.recipientEmail,
-      subject: `[Sécurité 7j] Nouveau code d’accès admin — ${args.hotelName}`,
+      subject: `[Accès 7j] Nouveau lien portail admin — ${args.hotelName}`,
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #181513; max-width: 600px; margin: 0 auto; border: 1px solid #d6d3d1; background: #ffffff;">
           <div style="background: #141210; color: #ffffff; padding: 24px 28px; border-bottom: 2px solid #b45309;">
-            <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #fbbf24; margin: 0 0 6px;">${args.hotelName} · Double Sécurité Admin</p>
-            <h1 style="font-family: Georgia, serif; font-size: 22px; font-weight: normal; margin: 0;">Votre code d’accès hebdomadaire (7 jours)</h1>
+            <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #fcd34d; margin: 0 0 6px;">${args.hotelName} · Portail Privé</p>
+            <h1 style="font-family: Georgia, serif; font-size: 22px; font-weight: normal; margin: 0;">Votre lien d’accès admin (valide 7 jours)</h1>
           </div>
 
           <div style="padding: 28px;">
-            <p style="font-size: 13px; color: #57534e; margin: 0 0 18px;">
+            <p style="font-size: 13px; color: #57534e; margin: 0 0 18px; line-height: 1.6;">
               <strong>Motif :</strong> ${reasonLabel}.<br />
-              Ce message est envoyé <strong>uniquement à la direction</strong>. Il vous permet de déverrouiller votre accès et de transmettre le code de la semaine à vos employés autorisés (ex. par WhatsApp).
+              Ce lien est envoyé <strong>exclusivement à la direction</strong>. L’adresse précédente renvoie désormais une page 404 « Page introuvable ». Transférez ce lien aux employés autorisés (ex. sur WhatsApp).
             </p>
 
             <div style="background: #faf8f5; border: 1px solid #181513; padding: 20px; text-align: center; margin: 20px 0;">
-              <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #b45309; margin: 0 0 8px;">Code de sécurité actif</p>
-              <p style="font-family: 'Courier New', monospace; font-size: 28px; font-weight: 700; letter-spacing: 3px; color: #181513; margin: 0;">${args.plainCode}</p>
+              <p style="font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #b45309; margin: 0 0 8px;">Code d’URL actif</p>
+              <p style="font-family: 'Courier New', monospace; font-size: 22px; font-weight: 700; letter-spacing: 1px; color: #181513; margin: 0;">${portalDisplayUrl}</p>
               <p style="font-size: 12px; color: #57534e; margin: 10px 0 0;">Valide jusqu’au <strong>${expiryLabel}</strong> (heure de Ouagadougou)</p>
             </div>
 
-            <p style="font-size: 13px; color: #292524; margin: 0 0 8px;">
-              <strong>Portail privé d’administration :</strong><br />
-              <code style="background: #f5f5f4; padding: 4px 8px; display: inline-block; margin-top: 4px; font-size: 13px;">${portalDisplayUrl}</code>
-            </p>
+            ${
+              siteBase
+                ? `<p style="text-align: center; margin: 18px 0;"><a href="${portalDisplayUrl}" style="display: inline-block; background: #b45309; color: #ffffff; text-decoration: none; padding: 12px 24px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase;">Ouvrir le portail admin</a></p>`
+                : ''
+            }
 
-            <div style="background: #f5f5f4; border-left: 3px solid #b45309; padding: 12px 16px; margin: 20px 0;">
+            <div style="background: #faf8f5; border: 1px solid #e7e5e4; padding: 14px 16px; margin: 20px 0;">
               <p style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #57534e; margin: 0 0 6px;">Message prêt à transférer à votre équipe (WhatsApp)</p>
-              <p style="font-size: 13px; color: #181513; margin: 0;">${whatsappReadyText}</p>
+              <p style="font-size: 13px; color: #181513; margin: 0; line-height: 1.5;">${whatsappReadyText}</p>
             </div>
 
-            <p style="font-size: 12px; color: #78716c; margin: 20px 0 0;">
-              Rappel : un ancien employé bloqué dans l’onglet <strong>Équipe</strong> ne peut jamais se reconnecter, même s’il possède ce code hebdomadaire.
+            <p style="font-size: 12px; color: #57534e; margin: 20px 0 0; line-height: 1.5;">
+              Les comptes déjà actifs (propriétaire et employés) accèdent directement à l’admin via ce lien. Un employé bloqué dans l’onglet <strong>Équipe</strong> reste bloqué même avec ce lien.
             </p>
           </div>
         </div>
       `,
     })
 
-    await ctx.runMutation(internal.notifications.recordAccessCodeEmailStatus, {
-      codeId: args.codeId,
+    await ctx.runMutation(internal.notifications.recordPortalEmailStatus, {
+      hotelId: args.hotelId,
       recipient: args.recipientEmail,
       status: res.ok ? 'sent' : 'failed',
       errorText: res.error,
@@ -338,7 +338,7 @@ export const sendWeeklyAdminCodeEmail = internalAction({
       hotelId: args.hotelId,
       channel: 'email',
       recipient: args.recipientEmail,
-      eventKey: 'admin_weekly_security_code',
+      eventKey: 'admin_weekly_portal_url',
       status: res.ok ? 'sent' : 'failed',
       errorText: res.error,
     })

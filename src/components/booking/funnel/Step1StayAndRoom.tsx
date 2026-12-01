@@ -49,6 +49,19 @@ interface Step1StayAndRoomProps {
   onNext: () => void
 }
 
+function formatShortFrenchDate(iso: string): string {
+  try {
+    const d = parseIsoDateUtc(iso)
+    return new Intl.DateTimeFormat('fr-FR', {
+      timeZone: 'UTC',
+      day: '2-digit',
+      month: 'short',
+    }).format(d)
+  } catch {
+    return iso
+  }
+}
+
 export function Step1StayAndRoom({
   state,
   roomType,
@@ -81,7 +94,6 @@ export function Step1StayAndRoom({
     state.checkIn >= todayIso &&
     nightsCount > 0
 
-  // Fermer le calendrier déroulant sur clic extérieur ou touche Échap
   useEffect(() => {
     if (!calendarOpen) return
     const handleClickOutside = (e: MouseEvent) => {
@@ -128,7 +140,6 @@ export function Step1StayAndRoom({
     datesAreValid &&
     convexAvailability === undefined
 
-  // Vérification de disponibilité STRICTEMENT pour la chambre choisie (sans JAMAIS l'écraser par une autre)
   const capacityExceeded =
     state.adults > roomType.maxAdults ||
     state.children > roomType.maxChildren ||
@@ -150,7 +161,6 @@ export function Step1StayAndRoom({
         freeCount: match?.availableCount ?? 0,
       }
     }
-    // Repli local uniquement si Convex n'est pas connecté
     const activeLocks = getAllEffectiveDemoLocks()
     const freePhysicalRooms = filterAvailableRooms(
       LWILI_PHYSICAL_ROOMS,
@@ -226,111 +236,117 @@ export function Step1StayAndRoom({
   }
 
   return (
-    <div className="space-y-7">
-      {/* En-tête d'étape */}
-      <div>
-        <h2 className="font-serif text-2xl font-normal text-[#181513] sm:text-3xl">
+    <div className="space-y-8">
+      {/* En-tête éditorial sobre */}
+      <div className="border-b border-stone-200 pb-6">
+        <h2 className="font-serif text-2xl font-normal tracking-[-0.015em] text-[#181513] text-balance sm:text-3xl">
           Votre séjour &amp; hébergement
         </h2>
-        <p className="mt-1.5 text-xs text-stone-600">
+        <p className="mt-2 max-w-[62ch] text-sm leading-relaxed text-[#57534e]">
           Arrivée dès 14h00, départ jusqu’à 12h00 (heure de Ouagadougou).
-          Disponibilité vérifiée en temps réel.
+          Disponibilité et tarifs vérifiés en temps réel.
         </p>
       </div>
 
-      {/* 1. CHAMBRE CHOISIE (carte unique épurée — zéro liste encombrante sur /reservation) */}
+      {/* 1. HÉBERGEMENT SÉLECTIONNÉ (surface sable épurée, sans double cadre noir) */}
       {!hasSelectedRoom ? (
-        <div className="border border-stone-200 bg-[#faf8f5] p-6 text-center">
+        <div className="border border-stone-200 bg-[#faf8f5] px-6 py-10 text-center">
           <BedDouble className="mx-auto h-7 w-7 text-[#b45309]" />
-          <h3 className="mt-3 font-serif text-xl font-normal text-[#181513]">
+          <h3 className="mt-4 font-serif text-2xl font-normal text-[#181513]">
             Choisissez d’abord votre chambre
           </h3>
-          <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-stone-600">
+          <p className="mx-auto mt-2 max-w-[54ch] text-sm leading-relaxed text-[#57534e]">
             Parcourez nos bungalows en terre cuite, suites et chambres de charme
-            puis cliquez sur « Réserver cette chambre » pour finaliser votre
-            séjour ici.
+            puis sélectionnez l’hébergement souhaité pour finaliser votre séjour.
           </p>
-          <div className="mt-5">
+          <div className="mt-6">
             <Button asChild variant="terracotta">
               <Link search={chambresSearch} to="/chambres">
-                <span>Voir nos chambres &amp; suites</span>
+                <span>Explorer nos chambres &amp; suites</span>
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
           </div>
         </div>
       ) : (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h3 className="font-serif text-lg font-normal text-[#181513]">
-                Chambre sélectionnée
+              <h3 className="font-serif text-xl font-normal text-[#181513]">
+                Hébergement retenu
               </h3>
-              <p className="text-xs text-stone-500">
-                Vérifiée en direct sur vos dates et votre nombre de voyageurs.
+              <p className="mt-0.5 text-xs text-[#57534e]">
+                Vérifié en direct selon vos dates et votre nombre de voyageurs.
               </p>
             </div>
 
             <Link
-              className="inline-flex cursor-pointer items-center gap-1.5 border border-stone-300 bg-[#faf8f5] px-3 py-1.5 text-[11px] font-medium uppercase tracking-[0.1em] text-[#181513] transition-colors hover:border-[#181513] hover:bg-white"
+              className="inline-flex h-10 cursor-pointer items-center gap-2 border border-stone-300 bg-[#faf8f5] px-3.5 text-xs font-medium uppercase tracking-[0.1em] text-[#181513] transition-colors hover:border-[#181513] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]"
               search={chambresSearch}
               to="/chambres"
             >
-              <RefreshCw className="h-3 w-3 text-[#b45309]" />
+              <RefreshCw className="h-3.5 w-3.5 text-[#b45309]" />
               <span>Changer de chambre</span>
             </Link>
           </div>
 
           <div
             className={cn(
-              'flex flex-col gap-4 border p-4 sm:flex-row sm:items-center',
+              'flex flex-col gap-5 border p-4 transition-colors sm:flex-row sm:items-center sm:p-5',
               !isCheckingConvex && !availabilityInfo.isAvailable && datesAreValid
-                ? 'border-amber-500/60 bg-amber-50/40'
-                : 'border-[#181513] bg-[#faf8f5] ring-1 ring-[#181513]',
+                ? 'border-amber-500/70 bg-amber-50/50'
+                : 'border-stone-200 bg-[#faf8f5]',
             )}
           >
-            <img
-              alt={roomType.nameFr}
-              className="h-32 w-full shrink-0 object-cover sm:h-24 sm:w-36"
-              src={roomType.image}
-            />
-            <div className="flex-1">
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="h-40 w-full shrink-0 overflow-hidden bg-stone-200 sm:h-28 sm:w-44">
+              <img
+                alt={roomType.nameFr}
+                className="h-full w-full object-cover"
+                src={roomType.image}
+              />
+            </div>
+
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h4
-                  className="font-serif text-lg font-normal text-[#181513]"
+                  className="font-serif text-xl font-normal leading-snug text-[#181513]"
                   data-testid="selected-room-title"
                 >
                   {roomType.nameFr}
                 </h4>
                 {isCheckingConvex ? (
-                  <span className="inline-flex items-center gap-1 border border-stone-300 bg-white px-2 py-0.5 text-[11px] font-medium text-stone-600">
+                  <span className="inline-flex items-center gap-1.5 border border-stone-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#57534e]">
                     <Loader2 className="h-3 w-3 animate-spin text-[#b45309]" />
-                    Vérification…
+                    <span>Vérification</span>
                   </span>
                 ) : availabilityInfo.isAvailable ? (
-                  <span className="inline-flex items-center gap-1 border border-emerald-700/20 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] text-emerald-800 tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 border border-[#047857]/30 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#047857] tabular-nums">
                     <CheckCircle2 className="h-3 w-3" />
-                    {availabilityInfo.freeCount} libre
-                    {availabilityInfo.freeCount > 1 ? 's' : ''}
+                    <span>
+                      {availabilityInfo.freeCount} disponible
+                      {availabilityInfo.freeCount > 1 ? 's' : ''}
+                    </span>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 border border-rose-700/25 bg-rose-50 px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] text-rose-800">
+                  <span className="inline-flex items-center gap-1.5 border border-rose-300 bg-rose-50 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239]">
                     <AlertCircle className="h-3 w-3" />
-                    Indisponible
+                    <span>Indisponible</span>
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-xs text-stone-600">
-                {roomType.bedConfig} · {roomType.areaSqm} m² · Max{' '}
-                {roomType.maxOccupancy} pers.
+
+              <p className="text-xs leading-relaxed text-[#57534e]">
+                {roomType.bedConfig} · {roomType.areaSqm} m² · Jusqu’à{' '}
+                {roomType.maxOccupancy} voyageurs
               </p>
             </div>
+
             {quote && (
-              <div className="text-left sm:text-right">
-                <span className="block text-[11px] uppercase tracking-[0.1em] text-stone-600 tabular-nums">
+              <div className="border-t border-stone-200 pt-3 text-left sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5 sm:text-right">
+                <span className="block text-[11px] font-medium uppercase tracking-[0.1em] text-[#57534e] tabular-nums">
                   {quote.nights} nuit{quote.nights > 1 ? 's' : ''}
                 </span>
-                <span className="text-base font-semibold tabular-nums text-[#181513]">
+                <span className="mt-0.5 block text-lg font-semibold tabular-nums text-[#181513]">
                   {formatXof(quote.roomsSubtotalXof)}
                 </span>
               </div>
@@ -338,8 +354,8 @@ export function Step1StayAndRoom({
           </div>
 
           {!isCheckingConvex && !availabilityInfo.isAvailable && datesAreValid && (
-            <div className="flex flex-col gap-3 border border-amber-500/40 bg-amber-50 p-4 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-2.5">
+            <div className="flex flex-col gap-4 border border-amber-500/50 bg-amber-50 p-4 text-xs leading-relaxed text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" />
                 <span>
                   {capacityExceeded ? (
@@ -352,15 +368,16 @@ export function Step1StayAndRoom({
                       {roomType.maxChildren > 0
                         ? `, ${roomType.maxChildren} enfant${roomType.maxChildren > 1 ? 's' : ''}`
                         : ''}
-                      ). Ajustez le nombre de voyageurs ou choisissez une autre
-                      chambre.
+                      ). Ajustez le nombre de voyageurs ou sélectionnez un autre
+                      hébergement.
                     </>
                   ) : (
                     <>
                       <strong>{roomType.nameFr}</strong> n’est plus libre du{' '}
-                      <strong>{state.checkIn}</strong> au{' '}
-                      <strong>{state.checkOut}</strong>. Ajustez vos dates ou
-                      choisissez une autre chambre disponible.
+                      <strong>{formatShortFrenchDate(state.checkIn)}</strong> au{' '}
+                      <strong>{formatShortFrenchDate(state.checkOut)}</strong>.
+                      Modifiez vos dates ou choisissez une autre chambre
+                      disponible.
                     </>
                   )}
                 </span>
@@ -378,26 +395,37 @@ export function Step1StayAndRoom({
               </Button>
             </div>
           )}
-        </div>
+        </section>
       )}
 
-      {/* 2. DATES & VOYAGEURS (compact + calendrier visuel déroulant au clic) */}
+      {/* 2. DATES & VOYAGEURS (barre architecturale unifiée 44px) */}
       {hasSelectedRoom && (
-        <div
-          className="space-y-3 border-t border-stone-200 pt-6"
+        <section
+          className="space-y-4 border-t border-stone-200 pt-7"
           ref={calendarPopoverRef}
         >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-serif text-xl font-normal text-[#181513]">
+              Dates &amp; voyageurs
+            </h3>
+            <span className="text-xs font-medium text-[#57534e] tabular-nums">
+              {nightsCount > 0
+                ? `${formatShortFrenchDate(state.checkIn)} – ${formatShortFrenchDate(state.checkOut)} · ${nightsCount} nuit${nightsCount > 1 ? 's' : ''} · ${totalGuests} voyageur${totalGuests > 1 ? 's' : ''}`
+                : 'Sélectionnez au moins 1 nuit'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
             <div>
               <label
-                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-stone-600"
+                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]"
                 htmlFor="funnel-checkin"
               >
                 <CalendarDays className="h-3.5 w-3.5 text-[#b45309]" />
                 <span>Arrivée</span>
               </label>
               <input
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:outline-none"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums text-[#181513] transition-colors focus:border-[#b45309] focus:bg-white focus:outline-none"
                 id="funnel-checkin"
                 min={todayIso}
                 onChange={(e) => {
@@ -416,14 +444,14 @@ export function Step1StayAndRoom({
 
             <div>
               <label
-                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-stone-600"
+                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]"
                 htmlFor="funnel-checkout"
               >
                 <CalendarDays className="h-3.5 w-3.5 text-[#b45309]" />
                 <span>Départ</span>
               </label>
               <input
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:outline-none"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums text-[#181513] transition-colors focus:border-[#b45309] focus:bg-white focus:outline-none"
                 id="funnel-checkout"
                 min={addDaysIso(state.checkIn || todayIso, 1)}
                 onChange={(e) => {
@@ -437,14 +465,14 @@ export function Step1StayAndRoom({
 
             <div>
               <label
-                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-stone-600"
+                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]"
                 htmlFor="funnel-adults"
               >
                 <Users className="h-3.5 w-3.5 text-[#b45309]" />
                 <span>Adultes</span>
               </label>
               <select
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:outline-none"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] transition-colors focus:border-[#b45309] focus:bg-white focus:outline-none"
                 id="funnel-adults"
                 onChange={(e) => onUpdate({ adults: Number(e.target.value) })}
                 value={state.adults}
@@ -459,13 +487,13 @@ export function Step1StayAndRoom({
 
             <div>
               <label
-                className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-stone-600"
+                className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]"
                 htmlFor="funnel-children"
               >
                 Enfants
               </label>
               <select
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:outline-none"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] transition-colors focus:border-[#b45309] focus:bg-white focus:outline-none"
                 id="funnel-children"
                 onChange={(e) => onUpdate({ children: Number(e.target.value) })}
                 value={state.children}
@@ -481,49 +509,40 @@ export function Step1StayAndRoom({
             </div>
           </div>
 
-          {/* Bouton compact d'ouverture du calendrier visuel */}
           <div className="relative">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                aria-expanded={calendarOpen}
-                className="inline-flex cursor-pointer items-center gap-2 border border-stone-200 bg-[#faf8f5] px-3 py-1.5 text-xs font-medium text-stone-700 transition-colors hover:border-[#181513] hover:text-[#181513]"
-                onClick={() => setCalendarOpen((prev) => !prev)}
-                type="button"
-              >
-                <CalendarDays className="h-3.5 w-3.5 text-[#b45309]" />
-                <span>
-                  {calendarOpen
-                    ? 'Masquer le calendrier'
-                    : 'Choisir sur le calendrier'}
-                </span>
-                <ChevronDown
-                  className={cn(
-                    'h-3.5 w-3.5 transition-transform duration-200',
-                    calendarOpen && 'rotate-180',
-                  )}
-                />
-              </button>
-
-              <span className="text-xs text-stone-500 tabular-nums">
-                {nightsCount > 0
-                  ? `${nightsCount} nuit${nightsCount > 1 ? 's' : ''} · ${totalGuests} voyageur${totalGuests > 1 ? 's' : ''}`
-                  : 'Sélectionnez au moins 1 nuit'}
+            <button
+              aria-expanded={calendarOpen}
+              className="inline-flex h-10 cursor-pointer items-center gap-2 border border-stone-200 bg-[#faf8f5] px-3.5 text-xs font-medium text-[#181513] transition-colors hover:border-[#181513] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]"
+              onClick={() => setCalendarOpen((prev) => !prev)}
+              type="button"
+            >
+              <CalendarDays className="h-3.5 w-3.5 text-[#b45309]" />
+              <span>
+                {calendarOpen
+                  ? 'Masquer le calendrier visuel'
+                  : 'Choisir sur le calendrier'}
               </span>
-            </div>
+              <ChevronDown
+                className={cn(
+                  'h-3.5 w-3.5 text-[#57534e] transition-transform duration-200',
+                  calendarOpen && 'rotate-180',
+                )}
+              />
+            </button>
 
             {calendarOpen && (
-              <div className="relative z-20 mt-2.5 border border-stone-300 bg-[#faf8f5] p-4 shadow-lg">
-                <div className="mb-2 flex items-center justify-between border-b border-stone-200 pb-2">
-                  <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-stone-600">
-                    Sélectionnez votre arrivée puis votre départ
+              <div className="relative z-20 mt-3 border border-stone-300 bg-[#faf8f5] p-4 shadow-[0_20px_25px_-5px_rgba(0,0,0,0.12)]">
+                <div className="mb-3 flex items-center justify-between border-b border-stone-200 pb-2.5">
+                  <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]">
+                    Cliquez sur votre arrivée puis votre départ
                   </span>
                   <button
                     aria-label="Fermer le calendrier"
-                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center border border-stone-200 bg-white text-stone-600 hover:border-[#181513] hover:text-[#181513]"
+                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center border border-stone-300 bg-white text-[#181513] hover:border-[#181513]"
                     onClick={() => setCalendarOpen(false)}
                     type="button"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
                 <div className="overflow-x-auto">
@@ -557,33 +576,35 @@ export function Step1StayAndRoom({
               </div>
             )}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* 3. OPTIONS COMPLÉMENTAIRES & CODE PROMO (accordéon replié par défaut) */}
+      {/* 3. OPTIONS COMPLÉMENTAIRES & CODE PROMO (filet horizontal, cibles 44px) */}
       {hasSelectedRoom && (
-        <div className="border border-stone-200 bg-[#faf8f5]">
+        <section className="border-y border-stone-200">
           <button
             aria-expanded={optionsOpen}
-            className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-stone-100/70"
+            className="flex min-h-[60px] w-full cursor-pointer items-center justify-between gap-3 py-4 text-left transition-colors hover:text-[#b45309] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]"
             onClick={() => setOptionsOpen((prev) => !prev)}
             type="button"
           >
-            <div className="flex items-center gap-2.5">
-              <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#b45309]" />
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center border border-stone-200 bg-[#faf8f5] text-[#b45309]">
+                <SlidersHorizontal className="h-4 w-4" />
+              </div>
               <div>
                 <span className="block text-sm font-medium text-[#181513]">
-                  Options complémentaires &amp; code promo
+                  Options de confort &amp; code promotionnel
                 </span>
-                <span className="block text-xs text-stone-500">
-                  Navette aéroport, petit-déjeuner, lit bébé… (facultatif)
+                <span className="block text-xs text-[#57534e]">
+                  Navette aéroport, petit-déjeuner sahélien, lit bébé (facultatif)
                 </span>
               </div>
             </div>
 
             <div className="flex items-center gap-2.5">
               {(selectedExtrasCount > 0 || hasPromo) && (
-                <span className="border border-[#b45309]/30 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-[#b45309] tabular-nums">
+                <span className="border border-[#b45309]/40 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-[#92400e] tabular-nums">
                   {selectedExtrasCount > 0
                     ? `${selectedExtrasCount} option${selectedExtrasCount > 1 ? 's' : ''}`
                     : ''}
@@ -593,7 +614,7 @@ export function Step1StayAndRoom({
               )}
               <ChevronDown
                 className={cn(
-                  'h-4 w-4 shrink-0 text-stone-500 transition-transform duration-200',
+                  'h-4 w-4 shrink-0 text-[#57534e] transition-transform duration-200',
                   optionsOpen && 'rotate-180',
                 )}
               />
@@ -601,8 +622,8 @@ export function Step1StayAndRoom({
           </button>
 
           {optionsOpen && (
-            <div className="space-y-4 border-t border-stone-200 bg-white p-4">
-              <div className="space-y-2.5">
+            <div className="space-y-4 border-t border-stone-200 pb-6 pt-5">
+              <div className="divide-y divide-stone-200 border border-stone-200 bg-[#faf8f5]">
                 {LWILI_EXTRAS.map((extra) => {
                   const qty = state.selectedExtras[extra.code] ?? 0
                   const isToggle = extra.selectionMode === 'toggle'
@@ -610,27 +631,27 @@ export function Step1StayAndRoom({
                   return (
                     <div
                       className={cn(
-                        'flex flex-col justify-between gap-3 border p-3.5 transition-colors sm:flex-row sm:items-center',
-                        isToggle && isIncluded
-                          ? 'border-[#181513] bg-[#faf8f5]'
-                          : 'border-stone-200 bg-white',
+                        'flex flex-col justify-between gap-3 p-4 transition-colors sm:flex-row sm:items-center',
+                        isIncluded ? 'bg-white' : 'bg-[#faf8f5]',
                       )}
                       key={extra.code}
                     >
-                      <div>
+                      <div className="space-y-0.5">
                         <p className="text-sm font-medium text-[#181513]">
                           {extra.labelFr}
                         </p>
-                        <p className="text-xs text-stone-500">
+                        <p className="text-xs text-[#57534e]">
                           {extra.descriptionFr}
                         </p>
                       </div>
+
                       <div className="flex items-center justify-between gap-4 sm:justify-end">
                         <span className="text-xs font-semibold tabular-nums text-[#181513]">
                           {extra.priceXof === 0
                             ? 'Offert'
                             : formatXof(extra.priceXof)}
                         </span>
+
                         {isToggle ? (
                           <button
                             aria-label={
@@ -640,10 +661,10 @@ export function Step1StayAndRoom({
                             }
                             aria-pressed={isIncluded}
                             className={cn(
-                              'inline-flex h-8 w-[94px] cursor-pointer items-center justify-center gap-1.5 rounded-none border text-xs font-medium transition-colors',
+                              'inline-flex h-11 min-w-[108px] cursor-pointer items-center justify-center gap-1.5 rounded-none border px-3 text-xs font-medium uppercase tracking-[0.08em] transition-colors',
                               isIncluded
                                 ? 'border-[#b45309] bg-[#b45309] text-white hover:bg-[#92400e]'
-                                : 'border-stone-300 bg-[#faf8f5] text-[#181513] hover:border-[#181513] hover:bg-stone-100',
+                                : 'border-stone-300 bg-white text-[#181513] hover:border-[#181513]',
                             )}
                             onClick={() =>
                               setExtraQuantity(
@@ -664,10 +685,10 @@ export function Step1StayAndRoom({
                             )}
                           </button>
                         ) : (
-                          <div className="flex items-center border border-stone-300 bg-[#faf8f5]">
+                          <div className="flex items-center border border-stone-300 bg-white">
                             <button
                               aria-label={`Retirer ${extra.labelFr}`}
-                              className="flex h-8 w-8 cursor-pointer items-center justify-center hover:bg-stone-200"
+                              className="flex h-11 w-11 cursor-pointer items-center justify-center text-[#181513] transition-colors hover:bg-[#faf8f5]"
                               onClick={() =>
                                 setExtraQuantity(extra.code, qty - 1)
                               }
@@ -675,12 +696,12 @@ export function Step1StayAndRoom({
                             >
                               <Minus className="h-3.5 w-3.5" />
                             </button>
-                            <span className="w-7 text-center text-xs font-medium tabular-nums">
+                            <span className="w-9 text-center text-xs font-semibold tabular-nums text-[#181513]">
                               {qty}
                             </span>
                             <button
                               aria-label={`Ajouter ${extra.labelFr}`}
-                              className="flex h-8 w-8 cursor-pointer items-center justify-center hover:bg-stone-200"
+                              className="flex h-11 w-11 cursor-pointer items-center justify-center text-[#181513] transition-colors hover:bg-[#faf8f5]"
                               onClick={() =>
                                 setExtraQuantity(extra.code, qty + 1)
                               }
@@ -696,15 +717,15 @@ export function Step1StayAndRoom({
                 })}
               </div>
 
-              <div className="border-t border-stone-100 pt-3">
+              <div className="pt-1">
                 <label
-                  className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-stone-600"
+                  className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]"
                   htmlFor="funnel-promo"
                 >
                   Code promotionnel (facultatif)
                 </label>
                 <input
-                  className="h-10 w-full max-w-xs rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-xs uppercase tracking-[0.12em] text-[#181513] focus:border-[#b45309] focus:outline-none"
+                  className="h-11 w-full max-w-xs rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-xs uppercase tracking-[0.12em] text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
                   id="funnel-promo"
                   onChange={(e) =>
                     onUpdate({ promoCode: e.target.value.toUpperCase() })
@@ -716,24 +737,29 @@ export function Step1StayAndRoom({
               </div>
             </div>
           )}
-        </div>
+        </section>
       )}
 
       {dateError && (
-        <p className="border-l-2 border-rose-600 bg-rose-50 px-3.5 py-2 text-xs text-rose-800">
-          {dateError}
-        </p>
+        <div
+          className="flex items-start gap-2.5 border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-[#9f1239]"
+          role="alert"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{dateError}</span>
+        </div>
       )}
 
       {/* Action suivante */}
       {hasSelectedRoom && (
-        <div className="flex flex-col gap-3 border-t border-stone-200 pt-5 sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-xs text-stone-500 tabular-nums">
+        <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-xs font-medium text-[#57534e] tabular-nums">
             {nightsCount > 0
               ? `${roomType.nameFr} · ${nightsCount} nuit${nightsCount > 1 ? 's' : ''}`
               : 'Ajustez vos dates pour continuer'}
           </span>
           <Button
+            className="h-12 px-7"
             disabled={
               !datesAreValid ||
               isCheckingConvex ||

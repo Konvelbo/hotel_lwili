@@ -1,27 +1,34 @@
 import { Link } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 /**
- * Page 404 standard renvoyée dès qu'un préfixe `/$portalSlug/admin` est inconnu
- * ou révoqué — ne donne aucun indice sur l'existence d'un espace d'administration.
+ * Page 404 neutre renvoyée dès qu'une adresse `/$portalSlug/admin` est inconnue,
+ * expirée (après rotation de 7 jours) ou révoquée — aucun indice sur l'existence d'un espace admin.
  */
 export function AdminPortalNotFound() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#faf8f5] px-6 text-center font-sans text-[#181513]">
-      <span className="text-xs font-medium uppercase tracking-[0.2em] text-stone-400">
-        Erreur 404
-      </span>
-      <h1 className="mt-3 font-serif text-4xl font-normal text-[#181513] sm:text-5xl">
-        Page introuvable
-      </h1>
-      <p className="mt-3 max-w-md text-sm text-stone-600">
-        La page demandée n’existe pas ou a été déplacée.
-      </p>
-      <div className="mt-8">
-        <Button asChild variant="default">
-          <Link to="/">Retour à l’accueil</Link>
-        </Button>
+    <main className="flex min-h-screen flex-col items-center justify-center bg-[#faf8f5] px-6 py-16 text-center font-sans text-[#181513]">
+      <div className="w-full max-w-md border border-stone-200 bg-white px-8 py-12">
+        <p className="font-serif text-5xl font-normal tracking-[-0.02em] text-[#b45309] tabular-nums">
+          404
+        </p>
+        <div className="mx-auto my-5 h-px w-12 bg-stone-300" />
+        <h1 className="font-serif text-3xl font-normal tracking-[-0.015em] text-[#181513] text-balance">
+          Page introuvable
+        </h1>
+        <p className="mt-3 text-sm leading-relaxed text-[#57534e]">
+          La page demandée n’existe pas, a expiré ou a été déplacée.
+        </p>
+        <div className="mt-8">
+          <Button asChild className="h-11 px-6" variant="default">
+            <Link to="/">
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              <span>Retour à l’accueil</span>
+            </Link>
+          </Button>
+        </div>
       </div>
-    </div>
+    </main>
   )
 }

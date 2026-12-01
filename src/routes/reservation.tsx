@@ -471,22 +471,22 @@ function ReservationPage() {
             <Link className="transition-colors hover:text-white" to="/">
               Accueil
             </Link>
-            <span aria-hidden="true" className="text-stone-500">
+            <span aria-hidden="true" className="text-stone-400">
               /
             </span>
             <Link className="transition-colors hover:text-white" to="/chambres">
               Chambres &amp; Suites
             </Link>
-            <span aria-hidden="true" className="text-stone-500">
+            <span aria-hidden="true" className="text-stone-400">
               /
             </span>
-            <span className="text-amber-300">Réservation directe</span>
+            <span className="text-[#fcd34d]">Réservation directe</span>
           </nav>
-          <h1 className="font-serif text-4xl font-normal tracking-[-0.015em] text-white sm:text-5xl">
+          <h1 className="font-serif text-4xl font-normal tracking-[-0.015em] text-white text-balance sm:text-5xl">
             Finalisez votre{' '}
-            <span className="text-amber-300">séjour à Ouagadougou</span>
+            <span className="text-[#fcd34d]">séjour à Ouagadougou</span>
           </h1>
-          <p className="mt-3 max-w-lg text-sm font-normal leading-relaxed text-stone-200 sm:text-base">
+          <p className="mt-3 max-w-[60ch] text-sm font-normal leading-relaxed text-stone-200 sm:text-base">
             Réservation directe sans compte ni commission (0 %). Disponibilité
             vérifiée en direct, tarification transparente en FCFA (XOF) et
             confirmation instantanée avec code de suivi.

@@ -4,14 +4,14 @@ import { internal } from './_generated/api'
 const crons = cronJobs()
 
 /**
- * Vérifie toutes les heures si le code de sécurité hebdomadaire (7 jours) d'un hôtel
- * a expiré. Le cas échéant, génère un nouveau code et l'envoie uniquement par email
- * au propriétaire / chef d'entreprise via Resend.
+ * Vérifie toutes les heures si l'adresse secrète `/$portalSlug/admin` d'un hôtel
+ * a dépassé 7 jours. Le cas échéant, génère une nouvelle URL (l'ancienne renvoie 404)
+ * et l'envoie uniquement par email au propriétaire via Resend.
  */
 crons.interval(
-  'rotate expired weekly admin security codes',
+  'rotate expired 7-day admin portal urls',
   { hours: 1 },
-  internal.team.rotateExpiredWeeklyCodes,
+  internal.team.rotateExpiredAdminPortals,
 )
 
 export default crons

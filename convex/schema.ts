@@ -59,11 +59,18 @@ export default defineSchema({
     allowPayOnArrival: v.boolean(),
     allowOverbooking: v.boolean(), // false par défaut
     bookingCodePrefix: v.string(), // ex: "LWL"
-    // Variante B : route admin discrète /$portalSlug/admin (régénérable en 1 clic)
+    // Variante B : route admin discrète /$portalSlug/admin (renouvelée automatiquement tous les 7 jours)
     adminPortalSlug: v.string(),
     adminPortalRotatedAt: v.number(),
-    // Email du propriétaire recevant les codes de sécurité hebdomadaires (7 jours)
+    adminPortalExpiresAt: v.optional(v.number()),
+    // Email du propriétaire recevant exclusivement le lien admin renouvelé tous les 7 jours
     ownerSecurityEmail: v.optional(v.string()),
+    adminPortalEmailSentTo: v.optional(v.string()),
+    adminPortalEmailSentAt: v.optional(v.number()),
+    adminPortalEmailStatus: v.optional(
+      v.union(v.literal('queued'), v.literal('sent'), v.literal('failed')),
+    ),
+    adminPortalEmailError: v.optional(v.string()),
     subscriptionPlan: v.string(),
     subscriptionStatus: v.string(),
     isActive: v.boolean(),

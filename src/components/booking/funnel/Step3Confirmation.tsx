@@ -9,6 +9,7 @@ import {
   Search,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { parseIsoDateUtc } from '@/lib/booking/dates'
 import { formatXof } from '@/lib/booking/pricing'
 import {
   buildBookingWhatsAppMessage,
@@ -22,6 +23,19 @@ import {
 interface Step3ConfirmationProps {
   result: ConfirmedBookingResult
   onStartNewBooking: () => void
+}
+
+function formatReadableDate(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat('fr-FR', {
+      timeZone: 'UTC',
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    }).format(parseIsoDateUtc(iso))
+  } catch {
+    return iso
+  }
 }
 
 export function Step3Confirmation({
@@ -57,22 +71,19 @@ export function Step3Confirmation({
   }
 
   return (
-    <div className="space-y-6">
-      <div className="border border-emerald-700/25 bg-emerald-50/70 p-6">
+    <div className="space-y-7">
+      <div className="border border-[#047857]/30 bg-emerald-50/70 p-6">
         <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center border border-emerald-700 bg-emerald-700 text-white">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center border border-[#047857] bg-[#047857] text-white">
             <CheckCircle2 className="h-6 w-6" />
           </div>
           <div>
-            <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-emerald-800">
-              Réservation enregistrée
-            </span>
-            <h2 className="mt-1 font-serif text-2xl font-normal text-[#181513] sm:text-3xl">
+            <h2 className="font-serif text-2xl font-normal tracking-[-0.015em] text-[#181513] text-balance sm:text-3xl">
               Merci {result.guestName}, votre chambre est réservée
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-stone-700">
-              Conservez précieusement votre code ci-dessous. Un email
-              récapitulatif a été programmé vers{' '}
+            <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-[#181513]">
+              Conservez précieusement votre code de suivi ci-dessous. Un email
+              récapitulatif a été transmis vers{' '}
               <strong>{result.guestEmail}</strong> et notre réception a été
               alertée.
             </p>
@@ -80,27 +91,32 @@ export function Step3Confirmation({
         </div>
 
         {/* Code de réservation mis en avant */}
-        <div className="mt-6 flex flex-col justify-between gap-3 border border-stone-300 bg-white p-4 sm:flex-row sm:items-center">
+        <div className="mt-6 flex flex-col justify-between gap-4 border border-[#181513] bg-white p-5 sm:flex-row sm:items-center">
           <div>
-            <span className="block text-[11px] font-medium uppercase tracking-[0.14em] text-stone-600">
-              Votre code de réservation
+            <span className="block text-[11px] font-medium uppercase tracking-[0.14em] text-[#57534e]">
+              Code de suivi de votre séjour
             </span>
             <span
-              className="mt-0.5 block font-sans text-2xl font-bold tracking-[0.12em] tabular-nums text-[#181513]"
+              className="mt-1 block font-sans text-2xl font-bold tracking-[0.12em] tabular-nums text-[#181513]"
               data-testid="booking-confirmation-code"
             >
               {result.bookingCode}
             </span>
           </div>
-          <Button onClick={handleCopyCode} size="sm" variant="outline">
+          <Button
+            className="h-11"
+            onClick={handleCopyCode}
+            size="sm"
+            variant="outline"
+          >
             {copied ? (
               <>
-                <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-700" />
+                <Check className="mr-1.5 h-4 w-4 text-[#047857]" />
                 <span>Code copié</span>
               </>
             ) : (
               <>
-                <Copy className="mr-1.5 h-3.5 w-3.5" />
+                <Copy className="mr-1.5 h-4 w-4" />
                 <span>Copier le code</span>
               </>
             )}
@@ -108,69 +124,79 @@ export function Step3Confirmation({
         </div>
 
         {result.holdExpiresAt && (
-          <div className="mt-4 flex items-center gap-2 border border-amber-500/30 bg-amber-50 px-3.5 py-2 text-xs text-amber-950">
+          <div className="mt-4 flex items-center gap-2.5 border border-amber-500/40 bg-amber-50 px-4 py-3 text-xs text-amber-950">
             <Clock className="h-4 w-4 shrink-0 text-[#b45309]" />
             <span>
               Chambre verrouillée pendant <strong>15 minutes</strong> le temps
               de finaliser votre règlement en ligne (
-              {formatXof(result.depositRequiredXof)}).
+              <strong className="tabular-nums">
+                {formatXof(result.depositRequiredXof)}
+              </strong>
+              ).
             </span>
           </div>
         )}
       </div>
 
-      {/* Détails compacts */}
-      <div className="grid grid-cols-1 gap-3 border border-stone-200 bg-white p-5 text-xs sm:grid-cols-2">
-        <div className="flex justify-between border-b border-stone-100 pb-2 sm:col-span-2">
-          <span className="text-stone-500">Hébergement attribué</span>
-          <strong className="text-[#181513]">
+      {/* Détails structurés */}
+      <dl className="grid grid-cols-1 divide-y divide-stone-200 border border-stone-200 bg-white px-5 text-xs sm:grid-cols-2 sm:gap-x-8">
+        <div className="flex justify-between py-3.5 sm:col-span-2">
+          <dt className="text-[#57534e]">Hébergement attribué</dt>
+          <dd className="font-semibold text-[#181513]">
             {result.roomTypeName} · Chambre {result.roomNumber}
-          </strong>
+          </dd>
         </div>
-        <div className="flex justify-between border-b border-stone-100 pb-2">
-          <span className="text-stone-500">Arrivée</span>
-          <strong className="tabular-nums text-[#181513]">
-            {result.checkIn}
-          </strong>
+        <div className="flex justify-between py-3.5">
+          <dt className="text-[#57534e]">Arrivée</dt>
+          <dd className="font-semibold tabular-nums text-[#181513]">
+            {formatReadableDate(result.checkIn)}
+          </dd>
         </div>
-        <div className="flex justify-between border-b border-stone-100 pb-2">
-          <span className="text-stone-500">Départ</span>
-          <strong className="tabular-nums text-[#181513]">
-            {result.checkOut}
-          </strong>
+        <div className="flex justify-between py-3.5">
+          <dt className="text-[#57534e]">Départ</dt>
+          <dd className="font-semibold tabular-nums text-[#181513]">
+            {formatReadableDate(result.checkOut)}
+          </dd>
         </div>
-        <div className="flex items-start justify-between gap-3 border-b border-stone-100 pb-2">
-          <span className="shrink-0 text-stone-500">Règlement choisi</span>
-          <strong className="text-right text-[#181513]">{paymentLabel}</strong>
+        <div className="flex items-start justify-between gap-3 py-3.5">
+          <dt className="shrink-0 text-[#57534e]">Règlement choisi</dt>
+          <dd className="text-right font-semibold text-[#181513]">
+            {paymentLabel}
+          </dd>
         </div>
-        <div className="flex justify-between border-b border-stone-100 pb-2">
-          <span className="text-stone-500">Montant total TTC</span>
-          <strong className="tabular-nums text-[#b45309]">
+        <div className="flex justify-between py-3.5">
+          <dt className="text-[#57534e]">Montant total TTC</dt>
+          <dd className="font-bold tabular-nums text-[#b45309]">
             {formatXof(result.totalXof)}
-          </strong>
+          </dd>
         </div>
-      </div>
+      </dl>
 
       {/* Actions post-réservation */}
       <div className="flex flex-wrap gap-3">
-        <Button asChild variant="terracotta">
+        <Button asChild className="h-12" variant="terracotta">
           <a href={whatsAppHref} rel="noreferrer" target="_blank">
             <MessageCircle className="mr-2 h-4 w-4" />
             <span>Envoyer sur WhatsApp à la réception</span>
           </a>
         </Button>
 
-        <Button asChild variant="default">
+        <Button asChild className="h-12" variant="default">
           <Link
             search={{ code: result.bookingCode, contact: result.guestPhone }}
             to="/ma-reservation"
           >
             <Search className="mr-2 h-4 w-4" />
-            <span>Accéder à « Ma réservation »</span>
+            <span>Suivre ma réservation</span>
           </Link>
         </Button>
 
-        <Button onClick={onStartNewBooking} type="button" variant="outline">
+        <Button
+          className="h-12"
+          onClick={onStartNewBooking}
+          type="button"
+          variant="outline"
+        >
           Nouvelle réservation
         </Button>
       </div>

@@ -20,7 +20,7 @@ export function FunnelStepIndicator({
   return (
     <nav
       aria-label="Étapes de réservation"
-      className="mb-8 grid grid-cols-3 gap-2 border border-stone-200 bg-white p-2"
+      className="mb-8 grid grid-cols-3 divide-x divide-stone-200 border border-stone-200 bg-white"
     >
       {STEPS.map((item) => {
         const isDone = item.step < currentStep
@@ -31,12 +31,12 @@ export function FunnelStepIndicator({
           <button
             aria-current={isActive ? 'step' : undefined}
             className={cn(
-              'flex items-center gap-1.5 rounded-none border px-2 py-2 text-left text-xs transition-colors sm:gap-2.5 sm:px-3 sm:py-2.5',
+              'relative flex min-h-[52px] items-center gap-2.5 rounded-none px-3 py-3 text-left text-xs transition-colors duration-200 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#b45309] sm:px-5',
               isActive
-                ? 'border-[#181513] bg-[#181513] text-white'
+                ? 'bg-[#181513] text-white'
                 : isDone
-                  ? 'cursor-pointer border-emerald-700/30 bg-emerald-50 text-emerald-900 hover:border-emerald-700'
-                  : 'cursor-default border-stone-200 bg-[#faf8f5] text-stone-400',
+                  ? 'cursor-pointer bg-[#faf8f5] text-[#181513] hover:bg-stone-100'
+                  : 'cursor-default bg-white text-[#57534e]',
             )}
             disabled={!canClick}
             key={item.step}
@@ -45,20 +45,33 @@ export function FunnelStepIndicator({
           >
             <span
               className={cn(
-                'flex h-5 w-5 shrink-0 items-center justify-center border text-[10px] font-semibold tabular-nums',
+                'flex h-6 w-6 shrink-0 items-center justify-center border text-[11px] font-semibold tabular-nums',
                 isActive
-                  ? 'border-amber-400 bg-amber-400 text-[#141210]'
+                  ? 'border-[#fcd34d] bg-[#fcd34d] text-[#141210]'
                   : isDone
-                    ? 'border-emerald-700 bg-emerald-700 text-white'
-                    : 'border-stone-300 text-stone-400',
+                    ? 'border-[#047857] bg-[#047857] text-white'
+                    : 'border-stone-300 bg-[#faf8f5] text-[#57534e]',
               )}
             >
-              {isDone ? <Check className="h-3 w-3" /> : item.step}
+              {isDone ? <Check className="h-3.5 w-3.5" /> : item.step}
             </span>
-            <span className="truncate font-medium">
+
+            <span className="truncate font-medium tracking-[0.02em]">
               <span className="hidden sm:inline">{item.label}</span>
               <span className="sm:hidden">{item.shortLabel}</span>
             </span>
+
+            <span
+              aria-hidden="true"
+              className={cn(
+                'pointer-events-none absolute inset-x-0 bottom-0 h-[2px]',
+                isActive
+                  ? 'bg-[#b45309]'
+                  : isDone
+                    ? 'bg-[#047857]'
+                    : 'bg-transparent',
+              )}
+            />
           </button>
         )
       })}

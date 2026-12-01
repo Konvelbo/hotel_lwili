@@ -24,7 +24,7 @@ export async function requireAuthenticatedUser(
 
   if (!user) {
     throw new Error(
-      'Votre compte n’est associé à aucun hôtel. Contactez le gérant ou le support.',
+      'Votre compte n’est associé à aucun hôtel. Accédez via le lien actif transmis par la direction.',
     )
   }
 
@@ -32,41 +32,20 @@ export async function requireAuthenticatedUser(
 }
 
 /**
- * Retourne le code de sécurité hebdomadaire actuellement actif (non expiré) pour un hôtel,
- * s'il en existe un.
- */
-export async function getActiveWeeklyCode(
-  ctx: AuthCtx,
-  hotelId: Id<'hotels'>,
-): Promise<Doc<'staffAccessCodes'> | null> {
-  const now = Date.now()
-  const activeCodes = await ctx.db
-    .query('staffAccessCodes')
-    .withIndex('by_hotel_kind_status', (q) =>
-      q
-        .eq('hotelId', hotelId)
-        .eq('kind', 'weekly_global')
-        .eq('status', 'active'),
-    )
-    .collect()
-
-  const valid = activeCodes
-    .filter((c) => c.expiresAt > now)
-    .sort((a, b) => b.createdAt - a.createdAt)
-
-  return valid[0] ?? null
-}
-
-/**
  * Vérifie que l'utilisateur connecté possède l'un des rôles requis pour CET hôtel précis
- * (isolation SaaS multi-hôtels stricte sur `hotelId`), que son accès est actif (`isActive`)
- * ET que sa double sécurité hebdomadaire (code 7 jours) est validée.
+ * (isolation SaaS multi-hôtels stricte sur `hotelId`) et que son accès est actif (`isActive`).
+ * Le blocage de la porte d'entrée repose sur la rotation 7 jours de `/$portalSlug/admin` (404 sinon)
+ * + ce contrôle temps réel côté serveur (coupure immédiate si un employé est bloqué).
  */
 export async function requireHotelRole(
   ctx: AuthCtx,
   hotelId: Id<'hotels'>,
   allowedRoles: readonly AppRole[],
-): Promise<{ user: Doc<'users'>; role: AppRole; membership?: Doc<'memberships'> }> {
+): Promise<{
+  user: Doc<'users'>
+  role: AppRole
+  membership?: Doc<'memberships'>
+}> {
   const user = await requireAuthenticatedUser(ctx)
 
   if (user.isSuperAdmin) {
@@ -90,20 +69,12 @@ export async function requireHotelRole(
     )
   }
 
-  // Double sécurité hebdomadaire (7 jours) : vérifie que le membre a validé le cycle actif
-  const activeWeekly = await getActiveWeeklyCode(ctx, hotelId)
-  if (activeWeekly && membership.verifiedCycleId !== activeWeekly._id) {
-    throw new Error(
-      'Validation du code de sécurité hebdomadaire requise pour accéder à cet établissement.',
-    )
-  }
-
   return { user, role: membership.role, membership }
 }
 
 /**
- * Résout un hôtel à partir de son préfixe secret admin (Variante B : `/$portalSlug/admin`).
- * Retourne `null` si le préfixe est inconnu ou inactif (permettant d'afficher une 404 propre).
+ * Résout un hôtel à partir de son préfixe secret actif `/$portalSlug/admin`.
+ * Retourne `null` si le préfixe est inconnu, expiré ou remplacé → déclenche une 404 neutre.
  */
 export async function resolveHotelByAdminPortalSlug(
   ctx: AuthCtx,

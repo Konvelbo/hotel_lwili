@@ -69,7 +69,6 @@ function AdminParametresPage() {
     }
   }
 
-  /** Variante B : régénération instantanée en 1 clic de la route secrète `/$portalSlug/admin`. */
   const handleRotatePortalSlug = async () => {
     const nextSlug = await adminStoreActions.rotateAdminPortalSlug()
     navigate({
@@ -81,19 +80,16 @@ function AdminParametresPage() {
 
   if (!isManager) {
     return (
-      <div className="mx-auto max-w-xl border border-amber-300 bg-white p-8">
-        <div className="flex items-center gap-2 text-[#b45309]">
+      <div className="mx-auto max-w-xl border border-stone-200 bg-white p-8">
+        <div className="mb-4 flex h-11 w-11 items-center justify-center border border-amber-300 bg-amber-50 text-[#b45309]">
           <ShieldAlert className="h-5 w-5" />
-          <span className="text-xs font-medium uppercase tracking-[0.14em]">
-            Accès réservé à la direction
-          </span>
         </div>
-        <h1 className="mt-2 font-serif text-2xl font-normal text-[#181513]">
-          Paramètres réservés au propriétaire
+        <h1 className="font-serif text-2xl font-normal text-[#181513]">
+          Paramètres réservés à la direction
         </h1>
-        <p className="mt-2 text-sm text-stone-600">
+        <p className="mt-2 text-sm leading-relaxed text-[#57534e]">
           Seul le propriétaire ou un gérant peut modifier la configuration de
-          l’établissement ou régénérer l’adresse secrète du portail.
+          l’établissement ou renouveler l’adresse privée du portail.
         </p>
       </div>
     )
@@ -101,49 +97,61 @@ function AdminParametresPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#b45309]">
-            Configuration &amp; Sécurité
-          </span>
-          <h1 className="mt-1 font-serif text-3xl font-normal text-[#181513]">
+          <nav
+            aria-label="Fil d'Ariane"
+            className="mb-2 flex items-center gap-2 text-xs text-[#57534e]"
+          >
+            <Link
+              className="transition-colors hover:text-[#181513]"
+              params={{ portalSlug }}
+              to="/$portalSlug/admin"
+            >
+              Administration
+            </Link>
+            <span aria-hidden="true">/</span>
+            <span className="font-medium text-[#181513]">Paramètres</span>
+          </nav>
+          <h1 className="font-serif text-3xl font-normal tracking-[-0.015em] text-[#181513]">
             Paramètres de l’établissement
           </h1>
         </div>
+
         <Link
-          className="inline-flex items-center gap-1.5 border border-[#181513] bg-white px-4 py-2 text-xs font-medium uppercase tracking-[0.1em] text-[#181513] transition-colors hover:bg-[#181513] hover:text-white"
+          className="inline-flex h-11 items-center gap-2 border border-[#181513] bg-white px-4 text-xs font-medium uppercase tracking-[0.1em] text-[#181513] transition-colors hover:bg-[#181513] hover:text-white"
           params={{ portalSlug }}
           to="/$portalSlug/admin/equipe"
         >
-          <ShieldCheck className="h-3.5 w-3.5 text-[#b45309]" />
-          <span>Gérer l’équipe &amp; les codes 7 jours</span>
+          <ShieldCheck className="h-4 w-4 text-[#b45309]" />
+          <span>Gérer l’équipe &amp; les accès</span>
         </Link>
       </div>
 
-      {/* Bloc Variante B : Accès discret & Régénération en 1 clic */}
+      {/* Bloc Adresse privée renouvelée tous les 7 jours */}
       <section className="border border-stone-800 bg-[#141210] p-6 text-white">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-amber-300">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.12em] text-[#fcd34d]">
               <KeyRound className="h-4 w-4" />
-              <span>Accès discret (Variante B · Zéro lien en vitrine)</span>
+              <span>Adresse privée du portail (renouvelée tous les 7 jours)</span>
             </div>
-            <p className="text-xs text-stone-300">
+            <p className="text-xs text-stone-200">
               URL active :{' '}
-              <code className="border border-white/15 bg-white/5 px-2 py-1 text-amber-200">
+              <code className="border border-white/20 bg-white/5 px-2.5 py-1 font-mono text-[#fcd34d]">
                 /{portalSlug}/admin
               </code>
             </p>
-            <p className="text-[11px] text-stone-400">
-              En cas de départ d’un collaborateur ou de doute, régénérez cette
-              adresse en 1 clic : l’ancienne URL renverra immédiatement une
-              erreur 404.
+            <p className="max-w-[65ch] text-xs leading-relaxed text-stone-300">
+              En cas de départ d’un collaborateur, renouvelez cette adresse en 1
+              clic : l’ancienne URL renvoie immédiatement une page 404 et la
+              nouvelle est envoyée à votre email de direction.
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2.5">
             <Button
-              className="border-white/25 bg-white/5 text-white hover:bg-white hover:text-[#141210]"
+              className="h-11 border-white/25 bg-white/5 text-white hover:bg-white hover:text-[#141210]"
               onClick={handleCopyAdminUrl}
               size="sm"
               type="button"
@@ -151,25 +159,26 @@ function AdminParametresPage() {
             >
               {copiedUrl ? (
                 <>
-                  <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-400" />
+                  <Check className="mr-1.5 h-4 w-4 text-emerald-400" />
                   <span>Lien copié</span>
                 </>
               ) : (
                 <>
-                  <Copy className="mr-1.5 h-3.5 w-3.5" />
+                  <Copy className="mr-1.5 h-4 w-4" />
                   <span>Copier l’URL</span>
                 </>
               )}
             </Button>
 
             <Button
+              className="h-11"
               onClick={handleRotatePortalSlug}
               size="sm"
               type="button"
               variant="terracotta"
             >
-              <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-              <span>Régénérer l’URL en 1 clic</span>
+              <RefreshCw className="mr-1.5 h-4 w-4" />
+              <span>Renouveler l’URL en 1 clic</span>
             </Button>
           </div>
         </div>
@@ -178,7 +187,7 @@ function AdminParametresPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Identité & règles métier */}
         <form
-          className="space-y-4 border border-stone-200 bg-white p-6 lg:col-span-7"
+          className="space-y-5 border border-stone-200 bg-white p-6 lg:col-span-7"
           onSubmit={handleSave}
         >
           <h2 className="font-serif text-xl font-normal text-[#181513]">
@@ -187,88 +196,88 @@ function AdminParametresPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-[11px] uppercase text-stone-600">
+              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                 Nom de l’hôtel
               </label>
               <input
-                className="h-10 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
                 onChange={(e) => setHotelName(e.target.value)}
                 type="text"
                 value={hotelName}
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] uppercase text-stone-600">
+              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                 Téléphone réception
               </label>
               <input
-                className="h-10 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
                 onChange={(e) => setHotelPhone(e.target.value)}
                 type="text"
                 value={hotelPhone}
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] uppercase text-stone-600">
+              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                 WhatsApp (E.164)
               </label>
               <input
-                className="h-10 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
                 onChange={(e) => setHotelWhatsapp(e.target.value)}
                 type="text"
                 value={hotelWhatsapp}
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-[11px] uppercase text-stone-600">
+              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                 Email alertes gérant
               </label>
               <input
-                className="h-10 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
                 onChange={(e) => setHotelEmail(e.target.value)}
                 type="email"
                 value={hotelEmail}
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] uppercase text-stone-600">
+              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                 Annulation gratuite (heures)
               </label>
               <input
-                className="h-10 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
                 onChange={(e) => setFreeCancelHours(Number(e.target.value))}
                 type="number"
                 value={freeCancelHours}
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] uppercase text-stone-600">
+              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                 Pénalité tardive (%)
               </label>
               <input
-                className="h-10 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
                 onChange={(e) => setLateCancelPenaltyPct(Number(e.target.value))}
                 type="number"
                 value={lateCancelPenaltyPct}
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] uppercase text-stone-600">
+              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                 Acompte en ligne (%)
               </label>
               <input
-                className="h-10 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
                 onChange={(e) => setDepositPercent(Number(e.target.value))}
                 type="number"
                 value={depositPercent}
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] uppercase text-stone-600">
+              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                 Taxe de séjour / nuit (FCFA)
               </label>
               <input
-                className="h-10 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums"
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
                 onChange={(e) => setTouristTax(Number(e.target.value))}
                 type="number"
                 value={touristTax}
@@ -277,12 +286,12 @@ function AdminParametresPage() {
           </div>
 
           {savedNotice && (
-            <p className="border border-emerald-700/20 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
-              Paramètres enregistrés.
+            <p className="border border-[#047857]/30 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-950">
+              Paramètres enregistrés avec succès.
             </p>
           )}
 
-          <Button type="submit" variant="terracotta">
+          <Button className="h-11 px-6" type="submit" variant="terracotta">
             <Save className="mr-2 h-4 w-4" />
             <span>Enregistrer les paramètres</span>
           </Button>
@@ -296,18 +305,24 @@ function AdminParametresPage() {
               Journal d’activité
             </h2>
           </div>
-          <div className="max-h-96 divide-y divide-stone-100 overflow-y-auto text-xs">
-            {store.auditLogs.map((log) => (
-              <div className="py-2.5" key={log.id}>
-                <div className="flex items-center justify-between gap-2">
-                  <strong className="text-[#181513]">{log.action}</strong>
-                  <span className="text-[10px] text-stone-400">
-                    {log.actor}
-                  </span>
+          <div className="max-h-96 divide-y divide-stone-200 overflow-y-auto text-xs">
+            {store.auditLogs.length === 0 ? (
+              <p className="py-6 text-[#57534e]">
+                Aucune activité enregistrée pour le moment.
+              </p>
+            ) : (
+              store.auditLogs.map((log) => (
+                <div className="py-3" key={log.id}>
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="text-[#181513]">{log.action}</strong>
+                    <span className="text-[11px] text-[#57534e]">
+                      {log.actor}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[#57534e]">{log.target}</p>
                 </div>
-                <p className="mt-0.5 text-stone-600">{log.target}</p>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </section>
       </div>

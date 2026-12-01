@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import {
   Ban,
@@ -11,11 +11,10 @@ import {
   Mail,
   MessageCircle,
   Phone,
-  Plus,
   RefreshCw,
+  Send,
   ShieldAlert,
   ShieldCheck,
-  Trash2,
   UserCheck,
   Users,
 } from 'lucide-react'
@@ -27,6 +26,18 @@ import { useAdminStore } from '@/lib/admin/admin-store'
 export const Route = createFileRoute('/$portalSlug/admin/equipe')({
   component: AdminEquipePage,
 })
+
+const EVENT_LABELS_FR: Record<string, string> = {
+  rotate_admin_portal_slug: 'Adresse secrète renouvelée manuellement',
+  rotate_admin_portal_slug_cron: 'Renouvellement automatique (7 jours)',
+  resend_admin_portal_email: 'Lien actif renvoyé par email à la direction',
+  activate_staff_via_portal_url: 'Nouvel employé rejoint via le lien actif',
+  block_staff_member: 'Accès employé bloqué',
+  reactivate_staff_member: 'Accès employé réactivé',
+  update_staff_role: 'Rôle employé modifié',
+  update_owner_security_email: 'Email de direction mis à jour',
+  bootstrap_first_owner: 'Compte Propriétaire initialisé',
+}
 
 function formatFrDate(ts: number | null | undefined): string {
   if (!ts) return '—'
@@ -45,7 +56,7 @@ function formatFrDate(ts: number | null | undefined): string {
 
 function formatDaysRemaining(expiresAt: number): string {
   const diffMs = expiresAt - Date.now()
-  if (diffMs <= 0) return 'Expiré'
+  if (diffMs <= 0) return 'Renouvellement imminent'
   const hours = Math.ceil(diffMs / (60 * 60 * 1000))
   if (hours < 24) return `${hours} h restante${hours > 1 ? 's' : ''}`
   const days = Math.ceil(hours / 24)
@@ -54,6 +65,7 @@ function formatDaysRemaining(expiresAt: number): string {
 
 function AdminEquipePage() {
   const { portalSlug } = Route.useParams()
+  const navigate = useNavigate()
   const store = useAdminStore()
   const hotelId = store.hotelId as Id<'hotels'> | undefined
   const isManager =
@@ -66,9 +78,8 @@ function AdminEquipePage() {
     hotelId && isManager ? { hotelId } : 'skip',
   )
 
-  const rotateWeeklyMut = useMutation(api.team.rotateWeeklyCodeNow)
-  const createInviteMut = useMutation(api.team.createIndividualInviteCode)
-  const revokeCodeMut = useMutation(api.team.revokeAccessCode)
+  const rotatePortalMut = useMutation(api.team.rotateWeeklyPortalSlugNow)
+  const resendEmailMut = useMutation(api.team.resendCurrentPortalLinkEmail)
   const setMemberStatusMut = useMutation(api.team.setMemberActiveStatus)
   const updateRoleMut = useMutation(api.team.updateMemberRole)
   const updateOwnerEmailMut = useMutation(api.team.updateOwnerSecurityEmail)
@@ -76,42 +87,27 @@ function AdminEquipePage() {
   const [memberFilter, setMemberFilter] = useState<'active' | 'blocked' | 'all'>(
     'active',
   )
-  const [freshCodeBanner, setFreshCodeBanner] = useState<{
-    kind: 'weekly' | 'individual'
-    code: string
-    label: string
-    expiresAt: number
-    emailSentTo?: string
-  } | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
 
-  // Formulaire édition email destinataire du propriétaire
   const [editingOwnerEmail, setEditingOwnerEmail] = useState(false)
   const [ownerEmailDraft, setOwnerEmailDraft] = useState('')
 
-  // Formulaire code nominatif individuel
-  const [inviteLabel, setInviteLabel] = useState('')
-  const [inviteRole, setInviteRole] = useState<'receptionist' | 'manager'>(
-    'receptionist',
-  )
-
   if (!isManager) {
     return (
-      <div className="mx-auto max-w-xl border border-amber-300 bg-white p-8">
-        <div className="flex items-center gap-2 text-[#b45309]">
+      <div className="mx-auto max-w-xl border border-stone-200 bg-white p-8">
+        <div className="mb-4 flex h-11 w-11 items-center justify-center border border-amber-300 bg-amber-50 text-[#b45309]">
           <ShieldAlert className="h-5 w-5" />
-          <span className="text-xs font-medium uppercase tracking-[0.14em]">
-            Accès réservé à la direction
-          </span>
         </div>
-        <h1 className="mt-2 font-serif text-2xl font-normal text-[#181513]">
-          Gestion de l’équipe réservée au propriétaire
+        <h1 className="font-serif text-2xl font-normal text-[#181513]">
+          Accès réservé à la direction
         </h1>
-        <p className="mt-2 text-sm text-stone-600">
+        <p className="mt-2 text-sm leading-relaxed text-[#57534e]">
           Seul le propriétaire ou un gérant peut consulter la liste des accès,
-          renouveler les codes hebdomadaires ou bloquer un compte employé.
+          renouveler l’adresse privée de la semaine ou bloquer un compte
+          employé.
         </p>
       </div>
     )
@@ -119,26 +115,21 @@ function AdminEquipePage() {
 
   if (!hotelId || overview === undefined) {
     return (
-      <div className="border border-stone-200 bg-white p-8 text-xs uppercase tracking-[0.14em] text-stone-500">
-        Chargement de l’équipe et des codes de sécurité...
+      <div className="border border-stone-200 bg-white p-8 text-xs uppercase tracking-[0.14em] text-[#57534e]">
+        Chargement de l’équipe et de l’adresse privée...
       </div>
     )
   }
 
+  const activeSlug = overview.adminPortalSlug || portalSlug
   const portalFullUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}/${overview.adminPortalSlug || portalSlug}/admin`
-      : `/${overview.adminPortalSlug || portalSlug}/admin`
+      ? `${window.location.origin}/${activeSlug}/admin`
+      : `/${activeSlug}/admin`
 
-  const buildShareMessage = (code: string, expiresAt: number, label?: string) => {
-    const expiry = formatFrDate(expiresAt)
-    const intro = label
-      ? `Bonjour ${label}, voici votre code d’accès admin ${overview.hotelName}`
-      : `Bonjour l’équipe ${overview.hotelName}, voici le nouveau code d’accès admin de la semaine`
-    return `${intro} (valide jusqu’au ${expiry}) :\n\nCode : ${code}\nPortail privé : ${portalFullUrl}`
-  }
+  const whatsappShareText = `Bonjour l’équipe ${overview.hotelName}, voici le lien d’accès admin valide jusqu’au ${formatFrDate(overview.adminPortalExpiresAt)} :\n${portalFullUrl}`
 
-  const handleCopyText = async (key: string, text: string) => {
+  const handleCopy = async (key: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text)
       setCopiedKey(key)
@@ -148,51 +139,45 @@ function AdminEquipePage() {
     }
   }
 
-  const handleRotateWeekly = async () => {
+  const handleRotatePortal = async () => {
     setActionError(null)
-    setBusyKey('rotate-weekly')
+    setActionNotice(null)
+    setBusyKey('rotate-portal')
     try {
-      const res = await rotateWeeklyMut({ hotelId })
-      setFreshCodeBanner({
-        kind: 'weekly',
-        code: res.code,
-        label: 'Code hebdomadaire (7 jours)',
-        expiresAt: res.expiresAt,
-        emailSentTo: res.emailSentTo,
+      const res = await rotatePortalMut({ hotelId })
+      setActionNotice(
+        `Nouvelle adresse /${res.newAdminPortalSlug}/admin activée pour 7 jours et envoyée à ${res.emailSentTo}. L’ancienne adresse renvoie désormais une 404.`,
+      )
+      navigate({
+        to: '/$portalSlug/admin/equipe',
+        params: { portalSlug: res.newAdminPortalSlug },
+        replace: true,
       })
     } catch (err) {
       setActionError(
         err instanceof Error
           ? err.message
-          : 'Impossible de renouveler le code hebdomadaire.',
+          : 'Impossible de renouveler l’adresse privée.',
       )
     } finally {
       setBusyKey(null)
     }
   }
 
-  const handleCreateIndividualInvite = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleResendEmail = async () => {
     setActionError(null)
-    setBusyKey('create-invite')
+    setActionNotice(null)
+    setBusyKey('resend-email')
     try {
-      const res = await createInviteMut({
-        hotelId,
-        label: inviteLabel,
-        roleGranted: inviteRole,
-      })
-      setInviteLabel('')
-      setFreshCodeBanner({
-        kind: 'individual',
-        code: res.code,
-        label: res.label,
-        expiresAt: res.expiresAt,
-      })
+      const res = await resendEmailMut({ hotelId })
+      setActionNotice(
+        `Le lien actif vient d’être renvoyé par email à ${res.emailSentTo}.`,
+      )
     } catch (err) {
       setActionError(
         err instanceof Error
           ? err.message
-          : 'Impossible de générer ce code nominatif.',
+          : 'Impossible d’envoyer l’email pour le moment.',
       )
     } finally {
       setBusyKey(null)
@@ -206,6 +191,7 @@ function AdminEquipePage() {
     try {
       await updateOwnerEmailMut({ hotelId, email: ownerEmailDraft })
       setEditingOwnerEmail(false)
+      setActionNotice('Email de direction mis à jour pour les prochains envois.')
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : 'Adresse email invalide.',
@@ -257,20 +243,6 @@ function AdminEquipePage() {
     }
   }
 
-  const handleRevokePendingCode = async (codeId: Id<'staffAccessCodes'>) => {
-    setActionError(null)
-    setBusyKey(`revoke-${codeId}`)
-    try {
-      await revokeCodeMut({ hotelId, codeId })
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Impossible d’annuler ce code.',
-      )
-    } finally {
-      setBusyKey(null)
-    }
-  }
-
   const activeMembersCount = overview.members.filter((m) => m.isActive).length
   const blockedMembersCount = overview.members.filter((m) => !m.isActive).length
   const filteredMembers = overview.members.filter((m) => {
@@ -281,162 +253,89 @@ function AdminEquipePage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
-          <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#b45309]">
-            Sécurité &amp; Contrôle d’accès
-          </span>
-          <h1 className="mt-1 font-serif text-3xl font-normal text-[#181513]">
-            Équipe &amp; Codes d’accès
-          </h1>
-          <p className="mt-1 text-xs text-stone-600">
-            Un code de sécurité est généré tous les 7 jours et envoyé uniquement
-            par email au propriétaire. Bloquez un ancien employé en 1 clic pour
-            couper immédiatement son accès sur tous ses appareils.
-          </p>
-        </div>
+      {/* En-tête sobre sans kicker (fil d'Ariane + titre Lora) */}
+      <div>
+        <nav
+          aria-label="Fil d'Ariane"
+          className="mb-2 flex items-center gap-2 text-xs text-[#57534e]"
+        >
+          <Link
+            className="transition-colors hover:text-[#181513]"
+            params={{ portalSlug: activeSlug }}
+            to="/$portalSlug/admin"
+          >
+            Administration
+          </Link>
+          <span aria-hidden="true">/</span>
+          <span className="font-medium text-[#181513]">Équipe &amp; Accès</span>
+        </nav>
+        <h1 className="font-serif text-3xl font-normal tracking-[-0.015em] text-[#181513] text-balance">
+          Équipe &amp; accès au portail
+        </h1>
+        <p className="mt-1.5 max-w-[68ch] text-sm leading-relaxed text-[#57534e]">
+          L’adresse privée du portail change automatiquement tous les 7 jours et
+          est envoyée uniquement à votre email de direction. L’ancienne URL
+          devient immédiatement une page 404.
+        </p>
       </div>
 
       {actionError && (
-        <div className="border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+        <div
+          className="border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-[#9f1239]"
+          role="alert"
+        >
           {actionError}
         </div>
       )}
 
-      {/* Encart temporaire affichant 1 seule fois un nouveau code fraîchement généré */}
-      {freshCodeBanner && (
-        <section className="border-2 border-[#b45309] bg-amber-50 p-6 text-[#181513]">
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#b45309]">
-                <CheckCircle2 className="h-4 w-4" />
-                <span>
-                  {freshCodeBanner.kind === 'weekly'
-                    ? 'Nouveau code hebdomadaire actif (affiché une seule fois)'
-                    : `Code nominatif généré pour ${freshCodeBanner.label}`}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <code className="border border-[#181513] bg-white px-4 py-2 font-mono text-2xl font-bold tracking-[0.18em] text-[#181513]">
-                  {freshCodeBanner.code}
-                </code>
-                <span className="text-xs text-stone-700">
-                  Valide jusqu’au{' '}
-                  <strong>{formatFrDate(freshCodeBanner.expiresAt)}</strong>
-                </span>
-              </div>
-              {freshCodeBanner.emailSentTo && (
-                <p className="text-xs text-stone-700">
-                  Envoyé également par email à la direction :{' '}
-                  <strong>{freshCodeBanner.emailSentTo}</strong>. Les autres
-                  employés devront saisir ce nouveau code pour accéder à l’admin.
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <Button
-                onClick={() =>
-                  void handleCopyText(
-                    'fresh-code',
-                    buildShareMessage(
-                      freshCodeBanner.code,
-                      freshCodeBanner.expiresAt,
-                      freshCodeBanner.kind === 'individual'
-                        ? freshCodeBanner.label
-                        : undefined,
-                    ),
-                  )
-                }
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {copiedKey === 'fresh-code' ? (
-                  <>
-                    <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-700" />
-                    <span>Message copié</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="mr-1.5 h-3.5 w-3.5" />
-                    <span>Copier code + lien</span>
-                  </>
-                )}
-              </Button>
-
-              <a
-                className="inline-flex h-9 items-center gap-1.5 bg-[#059669] px-3.5 text-xs font-medium uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#047857]"
-                href={`https://wa.me/?text=${encodeURIComponent(
-                  buildShareMessage(
-                    freshCodeBanner.code,
-                    freshCodeBanner.expiresAt,
-                    freshCodeBanner.kind === 'individual'
-                      ? freshCodeBanner.label
-                      : undefined,
-                  ),
-                )}`}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                <MessageCircle className="h-3.5 w-3.5" />
-                <span>Transférer sur WhatsApp</span>
-              </a>
-
-              <button
-                className="cursor-pointer border border-stone-300 bg-white px-3 text-xs text-stone-600 hover:bg-stone-100"
-                onClick={() => setFreshCodeBanner(null)}
-                type="button"
-              >
-                Fermer
-              </button>
-            </div>
-          </div>
-        </section>
+      {actionNotice && (
+        <div className="flex items-center justify-between gap-3 border border-[#047857]/30 bg-emerald-50 px-4 py-3 text-xs text-emerald-950">
+          <span>{actionNotice}</span>
+          <button
+            className="cursor-pointer font-medium underline hover:text-[#181513]"
+            onClick={() => setActionNotice(null)}
+            type="button"
+          >
+            Fermer
+          </button>
+        </div>
       )}
 
-      {/* BLOC 1 : Code de sécurité hebdomadaire (7 jours · envoyé uniquement au chef) */}
-      <section className="border border-stone-800 bg-[#141210] p-6 text-white">
+      {/* BLOC 1 : Adresse privée renouvelée tous les 7 jours */}
+      <section className="border border-stone-800 bg-[#141210] p-6 text-white sm:p-7">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
-          <div className="space-y-3">
-            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-amber-300">
+          <div className="space-y-4">
+            <div className="flex items-center gap-2.5 text-xs font-medium uppercase tracking-[0.12em] text-[#fcd34d]">
               <KeyRound className="h-4 w-4" />
-              <span>Code de sécurité hebdomadaire (tous les 7 jours)</span>
+              <span>Adresse privée active (cycle de 7 jours)</span>
             </div>
 
-            {overview.activeWeeklyCode ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <code className="border border-white/15 bg-white/5 px-3 py-1.5 font-mono text-base tracking-[0.14em] text-amber-200">
-                  {overview.activeWeeklyCode.codeHint}
-                </code>
-                <span className="inline-flex items-center gap-1.5 border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] text-emerald-300">
-                  <Clock className="h-3 w-3" />
-                  <span>
-                    {formatDaysRemaining(overview.activeWeeklyCode.expiresAt)} ·
-                    expire le {formatFrDate(overview.activeWeeklyCode.expiresAt)}
-                  </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <code className="border border-white/20 bg-white/5 px-3.5 py-2 font-mono text-sm tracking-[0.06em] text-[#fcd34d] sm:text-base">
+                /{activeSlug}/admin
+              </code>
+              <span className="inline-flex items-center gap-1.5 border border-emerald-400/35 bg-emerald-400/10 px-3 py-1.5 text-xs text-emerald-300 tabular-nums">
+                <Clock className="h-3.5 w-3.5" />
+                <span>
+                  {formatDaysRemaining(overview.adminPortalExpiresAt)} · expire
+                  le {formatFrDate(overview.adminPortalExpiresAt)}
                 </span>
-              </div>
-            ) : (
-              <p className="text-xs text-amber-200">
-                Aucun code hebdomadaire actif — cliquez sur « Générer et envoyer
-                maintenant ».
-              </p>
-            )}
+              </span>
+            </div>
 
-            {/* Destinataire email du propriétaire */}
-            <div className="space-y-1.5 pt-1 text-xs text-stone-300">
+            {/* Email propriétaire destinataire exclusif */}
+            <div className="space-y-2 border-t border-white/10 pt-4 text-xs text-stone-200">
               {!editingOwnerEmail ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Mail className="h-3.5 w-3.5 text-amber-300" />
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Mail className="h-4 w-4 text-[#fcd34d]" />
                   <span>
-                    Email du propriétaire (destinataire exclusif) :{' '}
+                    Email destinataire (direction uniquement) :{' '}
                     <strong className="text-white">
                       {overview.ownerSecurityEmail}
                     </strong>
                   </span>
                   <button
-                    className="cursor-pointer border border-white/20 px-2 py-0.5 text-[10px] uppercase tracking-[0.1em] text-stone-300 hover:border-amber-300 hover:text-amber-200"
+                    className="h-8 cursor-pointer border border-white/25 px-2.5 text-[11px] font-medium uppercase tracking-[0.1em] text-stone-200 transition-colors hover:border-[#fcd34d] hover:text-[#fcd34d]"
                     onClick={() => {
                       setOwnerEmailDraft(overview.ownerSecurityEmail)
                       setEditingOwnerEmail(true)
@@ -452,7 +351,7 @@ function AdminEquipePage() {
                   onSubmit={handleSaveOwnerEmail}
                 >
                   <input
-                    className="h-9 w-64 rounded-none border border-white/25 bg-white/10 px-3 text-xs text-white placeholder:text-stone-400 focus:border-amber-300 focus:outline-none"
+                    className="h-10 w-64 rounded-none border border-white/25 bg-white/10 px-3 text-xs text-white placeholder:text-stone-400 focus:border-[#fcd34d] focus:outline-none"
                     onChange={(e) => setOwnerEmailDraft(e.target.value)}
                     placeholder="direction@hotellwili.bf"
                     required
@@ -460,6 +359,7 @@ function AdminEquipePage() {
                     value={ownerEmailDraft}
                   />
                   <Button
+                    className="h-10"
                     disabled={busyKey === 'owner-email'}
                     size="sm"
                     type="submit"
@@ -468,7 +368,7 @@ function AdminEquipePage() {
                     Enregistrer
                   </Button>
                   <button
-                    className="cursor-pointer border border-white/20 px-2.5 py-1.5 text-[11px] text-stone-300 hover:text-white"
+                    className="h-10 cursor-pointer border border-white/25 px-3 text-xs text-stone-200 hover:text-white"
                     onClick={() => setEditingOwnerEmail(false)}
                     type="button"
                   >
@@ -477,410 +377,311 @@ function AdminEquipePage() {
                 </form>
               )}
 
-              {overview.activeWeeklyCode && (
-                <p className="text-[11px] text-stone-400">
-                  Statut email :{' '}
-                  {overview.activeWeeklyCode.emailStatus === 'sent' ? (
-                    <span className="text-emerald-400">
-                      Envoyé le{' '}
-                      {formatFrDate(overview.activeWeeklyCode.emailSentAt)} à{' '}
-                      {overview.activeWeeklyCode.emailSentTo}
-                    </span>
-                  ) : overview.activeWeeklyCode.emailStatus === 'failed' ? (
-                    <span className="text-rose-400">
-                      Échec d’envoi ({overview.activeWeeklyCode.emailError || 'vérifiez le domaine expéditeur Resend'})
-                    </span>
-                  ) : (
-                    <span className="text-amber-300">
-                      Envoi programmé vers {overview.activeWeeklyCode.emailSentTo}
-                    </span>
-                  )}
-                </p>
-              )}
+              <p className="text-xs text-stone-300">
+                Dernier envoi email :{' '}
+                {overview.adminPortalEmailStatus === 'sent' ? (
+                  <span className="text-emerald-400">
+                    Envoyé le {formatFrDate(overview.adminPortalEmailSentAt)} à{' '}
+                    {overview.adminPortalEmailSentTo}
+                  </span>
+                ) : overview.adminPortalEmailStatus === 'failed' ? (
+                  <span className="text-rose-300">
+                    Échec ({overview.adminPortalEmailError || 'erreur Resend'})
+                  </span>
+                ) : (
+                  <span className="text-[#fcd34d]">
+                    En attente de confirmation vers{' '}
+                    {overview.adminPortalEmailSentTo}
+                  </span>
+                )}
+              </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2.5 lg:max-w-sm lg:justify-end">
             <Button
-              disabled={busyKey === 'rotate-weekly'}
-              onClick={() => void handleRotateWeekly()}
+              className="h-11 border-white/25 bg-white/5 text-white hover:bg-white hover:text-[#141210]"
+              onClick={() => void handleCopy('portal-url', portalFullUrl)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {copiedKey === 'portal-url' ? (
+                <>
+                  <Check className="mr-1.5 h-4 w-4 text-emerald-400" />
+                  <span>Lien copié</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="mr-1.5 h-4 w-4" />
+                  <span>Copier le lien</span>
+                </>
+              )}
+            </Button>
+
+            <a
+              className="inline-flex h-11 items-center gap-2 bg-[#047857] px-4 text-xs font-medium uppercase tracking-[0.1em] text-white transition-colors hover:bg-[#065f46]"
+              href={`https://wa.me/?text=${encodeURIComponent(whatsappShareText)}`}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              <MessageCircle className="h-4 w-4" />
+              <span>Transférer WhatsApp</span>
+            </a>
+
+            <Button
+              className="h-11 border-white/25 bg-white/5 text-white hover:bg-white hover:text-[#141210]"
+              disabled={busyKey === 'resend-email'}
+              onClick={() => void handleResendEmail()}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              <Send className="mr-1.5 h-3.5 w-3.5" />
+              <span>Renvoyer par mail</span>
+            </Button>
+
+            <Button
+              className="h-11"
+              disabled={busyKey === 'rotate-portal'}
+              onClick={() => void handleRotatePortal()}
               size="sm"
               type="button"
               variant="terracotta"
             >
               <RefreshCw
                 className={
-                  busyKey === 'rotate-weekly'
-                    ? 'mr-1.5 h-3.5 w-3.5 animate-spin'
-                    : 'mr-1.5 h-3.5 w-3.5'
+                  busyKey === 'rotate-portal'
+                    ? 'mr-1.5 h-4 w-4 animate-spin'
+                    : 'mr-1.5 h-4 w-4'
                 }
               />
-              <span>Renouveler &amp; envoyer par mail</span>
+              <span>Renouveler l’URL maintenant</span>
             </Button>
           </div>
         </div>
       </section>
 
-      {/* BLOC 2 : Liste des employés reliés à leur code + Blocage instantané 1 clic */}
-      <section className="border border-stone-200 bg-white">
-        <div className="flex flex-col justify-between gap-3 border-b border-stone-200 px-6 py-4 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-[#b45309]" />
-            <h2 className="font-serif text-xl font-normal text-[#181513]">
-              Comptes de l’équipe ({overview.members.length})
-            </h2>
+      {/* BLOC 2 & 3 : Liste de l'équipe + Journal de sécurité */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <section className="border border-stone-200 bg-white xl:col-span-8">
+          <div className="flex flex-col justify-between gap-3 border-b border-stone-200 px-6 py-4 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-2.5">
+              <Users className="h-4 w-4 text-[#b45309]" />
+              <h2 className="font-serif text-xl font-normal text-[#181513]">
+                Membres de l’équipe ({overview.members.length})
+              </h2>
+            </div>
+
+            <div className="flex divide-x divide-stone-200 border border-stone-200 bg-[#faf8f5] text-[11px] font-medium uppercase tracking-[0.09em]">
+              <button
+                className={
+                  memberFilter === 'active'
+                    ? 'min-h-[38px] cursor-pointer bg-[#181513] px-3.5 text-white'
+                    : 'min-h-[38px] cursor-pointer px-3.5 text-[#57534e] hover:text-[#181513]'
+                }
+                onClick={() => setMemberFilter('active')}
+                type="button"
+              >
+                Actifs ({activeMembersCount})
+              </button>
+              <button
+                className={
+                  memberFilter === 'blocked'
+                    ? 'min-h-[38px] cursor-pointer bg-[#181513] px-3.5 text-white'
+                    : 'min-h-[38px] cursor-pointer px-3.5 text-[#57534e] hover:text-[#181513]'
+                }
+                onClick={() => setMemberFilter('blocked')}
+                type="button"
+              >
+                Bloqués ({blockedMembersCount})
+              </button>
+              <button
+                className={
+                  memberFilter === 'all'
+                    ? 'min-h-[38px] cursor-pointer bg-[#181513] px-3.5 text-white'
+                    : 'min-h-[38px] cursor-pointer px-3.5 text-[#57534e] hover:text-[#181513]'
+                }
+                onClick={() => setMemberFilter('all')}
+                type="button"
+              >
+                Tous
+              </button>
+            </div>
           </div>
 
-          <div className="flex border border-stone-200 bg-[#faf8f5] text-[11px] uppercase tracking-[0.09em]">
-            <button
-              className={
-                memberFilter === 'active'
-                  ? 'cursor-pointer bg-[#181513] px-3 py-1.5 font-medium text-white'
-                  : 'cursor-pointer px-3 py-1.5 text-stone-600 hover:text-[#181513]'
-              }
-              onClick={() => setMemberFilter('active')}
-              type="button"
-            >
-              Actifs ({activeMembersCount})
-            </button>
-            <button
-              className={
-                memberFilter === 'blocked'
-                  ? 'cursor-pointer bg-[#181513] px-3 py-1.5 font-medium text-white'
-                  : 'cursor-pointer px-3 py-1.5 text-stone-600 hover:text-[#181513]'
-              }
-              onClick={() => setMemberFilter('blocked')}
-              type="button"
-            >
-              Bloqués ({blockedMembersCount})
-            </button>
-            <button
-              className={
-                memberFilter === 'all'
-                  ? 'cursor-pointer bg-[#181513] px-3 py-1.5 font-medium text-white'
-                  : 'cursor-pointer px-3 py-1.5 text-stone-600 hover:text-[#181513]'
-              }
-              onClick={() => setMemberFilter('all')}
-              type="button"
-            >
-              Tous
-            </button>
-          </div>
-        </div>
-
-        {filteredMembers.length === 0 ? (
-          <div className="px-6 py-10 text-center text-sm text-stone-500">
-            {memberFilter === 'blocked'
-              ? 'Aucun compte employé bloqué pour le moment.'
-              : 'Aucun employé dans cette catégorie.'}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-stone-200 bg-[#faf8f5] text-[10px] font-medium uppercase tracking-[0.12em] text-stone-500">
-                  <th className="px-6 py-3">Employé (Nom · Email · Tél.)</th>
-                  <th className="px-4 py-3">Rôle</th>
-                  <th className="px-4 py-3">Code relié</th>
-                  <th className="px-4 py-3">Statut</th>
-                  <th className="px-6 py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                {filteredMembers.map((member) => (
-                  <tr
-                    className={
-                      member.isActive ? 'bg-white' : 'bg-rose-50/35 text-stone-500'
-                    }
-                    key={member.membershipId}
-                  >
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2">
-                        <strong className="text-sm font-medium text-[#181513]">
-                          {member.fullName}
-                        </strong>
-                        {member.isCurrentUser && (
-                          <span className="border border-amber-400/50 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em] text-[#b45309]">
-                            Vous
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-stone-600">
-                        <span className="inline-flex items-center gap-1">
-                          <Mail className="h-3 w-3 text-stone-400" />
-                          <span>{member.email}</span>
-                        </span>
-                        {member.phone && (
-                          <span className="inline-flex items-center gap-1 tabular-nums">
-                            <Phone className="h-3 w-3 text-stone-400" />
-                            <span>{member.phone}</span>
-                          </span>
-                        )}
-                      </div>
-                    </td>
-
-                    <td className="px-4 py-4">
-                      {member.isCurrentUser || member.role === 'super_admin' ? (
-                        <span className="inline-flex items-center gap-1 border border-stone-300 bg-[#faf8f5] px-2 py-1 text-[11px] font-medium text-[#181513]">
-                          <ShieldCheck className="h-3 w-3 text-[#b45309]" />
-                          <span>
-                            {member.role === 'super_admin'
-                              ? 'Super-Admin'
-                              : 'Propriétaire / Gérant'}
-                          </span>
-                        </span>
-                      ) : (
-                        <select
-                          aria-label={`Rôle de ${member.fullName}`}
-                          className="h-8 rounded-none border border-stone-300 bg-[#faf8f5] px-2 text-xs text-[#181513]"
-                          disabled={
-                            !member.isActive ||
-                            busyKey === `role-${member.membershipId}`
-                          }
-                          onChange={(e) =>
-                            void handleChangeRole(
-                              member.membershipId,
-                              e.target.value as 'receptionist' | 'manager',
-                            )
-                          }
-                          value={
-                            member.role === 'manager' ? 'manager' : 'receptionist'
-                          }
-                        >
-                          <option value="receptionist">Réceptionniste</option>
-                          <option value="manager">Gérant / Propriétaire</option>
-                        </select>
-                      )}
-                    </td>
-
-                    <td className="px-4 py-4">
-                      {member.lastAccessCodeHint ? (
-                        <div className="space-y-1">
-                          <code className="border border-stone-200 bg-[#faf8f5] px-2 py-0.5 font-mono text-[11px] text-[#181513]">
-                            {member.lastAccessCodeHint}
-                          </code>
-                          <p className="text-[10px] text-stone-500">
-                            Validé le {formatFrDate(member.lastCodeVerifiedAt)}
-                          </p>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-stone-400">
-                          Initialisation
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="px-4 py-4">
-                      {!member.isActive ? (
-                        <div className="space-y-0.5">
-                          <span className="inline-flex items-center gap-1 border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em] text-rose-800">
-                            <Ban className="h-3 w-3" />
-                            <span>Bloqué</span>
-                          </span>
-                          {member.revokedAt && (
-                            <p className="text-[10px] text-stone-400">
-                              Le {formatFrDate(member.revokedAt)}
-                            </p>
+          {filteredMembers.length === 0 ? (
+            <div className="px-6 py-12 text-center text-sm text-[#57534e]">
+              {memberFilter === 'blocked'
+                ? 'Aucun employé bloqué pour le moment.'
+                : 'Aucun membre dans cette vue. Partagez l’adresse active de la semaine à un employé pour qu’il crée son compte.'}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[700px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-stone-200 bg-[#fbf9f6] text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
+                    <th className="px-6 py-3.5">Identité (Nom · Email · Tél.)</th>
+                    <th className="px-4 py-3.5">Rôle</th>
+                    <th className="px-4 py-3.5">Statut</th>
+                    <th className="px-6 py-3.5 text-right">Contrôle</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-200">
+                  {filteredMembers.map((member) => (
+                    <tr
+                      className={
+                        member.isActive ? 'bg-white' : 'bg-rose-50/40'
+                      }
+                      key={member.membershipId}
+                    >
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-2">
+                          <strong className="text-sm font-medium text-[#181513]">
+                            {member.fullName}
+                          </strong>
+                          {member.isCurrentUser && (
+                            <span className="border border-[#b45309]/40 bg-amber-50 px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#92400e]">
+                              Vous
+                            </span>
                           )}
                         </div>
-                      ) : member.isVerifiedForCurrentCycle ? (
-                        <span className="inline-flex items-center gap-1 border border-emerald-700/25 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em] text-emerald-800">
-                          <CheckCircle2 className="h-3 w-3" />
-                          <span>Actif · Semaine validée</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 border border-amber-400/50 bg-amber-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em] text-amber-900">
-                          <Clock className="h-3 w-3" />
-                          <span>En attente du code 7j</span>
-                        </span>
-                      )}
-                    </td>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#57534e]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Mail className="h-3.5 w-3.5 text-[#57534e]" />
+                            <span>{member.email}</span>
+                          </span>
+                          {member.phone && (
+                            <span className="inline-flex items-center gap-1.5 tabular-nums">
+                              <Phone className="h-3.5 w-3.5 text-[#57534e]" />
+                              <span>{member.phone}</span>
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-[11px] text-[#57534e] tabular-nums">
+                          Inscrit le {formatFrDate(member.createdAt)}
+                        </p>
+                      </td>
 
-                    <td className="px-6 py-4 text-right">
-                      {member.isCurrentUser ? (
-                        <span className="text-[11px] text-stone-400">
-                          Propriétaire connecté
-                        </span>
-                      ) : member.isActive ? (
-                        <button
-                          className="inline-flex cursor-pointer items-center gap-1.5 border border-rose-300 bg-white px-3 py-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-rose-700 transition-colors hover:bg-rose-700 hover:text-white disabled:opacity-60"
-                          disabled={busyKey === `member-${member.membershipId}`}
-                          onClick={() =>
-                            void handleToggleMember(member.membershipId, false)
-                          }
-                          type="button"
-                        >
-                          <Ban className="h-3.5 w-3.5" />
-                          <span>Bloquer l’accès</span>
-                        </button>
-                      ) : (
-                        <button
-                          className="inline-flex cursor-pointer items-center gap-1.5 border border-emerald-700 bg-white px-3 py-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-emerald-800 transition-colors hover:bg-emerald-700 hover:text-white disabled:opacity-60"
-                          disabled={busyKey === `member-${member.membershipId}`}
-                          onClick={() =>
-                            void handleToggleMember(member.membershipId, true)
-                          }
-                          type="button"
-                        >
-                          <UserCheck className="h-3.5 w-3.5" />
-                          <span>Réactiver</span>
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                      <td className="px-4 py-4">
+                        {member.isCurrentUser || member.role === 'super_admin' ? (
+                          <span className="inline-flex items-center gap-1.5 border border-stone-300 bg-[#faf8f5] px-2.5 py-1.5 text-xs font-medium text-[#181513]">
+                            <ShieldCheck className="h-3.5 w-3.5 text-[#b45309]" />
+                            <span>
+                              {member.role === 'super_admin'
+                                ? 'Super-Admin'
+                                : 'Propriétaire / Gérant'}
+                            </span>
+                          </span>
+                        ) : (
+                          <select
+                            aria-label={`Rôle de ${member.fullName}`}
+                            className="h-10 rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-xs text-[#181513] focus:border-[#b45309] focus:outline-none"
+                            disabled={
+                              !member.isActive ||
+                              busyKey === `role-${member.membershipId}`
+                            }
+                            onChange={(e) =>
+                              void handleChangeRole(
+                                member.membershipId,
+                                e.target.value as 'receptionist' | 'manager',
+                              )
+                            }
+                            value={
+                              member.role === 'manager'
+                                ? 'manager'
+                                : 'receptionist'
+                            }
+                          >
+                            <option value="receptionist">Réceptionniste</option>
+                            <option value="manager">Gérant / Propriétaire</option>
+                          </select>
+                        )}
+                      </td>
 
-      {/* BLOC 3 : Codes nominatifs individuels (usage unique, ex. pour nommer un Gérant) + Historique */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <section className="space-y-4 border border-stone-200 bg-white p-6 lg:col-span-7">
-          <div>
-            <h2 className="font-serif text-xl font-normal text-[#181513]">
-              Codes nominatifs à usage unique (optionnel)
-            </h2>
-            <p className="mt-1 text-xs text-stone-600">
-              Utile pour inviter un second <strong>Gérant / Propriétaire</strong>{' '}
-              ou donner un code personnel à usage unique (valide 7 jours) à un
-              nouvel employé.
-            </p>
-          </div>
+                      <td className="px-4 py-4">
+                        {member.isActive ? (
+                          <span className="inline-flex items-center gap-1.5 border border-[#047857]/30 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[#047857]">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Actif</span>
+                          </span>
+                        ) : (
+                          <div className="space-y-1">
+                            <span className="inline-flex items-center gap-1.5 border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239]">
+                              <Ban className="h-3.5 w-3.5" />
+                              <span>Bloqué</span>
+                            </span>
+                            {member.revokedAt && (
+                              <p className="text-[11px] text-[#57534e] tabular-nums">
+                                Le {formatFrDate(member.revokedAt)}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </td>
 
-          <form
-            className="grid grid-cols-1 gap-3 sm:grid-cols-12"
-            onSubmit={handleCreateIndividualInvite}
-          >
-            <div className="sm:col-span-5">
-              <label className="mb-1 block text-[10px] uppercase tracking-[0.1em] text-stone-500">
-                Nom / poste de l’employé
-              </label>
-              <input
-                className="h-10 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513]"
-                onChange={(e) => setInviteLabel(e.target.value)}
-                placeholder="Ex. Moussa — Réception nuit"
-                required
-                type="text"
-                value={inviteLabel}
-              />
-            </div>
-
-            <div className="sm:col-span-4">
-              <label className="mb-1 block text-[10px] uppercase tracking-[0.1em] text-stone-500">
-                Rôle attribué
-              </label>
-              <select
-                className="h-10 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513]"
-                onChange={(e) =>
-                  setInviteRole(e.target.value as 'receptionist' | 'manager')
-                }
-                value={inviteRole}
-              >
-                <option value="receptionist">Réceptionniste</option>
-                <option value="manager">Gérant / Propriétaire</option>
-              </select>
-            </div>
-
-            <div className="flex items-end sm:col-span-3">
-              <Button
-                className="h-10 w-full"
-                disabled={busyKey === 'create-invite'}
-                type="submit"
-                variant="terracotta"
-              >
-                <Plus className="mr-1.5 h-4 w-4" />
-                <span>Générer</span>
-              </Button>
-            </div>
-          </form>
-
-          {overview.pendingInvites.length > 0 && (
-            <div className="border-t border-stone-200 pt-4">
-              <h3 className="mb-2 text-[11px] font-medium uppercase tracking-[0.12em] text-stone-500">
-                Codes nominatifs en attente d’activation (
-                {overview.pendingInvites.length})
-              </h3>
-              <div className="divide-y divide-stone-100 border border-stone-200">
-                {overview.pendingInvites.map((invite) => (
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
-                    key={invite.id}
-                  >
-                    <div>
-                      <strong className="text-[#181513]">{invite.label}</strong>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
-                        <code className="bg-[#faf8f5] px-1.5 py-0.5 font-mono text-[#181513]">
-                          {invite.codeHint}
-                        </code>
-                        <span>
-                          {invite.roleGranted === 'manager'
-                            ? 'Gérant / Propriétaire'
-                            : 'Réceptionniste'}
-                        </span>
-                        <span>· Expire le {formatFrDate(invite.expiresAt)}</span>
-                      </div>
-                    </div>
-                    <button
-                      className="inline-flex cursor-pointer items-center gap-1 border border-stone-300 px-2.5 py-1 text-[10px] uppercase tracking-[0.08em] text-rose-700 hover:border-rose-400 hover:bg-rose-50"
-                      disabled={busyKey === `revoke-${invite.id}`}
-                      onClick={() => void handleRevokePendingCode(invite.id)}
-                      type="button"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      <span>Annuler</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
+                      <td className="px-6 py-4 text-right">
+                        {member.isCurrentUser ? (
+                          <span className="text-xs text-[#57534e]">
+                            Propriétaire connecté
+                          </span>
+                        ) : member.isActive ? (
+                          <button
+                            className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-rose-300 bg-white px-3.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239] transition-colors hover:bg-[#9f1239] hover:text-white disabled:opacity-60"
+                            disabled={busyKey === `member-${member.membershipId}`}
+                            onClick={() =>
+                              void handleToggleMember(member.membershipId, false)
+                            }
+                            type="button"
+                          >
+                            <Ban className="h-3.5 w-3.5" />
+                            <span>Bloquer l’accès</span>
+                          </button>
+                        ) : (
+                          <button
+                            className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-[#047857] bg-white px-3.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#047857] transition-colors hover:bg-[#047857] hover:text-white disabled:opacity-60"
+                            disabled={busyKey === `member-${member.membershipId}`}
+                            onClick={() =>
+                              void handleToggleMember(member.membershipId, true)
+                            }
+                            type="button"
+                          >
+                            <UserCheck className="h-3.5 w-3.5" />
+                            <span>Réactiver</span>
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </section>
 
-        {/* Historique des cycles hebdomadaires */}
-        <section className="border border-stone-200 bg-white p-6 lg:col-span-5">
+        {/* Journal de sécurité récent */}
+        <section className="border border-stone-200 bg-white p-6 xl:col-span-4">
           <h2 className="font-serif text-xl font-normal text-[#181513]">
-            Historique des codes 7 jours
+            Journal de sécurité
           </h2>
-          <p className="mt-1 text-xs text-stone-600">
-            Traçabilité des rotations automatiques et manuelles envoyées à la
-            direction.
+          <p className="mt-1 text-xs leading-relaxed text-[#57534e]">
+            Rotations d’adresse 7 jours, arrivées d’employés et blocages.
           </p>
 
-          <div className="mt-4 divide-y divide-stone-100 text-xs">
-            {overview.recentWeeklyCodes.length === 0 ? (
-              <p className="py-4 text-stone-500">Aucun cycle enregistré.</p>
+          <div className="mt-4 divide-y divide-stone-200 text-xs">
+            {overview.securityEvents.length === 0 ? (
+              <p className="py-6 text-[#57534e]">
+                Aucun événement récent enregistré.
+              </p>
             ) : (
-              overview.recentWeeklyCodes.map((entry) => (
-                <div
-                  className="flex items-center justify-between gap-2 py-2.5"
-                  key={entry.id}
-                >
-                  <div>
-                    <code className="font-mono text-[#181513]">
-                      {entry.codeHint}
-                    </code>
-                    <p className="mt-0.5 text-[10px] text-stone-500">
-                      Créé le {formatFrDate(entry.createdAt)}
-                      {entry.emailSentTo ? ` · ${entry.emailSentTo}` : ''}
-                    </p>
-                  </div>
-                  <span
-                    className={
-                      entry.status === 'active'
-                        ? 'border border-emerald-700/25 bg-emerald-50 px-2 py-0.5 text-[10px] uppercase text-emerald-800'
-                        : entry.status === 'revoked'
-                          ? 'border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] uppercase text-rose-700'
-                          : 'border border-stone-200 bg-stone-50 px-2 py-0.5 text-[10px] uppercase text-stone-500'
-                    }
-                  >
-                    {entry.status === 'active'
-                      ? 'Actif'
-                      : entry.status === 'revoked'
-                        ? 'Remplacé'
-                        : 'Expiré'}
-                  </span>
+              overview.securityEvents.map((ev) => (
+                <div className="py-3" key={ev.id}>
+                  <p className="font-medium text-[#181513]">
+                    {EVENT_LABELS_FR[ev.action] || ev.action}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#57534e] tabular-nums">
+                    {ev.actor} · {formatFrDate(ev.createdAt)}
+                  </p>
                 </div>
               ))
             )}

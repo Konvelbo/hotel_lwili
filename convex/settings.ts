@@ -1,5 +1,6 @@
 import { v } from 'convex/values'
 import { mutation, query } from './_generated/server'
+import { internal } from './_generated/api'
 import { requireHotelRole, resolveHotelByAdminPortalSlug } from './lib/auth'
 import { recordAuditLog } from './lib/audit'
 import { generateAdminPortalSlug } from './lib/booking/bookingCode'
@@ -496,12 +497,31 @@ export const rotateAdminPortalSlug = mutation({
     const previousSlug = hotel.adminPortalSlug
     const nextSlug = generateAdminPortalSlug(hotel.slug)
     const now = Date.now()
+    const expiresAt = now + 7 * 24 * 60 * 60 * 1000
+    const recipientEmail = (hotel.ownerSecurityEmail || hotel.email).trim()
 
     await ctx.db.patch(hotel._id, {
       adminPortalSlug: nextSlug,
       adminPortalRotatedAt: now,
+      adminPortalExpiresAt: expiresAt,
+      adminPortalEmailSentTo: recipientEmail,
+      adminPortalEmailStatus: 'queued',
+      adminPortalEmailError: undefined,
       updatedAt: now,
     })
+
+    await ctx.scheduler.runAfter(
+      0,
+      internal.notifications.sendWeeklyAdminPortalLinkEmail,
+      {
+        hotelId: hotel._id,
+        hotelName: hotel.name,
+        portalSlug: nextSlug,
+        recipientEmail,
+        expiresAt,
+        reason: 'manual_rotation',
+      },
+    )
 
     await recordAuditLog(ctx, {
       hotelId: hotel._id,
@@ -510,12 +530,13 @@ export const rotateAdminPortalSlug = mutation({
       entityId: hotel._id,
       action: 'rotate_admin_portal_slug',
       before: { adminPortalSlug: previousSlug },
-      after: { adminPortalSlug: nextSlug },
+      after: { adminPortalSlug: nextSlug, recipientEmail },
     })
 
     return {
       newAdminPortalSlug: nextSlug,
       rotatedAt: now,
+      expiresAt,
     }
   },
 })

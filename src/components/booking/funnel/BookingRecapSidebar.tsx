@@ -1,6 +1,13 @@
 import { useState } from 'react'
-import { ChevronDown, Phone, ShieldCheck } from 'lucide-react'
+import {
+  BadgeCheck,
+  CalendarCheck2,
+  ChevronDown,
+  Phone,
+  Wifi,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { parseIsoDateUtc } from '@/lib/booking/dates'
 import { formatXof, type PricingQuote } from '@/lib/booking/pricing'
 import {
   LWILI_HOTEL_CONFIG,
@@ -20,6 +27,19 @@ interface BookingRecapSidebarProps {
   hasSelectedRoom?: boolean
 }
 
+function formatReadableDate(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat('fr-FR', {
+      timeZone: 'UTC',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).format(parseIsoDateUtc(iso))
+  } catch {
+    return iso
+  }
+}
+
 export function BookingRecapSidebar({
   state,
   roomType,
@@ -30,36 +50,38 @@ export function BookingRecapSidebar({
   const [showNightDetails, setShowNightDetails] = useState(false)
 
   return (
-    <aside className="space-y-5 lg:sticky lg:top-28">
+    <aside className="space-y-4 lg:sticky lg:top-28">
       <div className="border border-stone-200 bg-white">
         {hasSelectedRoom && (
           <>
-            <div className="relative h-44 w-full bg-stone-200">
+            <div className="relative h-48 w-full overflow-hidden bg-stone-200">
               <img
                 alt={roomType.nameFr}
                 className="h-full w-full object-cover"
                 src={roomType.image}
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
-              <div className="absolute bottom-3 left-4 right-4 text-white">
-                <span className="block text-[11px] uppercase tracking-[0.12em] text-amber-300">
-                  Votre sélection
-                </span>
-                <h3 className="font-serif text-lg font-normal leading-snug">
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0c0a09]/85 via-[#0c0a09]/25 to-transparent" />
+              <div className="absolute inset-x-5 bottom-4 text-white">
+                <h3 className="font-serif text-xl font-normal leading-snug text-balance">
                   {roomType.nameFr}
                 </h3>
+                <p className="mt-1 text-xs text-stone-200">
+                  {roomType.bedConfig} · {roomType.areaSqm} m²
+                </p>
               </div>
             </div>
 
-            <div className="space-y-3 p-5 text-xs">
-              <div className="flex justify-between border-b border-stone-100 pb-2.5 tabular-nums">
-                <span className="text-stone-500">Dates</span>
-                <span className="font-medium text-[#181513]">
-                  {state.checkIn} → {state.checkOut}
+            <div className="divide-y divide-stone-200 px-5 py-2 text-xs">
+              <div className="flex items-baseline justify-between gap-3 py-3 tabular-nums">
+                <span className="text-[#57534e]">Dates du séjour</span>
+                <span className="text-right font-medium text-[#181513]">
+                  {formatReadableDate(state.checkIn)} –{' '}
+                  {formatReadableDate(state.checkOut)}
                 </span>
               </div>
-              <div className="flex justify-between border-b border-stone-100 pb-2.5 tabular-nums">
-                <span className="text-stone-500">Voyageurs</span>
+
+              <div className="flex items-baseline justify-between gap-3 py-3 tabular-nums">
+                <span className="text-[#57534e]">Voyageurs</span>
                 <span className="font-medium text-[#181513]">
                   {state.adults} adulte{state.adults > 1 ? 's' : ''}
                   {state.children > 0
@@ -70,8 +92,8 @@ export function BookingRecapSidebar({
 
               {quote && (
                 <>
-                  <div className="flex justify-between border-b border-stone-100 pb-2.5 tabular-nums">
-                    <span className="text-stone-500">
+                  <div className="flex items-baseline justify-between gap-3 py-3 tabular-nums">
+                    <span className="text-[#57534e]">
                       Hébergement ({quote.nights} nuit
                       {quote.nights > 1 ? 's' : ''})
                     </span>
@@ -81,12 +103,12 @@ export function BookingRecapSidebar({
                   </div>
 
                   {quote.longStayDiscountXof > 0 && (
-                    <div className="flex justify-between border-b border-stone-100 pb-2.5 text-emerald-700 tabular-nums">
+                    <div className="flex items-baseline justify-between gap-3 py-3 text-[#047857] tabular-nums">
                       <span>
                         Remise long séjour (−{quote.longStayDiscountPctApplied}{' '}
                         %)
                       </span>
-                      <span className="font-medium">
+                      <span className="font-semibold">
                         − {formatXof(quote.longStayDiscountXof)}
                       </span>
                     </div>
@@ -94,10 +116,10 @@ export function BookingRecapSidebar({
 
                   {quote.extrasBreakdown.map((extra) => (
                     <div
-                      className="flex justify-between border-b border-stone-100 pb-2.5 tabular-nums"
+                      className="flex items-baseline justify-between gap-3 py-3 tabular-nums"
                       key={extra.code}
                     >
-                      <span className="text-stone-500">
+                      <span className="text-[#57534e]">
                         {extra.quantity > 1
                           ? `${extra.label} × ${extra.quantity}`
                           : extra.label}
@@ -111,8 +133,8 @@ export function BookingRecapSidebar({
                   ))}
 
                   {quote.taxesXof > 0 && (
-                    <div className="flex justify-between border-b border-stone-100 pb-2.5 tabular-nums">
-                      <span className="text-stone-500">
+                    <div className="flex items-baseline justify-between gap-3 py-3 tabular-nums">
+                      <span className="text-[#57534e]">
                         Taxe de séjour ({quote.nights} nuit
                         {quote.nights > 1 ? 's' : ''})
                       </span>
@@ -122,12 +144,11 @@ export function BookingRecapSidebar({
                     </div>
                   )}
 
-                  {/* Détail nuit par nuit dépliable (remplace l'ancienne étape 4 redondante) */}
                   {quote.nightlyBreakdown.length > 0 && (
-                    <div className="border-b border-stone-100 pb-2.5">
+                    <div className="py-3">
                       <button
                         aria-expanded={showNightDetails}
-                        className="flex w-full cursor-pointer items-center justify-between text-[11px] font-medium uppercase tracking-[0.1em] text-[#b45309] hover:text-[#92400e]"
+                        className="flex min-h-[36px] w-full cursor-pointer items-center justify-between text-[11px] font-medium uppercase tracking-[0.11em] text-[#b45309] transition-colors hover:text-[#92400e]"
                         onClick={() => setShowNightDetails((prev) => !prev)}
                         type="button"
                       >
@@ -140,16 +161,16 @@ export function BookingRecapSidebar({
                         />
                       </button>
                       {showNightDetails && (
-                        <div className="mt-2 space-y-1.5 border-t border-stone-100 pt-2">
+                        <div className="mt-2 space-y-2 border-t border-stone-100 pt-2.5">
                           {quote.nightlyBreakdown.map((night) => (
                             <div
-                              className="flex items-center justify-between text-[11px] text-stone-600 tabular-nums"
+                              className="flex items-center justify-between text-[11px] text-[#57534e] tabular-nums"
                               key={night.date}
                             >
                               <span>
-                                {night.date}
+                                {formatReadableDate(night.date)}
                                 {night.isWeekend && (
-                                  <span className="ml-1.5 border border-amber-400/40 bg-amber-50 px-1 py-0.5 text-[10px] text-amber-900">
+                                  <span className="ml-1.5 border border-amber-400/50 bg-amber-50 px-1.5 py-0.5 text-[11px] text-[#92400e]">
                                     Week-end
                                   </span>
                                 )}
@@ -165,61 +186,69 @@ export function BookingRecapSidebar({
                   )}
 
                   {currentStep >= 2 && (
-                    <div className="flex justify-between border-b border-stone-100 pb-2.5">
-                      <span className="text-stone-500">Règlement</span>
+                    <div className="flex items-baseline justify-between gap-3 py-3">
+                      <span className="text-[#57534e]">Règlement</span>
                       <span className="max-w-[60%] text-right font-medium text-[#181513]">
                         {PAYMENT_CHOICE_LABELS[state.paymentChoice]}
                       </span>
                     </div>
                   )}
-
-                  <div className="flex items-baseline justify-between pt-1 tabular-nums">
-                    <span className="text-sm font-semibold text-[#181513]">
-                      Total TTC
-                    </span>
-                    <div className="text-right">
-                      <span className="block text-lg font-bold text-[#b45309]">
-                        {formatXof(quote.totalXof)}
-                      </span>
-                      <span className="text-[11px] text-stone-600">
-                        ≈ {Math.round(quote.totalXof / 655.957)} € (indicatif)
-                      </span>
-                    </div>
-                  </div>
                 </>
               )}
             </div>
+
+            {quote && (
+              <div className="border-t border-stone-200 bg-[#faf8f5] px-5 py-4 tabular-nums">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm font-semibold text-[#181513]">
+                    Total TTC
+                  </span>
+                  <div className="text-right">
+                    <span className="block text-xl font-bold text-[#b45309]">
+                      {formatXof(quote.totalXof)}
+                    </span>
+                    <span className="text-xs text-[#57534e]">
+                      ≈ {Math.round(quote.totalXof / 655.957)} € (indicatif)
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
           </>
         )}
 
         <div
           className={cn(
-            'space-y-2.5 bg-[#faf8f5] p-5 text-xs text-stone-600',
+            'space-y-3 bg-white px-5 py-4 text-xs leading-relaxed text-[#57534e]',
             hasSelectedRoom && 'border-t border-stone-200',
           )}
         >
           <div className="flex items-start gap-2.5">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" />
-            <span>Réservation directe sans commission · Meilleur tarif garanti.</span>
+            <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" />
+            <span>
+              Réservation directe sans commission · Meilleur tarif garanti.
+            </span>
           </div>
           <div className="flex items-start gap-2.5">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" />
+            <CalendarCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-[#047857]" />
             <span>
               Annulation gratuite jusqu’à {LWILI_HOTEL_CONFIG.freeCancelHours}h
               avant l’arrivée.
             </span>
           </div>
           <div className="flex items-start gap-2.5">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" />
-            <span>Sécurité 24/7, Wi-Fi Fibre &amp; continuité eau/électricité.</span>
+            <Wifi className="mt-0.5 h-4 w-4 shrink-0 text-[#181513]" />
+            <span>
+              Sécurité 24/7, Wi-Fi Fibre et continuité eau/électricité.
+            </span>
           </div>
         </div>
       </div>
 
-      <div className="flex items-center justify-between border border-stone-200 bg-white px-5 py-4 text-xs">
-        <span className="text-stone-500">Réception 24h/24</span>
+      <div className="flex min-h-[52px] items-center justify-between border border-stone-200 bg-white px-5 py-3 text-xs">
+        <span className="font-medium text-[#57534e]">Réception 24h/24</span>
         <a
-          className="inline-flex items-center gap-1.5 font-semibold tabular-nums text-[#181513] hover:text-[#b45309]"
+          className="inline-flex items-center gap-2 font-semibold tabular-nums text-[#181513] transition-colors hover:text-[#b45309]"
           href={`tel:${LWILI_HOTEL_CONFIG.phone.replace(/\s+/g, '')}`}
         >
           <Phone className="h-3.5 w-3.5 text-[#b45309]" />
