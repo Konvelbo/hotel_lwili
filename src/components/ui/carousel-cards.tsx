@@ -711,31 +711,35 @@ export const ExperienceSection = ({
     scrollSyncRafRef.current = requestAnimationFrame(syncThumbDom);
   }, [syncThumbDom]);
 
-  // Boucle 60 FPS ultra-douce pour l'inertie post-glissement (zéro saut subpixel)
+  // Boucle 60–144 FPS normalisée en delta-time pour une inertie veloutée identique sur tous les écrans
   const startMomentumLoop = useCallback(() => {
     if (rafIdRef.current !== null) return;
     const el = scrollContainer.current;
     if (!el) return;
     floatScrollRef.current = el.scrollLeft;
+    let lastTs = 0;
 
-    const tick = () => {
+    const tick = (ts: number) => {
       const currentEl = scrollContainer.current;
       if (!currentEl || dragRef.current.isDown) {
         rafIdRef.current = null;
         return;
       }
 
-      if (Math.abs(momentumRef.current) > 0.2) {
+      const dtFrames = lastTs ? Math.min(2.5, Math.max(0.25, (ts - lastTs) / 16.667)) : 1;
+      lastTs = ts;
+
+      if (Math.abs(momentumRef.current) > 0.15) {
         const maxScroll = Math.max(
           0,
           currentEl.scrollWidth - currentEl.clientWidth,
         );
         floatScrollRef.current = Math.min(
           maxScroll,
-          Math.max(0, floatScrollRef.current + momentumRef.current),
+          Math.max(0, floatScrollRef.current + momentumRef.current * dtFrames),
         );
         currentEl.scrollLeft = floatScrollRef.current;
-        momentumRef.current *= 0.93;
+        momentumRef.current *= Math.pow(0.92, dtFrames);
         rafIdRef.current = requestAnimationFrame(tick);
       } else {
         momentumRef.current = 0;

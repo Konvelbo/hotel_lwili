@@ -64,7 +64,25 @@ export const Footer = () => {
         '[data-footer-bottom]',
       )
 
-      tl = gsap.timeline({ paused: true })
+      const allTargets = [
+        topRule,
+        headline,
+        ...Array.from(ctas),
+        ...Array.from(dividerRules),
+        ...Array.from(colDividers),
+        ...Array.from(cols),
+        wordmark,
+        ...Array.from(bottomItems),
+      ].filter(Boolean) as HTMLElement[]
+
+      gsap.set(allTargets, { willChange: 'transform, opacity' })
+
+      tl = gsap.timeline({
+        paused: true,
+        onComplete: () => {
+          gsap.set(allTargets, { clearProps: 'willChange' })
+        },
+      })
 
       if (reducedMotion) {
         // Alternative intentionnelle douce : fondu calme sans déplacement spatial

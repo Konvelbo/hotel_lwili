@@ -5,6 +5,7 @@ import {
 	getCurrentScrollY,
 	subscribeSmoothScroll,
 } from '@/lib/smoothScroll';
+import { predecodeImagesIdle } from '@/lib/imagePredecode';
 
 export interface ParallaxImage {
 	src: string;
@@ -24,6 +25,13 @@ const SCALE_FACTORS = [3.6, 4.2, 4.8, 4.4, 4.8, 5.2, 5.5];
 export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 	const containerRef = useRef<HTMLDivElement>(null);
 	const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
+
+	useEffect(() => {
+		predecodeImagesIdle(
+			images.map((img) => img.src),
+			500,
+		);
+	}, [images]);
 
 	useEffect(() => {
 		const container = containerRef.current;
@@ -55,7 +63,7 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 		const applyTransforms = (scrollPos: number) => {
 			const rawProgress = (scrollPos - containerTop) / scrollDistance;
 			const progress = Math.min(1, Math.max(0, rawProgress));
-			if (Math.abs(progress - lastProgress) < 0.0004) return;
+			if (Math.abs(progress - lastProgress) < 0.00005) return;
 			lastProgress = progress;
 
 			for (let idx = 0; idx < layerRefs.current.length; idx++) {
@@ -155,7 +163,10 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 							ref={(el) => {
 								layerRefs.current[index] = el;
 							}}
-							style={{ transform: 'scale3d(1, 1, 1)' }}
+							style={{
+								transform: 'scale3d(1, 1, 1)',
+								backfaceVisibility: 'hidden',
+							}}
 							className={`pointer-events-none absolute top-0 flex h-full w-full items-center justify-center ${
 								index === 1
 									? '[&>div]:!-top-[30vh] [&>div]:!left-[5vw] [&>div]:!h-[30vh] [&>div]:!w-[35vw]'

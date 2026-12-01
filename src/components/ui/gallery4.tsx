@@ -20,6 +20,7 @@ import {
   usePublicRoomStatus,
 } from "@/lib/booking/use-public-room-status";
 import { formatXof } from "@/lib/booking/pricing";
+import { predecodeImagesIdle } from "@/lib/imagePredecode";
 import { cn } from "@/lib/utils";
 
 export interface Gallery4Item {
@@ -151,6 +152,14 @@ const Gallery4 = ({
     y: 0,
     moved: false,
   });
+
+  // Pré-décode les visuels du carrousel à temps mort pour éviter tout gel au scroll
+  useEffect(() => {
+    predecodeImagesIdle(
+      liveItems.map((it) => it.image),
+      900,
+    );
+  }, [liveItems]);
 
   // 1. Suivi visibilité + apparition au scroll (100% IntersectionObserver, zéro getBoundingClientRect au scroll)
   useEffect(() => {
@@ -331,6 +340,7 @@ const Gallery4 = ({
             loop: true,
             align: "start",
             dragFree: true,
+            duration: 36,
           }}
         >
           <CarouselContent className="-ml-4">

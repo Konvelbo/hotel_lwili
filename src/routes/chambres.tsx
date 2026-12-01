@@ -32,6 +32,7 @@ import {
   type AvailabilitySearchValues,
 } from '@/components/booking/AvailabilitySearchBar'
 import { AvailabilityResultsGrid } from '@/components/booking/AvailabilityResultsGrid'
+import { predecodeImagesIdle } from '@/lib/imagePredecode'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/chambres')({
@@ -118,6 +119,14 @@ function ChambresPage() {
     ],
     [liveRoomHighlights, liveHeritageRooms],
   )
+
+  // Pré-décode progressivement les cartes hors écran une par une pour un scroll 60 FPS sans aucun gel
+  useEffect(() => {
+    predecodeImagesIdle(
+      liveAllItems.map((item) => item.image),
+      350,
+    )
+  }, [liveAllItems])
 
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all')
   const [availabilitySearch, setAvailabilitySearch] =

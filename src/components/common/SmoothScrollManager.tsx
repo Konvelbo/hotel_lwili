@@ -26,13 +26,13 @@ export function SmoothScrollManager() {
       return
     }
 
-    // Assouplit la récupération après un micro-pic CPU sans sauter brusquement les animations
-    gsap.ticker.lagSmoothing(500, 33)
+    // Recommandation officielle Lenis + GSAP : lagSmoothing(0) évite tout décalage d'horloge / micro-saccade au scroll
+    gsap.ticker.lagSmoothing(0)
 
     const lenis = new Lenis({
-      lerp: 0.125,
+      lerp: 0.085,
       smoothWheel: true,
-      wheelMultiplier: 1.0,
+      wheelMultiplier: 0.95,
       touchMultiplier: 1.35,
       syncTouch: false, // Conserve l'inertie matérielle 120Hz native sur mobile tactile
       autoRaf: false, // Piloté directement par gsap.ticker

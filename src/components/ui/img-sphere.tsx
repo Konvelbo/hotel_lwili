@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import gsap from 'gsap';
 import { X, Star, Quote } from 'lucide-react';
+import { predecodeImagesIdle } from '@/lib/imagePredecode';
 import { cn } from '@/lib/utils';
 
 /**
@@ -122,7 +123,9 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
 
   useEffect(() => {
     setIsMounted(true);
-  }, []);
+    const uniqueSrcs = Array.from(new Set(images.map((im) => im.src)));
+    predecodeImagesIdle(uniqueSrcs, 1100);
+  }, [images]);
 
   // Dimensionnement responsive
   useEffect(() => {
@@ -286,7 +289,7 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
         el.style.visibility = 'visible';
         state.visible = true;
       }
-      el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+      el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
 
       const opacityStr = fadeOpacity === 1 ? '1' : fadeOpacity.toFixed(2);
       if (state.opacity !== opacityStr) {
@@ -371,17 +374,27 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
       }
     };
 
+    const setNodesWillChange = (active: boolean) => {
+      const value = active ? 'transform, opacity' : 'auto';
+      for (let i = 0; i < nodeRefs.current.length; i++) {
+        const el = nodeRefs.current[i];
+        if (el) el.style.willChange = value;
+      }
+    };
+
     const stopLoop = () => {
       if (tickerRunningRef.current) {
         gsap.ticker.remove(tick);
         tickerRunningRef.current = false;
       }
+      setNodesWillChange(false);
       floatTween?.pause();
     };
 
     const startLoop = () => {
       if (!tickerRunningRef.current && isInViewRef.current && !document.hidden) {
         tickerRunningRef.current = true;
+        setNodesWillChange(true);
         floatTween?.play();
         paintNodes();
         gsap.ticker.add(tick);

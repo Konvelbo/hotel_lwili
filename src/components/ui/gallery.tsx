@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import gsap from "gsap";
+import { predecodeImagesIdle } from "@/lib/imagePredecode";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ArrowUpRight } from "lucide-react";
@@ -125,8 +126,12 @@ export const PhotoGallery = ({
   const sectionRef = useRef<HTMLElement>(null);
   const slotRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  // Dépliage ressort GSAP synchronisé sur le ticker unique (zéro Framer Motion, 60 FPS GPU pur)
+  // Dépliage soyeux GSAP synchronisé sur le ticker unique (60–120 FPS GPU pur)
   useIsoLayoutEffect(() => {
+    predecodeImagesIdle(
+      PHOTOS.map((p) => p.src),
+      1300,
+    );
     const el = sectionRef.current;
     if (!el) return;
 
@@ -145,11 +150,11 @@ export const PhotoGallery = ({
           {
             x: photo.x,
             y: photo.y,
-            duration: 0.95,
-            ease: "back.out(1.45)",
+            duration: 1.15,
+            ease: "expo.out",
             force3D: true,
           },
-          0.08 + photo.order * 0.12,
+          0.06 + photo.order * 0.09,
         );
       });
     };
@@ -279,6 +284,8 @@ export const Photo = ({
   caption?: string;
 }) => {
   const cardRef = useRef<HTMLDivElement>(null);
+  const quickXRef = useRef<gsap.QuickToFunc | null>(null);
+  const quickYRef = useRef<gsap.QuickToFunc | null>(null);
   const dragStateRef = useRef({
     active: false,
     pointerId: -1,
@@ -299,6 +306,14 @@ export const Photo = ({
       x: 0,
       y: 0,
       force3D: true,
+    });
+    quickXRef.current = gsap.quickTo(el, "x", {
+      duration: 0.14,
+      ease: "power3.out",
+    });
+    quickYRef.current = gsap.quickTo(el, "y", {
+      duration: 0.14,
+      ease: "power3.out",
     });
   }, [baseRotate]);
 
@@ -375,7 +390,12 @@ export const Photo = ({
 
     ds.currX = nextX;
     ds.currY = nextY;
-    gsap.set(el, { x: nextX, y: nextY, force3D: true });
+    if (quickXRef.current && quickYRef.current) {
+      quickXRef.current(nextX);
+      quickYRef.current(nextY);
+    } else {
+      gsap.set(el, { x: nextX, y: nextY, force3D: true });
+    }
   };
 
   const handlePointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {

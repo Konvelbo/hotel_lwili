@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react"
 import gsap from "gsap"
+import { predecodeImageNow } from "@/lib/imagePredecode"
 
 export type SlideData = {
   id: string
@@ -104,8 +105,10 @@ export function HeroBackground({ isAutoPlayActive = true, onSlideChange }: HeroB
     // 3. Préparer la diapositive entrante au-dessus de la diapositive actuelle
     gsap.set(nextSlideEl, {
       xPercent: -100,
+      scale: 1.04,
       autoAlpha: 1,
       zIndex: 2,
+      willChange: "transform, opacity",
       force3D: true,
     })
 
@@ -114,26 +117,39 @@ export function HeroBackground({ isAutoPlayActive = true, onSlideChange }: HeroB
       zIndex: 1,
       autoAlpha: 1,
       xPercent: 0,
+      scale: 1,
+      willChange: "transform, opacity",
       force3D: true,
     })
 
     const tl = gsap.timeline({
-      defaults: { ease: "power2.out", duration: 0.45 },
+      defaults: { ease: "power3.inOut", duration: 1.05 },
       onComplete: () => {
         // Nettoyage après fin parfaite de l'animation
-        gsap.set(currentSlideEl, { autoAlpha: 0, zIndex: 0, xPercent: 0, clearProps: "willChange" })
-        gsap.set(nextSlideEl, { zIndex: 1, xPercent: 0, clearProps: "willChange" })
+        gsap.set(currentSlideEl, {
+          autoAlpha: 0,
+          zIndex: 0,
+          xPercent: 0,
+          scale: 1,
+          clearProps: "willChange",
+        })
+        gsap.set(nextSlideEl, {
+          zIndex: 1,
+          xPercent: 0,
+          scale: 1,
+          clearProps: "willChange",
+        })
         isTransitioningRef.current = false
       },
     })
 
     currentTimelineRef.current = tl
 
-    // La nouvelle diapositive glisse vivement et fluidement par-dessus
-    tl.to(nextSlideEl, { xPercent: 0, force3D: true }, 0)
+    // La nouvelle diapositive glisse de manière soyeuse et cinématique par-dessus
+    tl.to(nextSlideEl, { xPercent: 0, scale: 1, force3D: true }, 0)
 
     // La diapositive actuelle glisse légèrement en retrait dessous
-    tl.to(currentSlideEl, { xPercent: 8, autoAlpha: 0.3, force3D: true }, 0)
+    tl.to(currentSlideEl, { xPercent: 10, autoAlpha: 0.25, force3D: true }, 0)
   }, [ensureSlideLoaded, onSlideChange])
 
   const goToNextSlide = useCallback(() => {
@@ -141,14 +157,16 @@ export function HeroBackground({ isAutoPlayActive = true, onSlideChange }: HeroB
     goToSlide(next)
   }, [goToSlide])
 
-  // Précharge discrètement la diapositive suivante 2,5s après affichage (hors chemin critique LCP)
+  // Précharge + pré-décode discrètement la diapositive suivante avant la transition (0 gel au changement)
   useEffect(() => {
     if (!isAutoPlayActive) return
+    const nextIdx = (currentIndex + 1) % HERO_SLIDES.length
     const preloadTimer = window.setTimeout(() => {
       if (isInViewRef.current && !document.hidden) {
-        ensureSlideLoaded((currentIndex + 1) % HERO_SLIDES.length)
+        ensureSlideLoaded(nextIdx)
+        void predecodeImageNow(HERO_SLIDES[nextIdx].image)
       }
-    }, 2500)
+    }, 1500)
     return () => window.clearTimeout(preloadTimer)
   }, [currentIndex, ensureSlideLoaded, isAutoPlayActive])
 

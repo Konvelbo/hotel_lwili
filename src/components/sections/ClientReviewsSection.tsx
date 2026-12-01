@@ -243,13 +243,14 @@ export function ClientReviewsSection() {
     if (outEl) {
       tl.fromTo(
         outEl,
-        { opacity: 1, y: 0 },
+        { opacity: 1, y: 0, willChange: 'transform, opacity' },
         {
           opacity: 0,
           y: -offset,
           duration: REVIEW_TRANSITION_DURATION,
           ease: REVIEW_EASE,
           force3D: true,
+          clearProps: 'willChange',
         },
         0,
       )
@@ -258,13 +259,14 @@ export function ClientReviewsSection() {
     if (inEl) {
       tl.fromTo(
         inEl,
-        { opacity: 0, y: offset },
+        { opacity: 0, y: offset, willChange: 'transform, opacity' },
         {
           opacity: 1,
           y: 0,
           duration: REVIEW_TRANSITION_DURATION,
           ease: REVIEW_EASE,
           force3D: true,
+          clearProps: 'willChange',
         },
         0,
       )
