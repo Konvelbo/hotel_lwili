@@ -29,17 +29,17 @@ interface NavbarProps {
 
 type NavKey = "hotel" | "chambres" | "calendrier" | "services" | "ma-reservation"
 
-/** Durées exactes 100 % GSAP (toutes en ease fluide + play / reverse) */
-const WATER_SEGMENT_DURATION = 1.8 // fond liquide navbar (1.8s) et fond dropdown (1.8s)
-const NAV_DURATION = 1.7 // survol liens navbar, chevrons, logo, CTA, scroll hide & tiroir mobile
-const DD_BAR_DURATION = 1.5 // barre bottom des éléments & carte du dropdown (+ zoom image)
-const DD_TEXT_DURATION = 1.4 // texte, description & flèche du dropdown (démarre après la barre à 1.5s)
-const TAB_SWAP_DURATION = 0.85 // transition des éléments au changement d'onglet
-const PANEL_HEIGHT_DURATION = 0.9 // adaptation fluide de hauteur entre onglets
+/** Durées vives et fluides 100 % GSAP (toutes en ease + play / reverse) */
+const WATER_SEGMENT_DURATION = 0.65 // fond liquide navbar (0.65s) et fond dropdown (0.65s)
+const NAV_DURATION = 0.45 // survol liens navbar, chevrons, logo, CTA, scroll hide & tiroir mobile
+const DD_BAR_DURATION = 0.45 // barre bottom des éléments & carte du dropdown (+ zoom image)
+const DD_TEXT_DURATION = 0.35 // texte, description & flèche du dropdown (démarre après la barre à 0.45s)
+const TAB_SWAP_DURATION = 0.4 // transition des éléments au changement d'onglet
+const PANEL_HEIGHT_DURATION = 0.45 // adaptation fluide de hauteur entre onglets
 const NAV_EASE = "power2.inOut"
 
-const HOVER_OPEN_DELAY_MS = 65
-const HOVER_CLOSE_DELAY_MS = 180
+const HOVER_OPEN_DELAY_MS = 45
+const HOVER_CLOSE_DELAY_MS = 140
 const SCROLL_CLOSE_DISTANCE_PX = 80
 
 const NAV_COLORS = {
@@ -259,9 +259,9 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
 
   /**
    * Hover d'un lien ou de la carte image dans le dropdown (100 % GSAP séquentiel) :
-   * - Aller (.play())   : 1) barre bottom se remplit (1.5s) -> 2) texte & flèche (1.4s, décalage 1.5s)
+   * - Aller (.play())   : 1) barre bottom se remplit (0.45s) -> 2) texte & flèche (0.35s, décalage 0.45s)
    * - Retour (.reverse()): miroir exact depuis la position courante (sans jamais se figer)
-   * - Carte image       : aucune animation sur la couleur des bordures, uniquement la barre bottom (1.5s)
+   * - Carte image       : aucune animation sur la couleur des bordures, uniquement la barre bottom (0.45s)
    */
   const animateDropdownItemHover = useCallback(
     (linkEl: HTMLElement | null, active: boolean) => {
@@ -878,7 +878,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
             opacity: 1,
             y: 0,
             duration: TAB_SWAP_DURATION,
-            stagger: 0.06,
+            stagger: 0.035,
             ease: NAV_EASE,
             force3D: true,
             onComplete: () => {
@@ -890,7 +890,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     }
   }, [displayDropdown, buildItemsTimeline, renderWater])
 
-  // 7. Tiroir mobile réversible (`play()` / `reverse()` sur 1.7s)
+  // 7. Tiroir mobile réversible (`play()` / `reverse()` sur 0.45s)
   useEffect(() => {
     if (mobileMenuOpen) {
       setRenderedMobile(true)
@@ -941,12 +941,12 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
           {
             opacity: 1,
             y: 0,
-            duration: 0.8,
-            stagger: 0.06,
+            duration: 0.4,
+            stagger: 0.035,
             ease: NAV_EASE,
             force3D: true,
           },
-          0.1,
+          0.05,
         )
       }
 

@@ -87,7 +87,7 @@ export const Footer = () => {
           {
             scaleX: 0,
             transformOrigin: 'left center',
-            duration: 1.05,
+            duration: 0.65,
             ease: 'power3.out',
             force3D: true,
           },
@@ -102,11 +102,11 @@ export const Footer = () => {
           {
             yPercent: 105,
             opacity: 0,
-            duration: 0.95,
+            duration: 0.6,
             ease: 'power3.out',
             force3D: true,
           },
-          0.12,
+          0.06,
         )
       }
 
@@ -114,14 +114,14 @@ export const Footer = () => {
         tl.from(
           ctas,
           {
-            y: 22,
+            y: 20,
             opacity: 0,
-            duration: 0.85,
-            stagger: 0.1,
+            duration: 0.55,
+            stagger: 0.06,
             ease: 'power3.out',
             force3D: true,
           },
-          0.22,
+          0.12,
         )
       }
 
@@ -132,12 +132,12 @@ export const Footer = () => {
           {
             scaleX: 0,
             transformOrigin: 'left center',
-            duration: 0.95,
-            stagger: 0.12,
+            duration: 0.6,
+            stagger: 0.07,
             ease: 'power2.inOut',
             force3D: true,
           },
-          0.24,
+          0.14,
         )
       }
 
@@ -147,12 +147,12 @@ export const Footer = () => {
           {
             scaleY: 0,
             transformOrigin: 'top center',
-            duration: 0.9,
-            stagger: 0.08,
+            duration: 0.55,
+            stagger: 0.05,
             ease: 'power2.inOut',
             force3D: true,
           },
-          0.3,
+          0.16,
         )
       }
 
@@ -160,14 +160,14 @@ export const Footer = () => {
         tl.from(
           cols,
           {
-            y: 26,
+            y: 22,
             opacity: 0,
-            duration: 0.85,
-            stagger: 0.09,
+            duration: 0.55,
+            stagger: 0.055,
             ease: 'power3.out',
             force3D: true,
           },
-          0.32,
+          0.18,
         )
       }
 
@@ -178,11 +178,11 @@ export const Footer = () => {
           {
             yPercent: 108,
             opacity: 0,
-            duration: 1.05,
+            duration: 0.65,
             ease: 'power3.out',
             force3D: true,
           },
-          0.52,
+          0.28,
         )
       }
 
@@ -190,14 +190,14 @@ export const Footer = () => {
         tl.from(
           bottomItems,
           {
-            y: 14,
+            y: 12,
             opacity: 0,
-            duration: 0.75,
-            stagger: 0.08,
+            duration: 0.5,
+            stagger: 0.05,
             ease: 'power2.out',
             force3D: true,
           },
-          0.62,
+          0.36,
         )
       }
     }, root)

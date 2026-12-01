@@ -37,7 +37,7 @@ export function HeroSection({
 
     const tl = gsap.timeline({ defaults: { ease: "power2.out" } })
 
-    // 1. D'abord : La navbar apparaît de façon lente en descendant du haut
+    // 1. D'abord : La navbar apparaît avec fluidité depuis le haut
     if (navEl) {
       tl.fromTo(
         navEl,
@@ -46,17 +46,17 @@ export function HeroSection({
           y: 0,
           yPercent: 0,
           opacity: 1,
-          duration: 1.1,
+          duration: 0.65,
           ease: "expo.out",
           force3D: true,
           onComplete: () => {
             navEl.style.pointerEvents = "auto"
           },
         },
-        0.15
+        0.05
       )
 
-      // Puis ses éléments ondulent en vague de gauche à droite, comme portés par l'eau
+      // Puis ses éléments ondulent en vague de gauche à droite
       const navItems = navEl.querySelectorAll<HTMLElement>("[data-nav-item]")
       if (navItems.length > 0) {
         tl.fromTo(
@@ -65,13 +65,13 @@ export function HeroSection({
           {
             y: 0,
             opacity: 1,
-            duration: 0.95,
+            duration: 0.55,
             ease: "expo.out",
-            stagger: { each: 0.07, from: "start" },
+            stagger: { each: 0.045, from: "start" },
             force3D: true,
             clearProps: "transform",
           },
-          0.3
+          0.14
         )
       }
     }
@@ -80,35 +80,37 @@ export function HeroSection({
     if (textEl) {
       tl.fromTo(
         textEl,
-        { x: -90, opacity: 0 },
+        { x: -72, opacity: 0 },
         {
           x: 0,
           opacity: 1,
-          duration: 1.2,
+          duration: 0.7,
+          ease: "power3.out",
           force3D: true,
           onComplete: () => {
             textEl.style.pointerEvents = "auto"
           },
         },
-        0.9
+        0.35
       )
     }
 
-    // 3. Enfin : La bannière en bas à droite apparaît avec un délicat effet de fade
+    // 3. Enfin : La bannière en bas à droite apparaît avec un fade fluide
     if (cardEl) {
       tl.fromTo(
         cardEl,
-        { opacity: 0, y: 20 },
+        { opacity: 0, y: 18 },
         {
           opacity: 1,
           y: 0,
-          duration: 1.1,
+          duration: 0.65,
+          ease: "power3.out",
           force3D: true,
           onComplete: () => {
             cardEl.style.pointerEvents = "auto"
           },
         },
-        1.85
+        0.65
       )
     }
 

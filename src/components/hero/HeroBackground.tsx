@@ -123,7 +123,7 @@ export function HeroBackground({ isAutoPlayActive = true, onSlideChange }: HeroB
     })
 
     const tl = gsap.timeline({
-      defaults: { ease: "power3.inOut", duration: 1.05 },
+      defaults: { ease: "power3.inOut", duration: 0.75 },
       onComplete: () => {
         // Nettoyage après fin parfaite de l'animation
         gsap.set(currentSlideEl, {

@@ -141,7 +141,7 @@ export const PhotoGallery = ({
     let fanTl: gsap.core.Timeline | null = null;
     const playFanOut = () => {
       if (fanTl) return;
-      fanTl = gsap.timeline({ delay: animationDelay });
+      fanTl = gsap.timeline({ delay: Math.min(animationDelay, 0.08) });
       REVERSED_PHOTOS.forEach((photo, idx) => {
         const slot = slotRefs.current[idx];
         if (!slot) return;
@@ -150,11 +150,11 @@ export const PhotoGallery = ({
           {
             x: photo.x,
             y: photo.y,
-            duration: 1.15,
+            duration: 0.72,
             ease: "expo.out",
             force3D: true,
           },
-          0.06 + photo.order * 0.09,
+          0.03 + photo.order * 0.055,
         );
       });
     };
