@@ -1638,6 +1638,104 @@ export const removeBlockedTeamMember = mutation({
   },
 })
 
+/**
+ * Vérifie les droits Gérant / Propriétaire, applique le rate-limit anti-spam et résout
+ * la liste exacte des destinataires actifs (global ou sélection individuelle) pour un
+ * envoi d'email éphémère de direction. Ne stocke JAMAIS l'objet ni le message en base.
+ */
+export const authorizeTeamBroadcast = internalMutation({
+  args: {
+    hotelId: v.id('hotels'),
+    mode: v.union(v.literal('all'), v.literal('selected')),
+    targetUserIds: v.optional(v.array(v.id('users'))),
+    includeSenderCopy: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireHotelRole(ctx, args.hotelId, [
+      'manager',
+      'super_admin',
+    ])
+
+    await enforceRateLimit(ctx, {
+      key: `team_broadcast_email:${args.hotelId}`,
+      maxRequests: 20,
+      windowMs: 60 * 60 * 1000,
+    })
+
+    const hotel = await ctx.db.get(args.hotelId)
+    if (!hotel) throw new ConvexError('Établissement introuvable.')
+
+    const memberships = await ctx.db
+      .query('memberships')
+      .withIndex('by_hotel', (q) => q.eq('hotelId', args.hotelId))
+      .collect()
+
+    const activeMemberships = memberships.filter(
+      (m) => getMembershipStatus(m) === 'active',
+    )
+    const activeUsers = await Promise.all(
+      activeMemberships.map((m) => ctx.db.get(m.userId)),
+    )
+
+    const senderEmail = isRealEmail(user.email)
+      ? user.email.trim()
+      : await resolveOwnerSecurityEmail(ctx, hotel)
+
+    const allowedTargetIds =
+      args.mode === 'selected'
+        ? new Set((args.targetUserIds ?? []).map((id) => String(id)))
+        : null
+
+    if (args.mode === 'selected' && (!allowedTargetIds || allowedTargetIds.size === 0)) {
+      throw new ConvexError(
+        'Sélectionnez au moins un membre actif destinataire avant d’envoyer.',
+      )
+    }
+
+    const seenEmails = new Set<string>()
+    const recipients: Array<{ fullName: string; email: string }> = []
+
+    const pushRecipient = (fullName: string, candidateEmail?: string | null) => {
+      if (!isRealEmail(candidateEmail)) return
+      const cleaned = candidateEmail.trim()
+      const key = cleaned.toLowerCase()
+      if (seenEmails.has(key)) return
+      seenEmails.add(key)
+      recipients.push({ fullName: fullName.trim() || 'Membre', email: cleaned })
+    }
+
+    for (const u of activeUsers) {
+      if (!u) continue
+      if (args.mode === 'selected') {
+        if (!allowedTargetIds?.has(String(u._id))) continue
+        pushRecipient(u.fullName, u.email)
+      } else {
+        if (u._id === user._id && !args.includeSenderCopy) continue
+        pushRecipient(u.fullName, u.email)
+      }
+    }
+
+    if (args.includeSenderCopy) {
+      pushRecipient(user.fullName, senderEmail)
+    }
+
+    if (recipients.length === 0) {
+      throw new ConvexError(
+        args.mode === 'all'
+          ? 'Aucun autre membre actif avec une adresse email valide. Cochez « Recevoir une copie » pour vous envoyer un test.'
+          : 'Aucun des membres sélectionnés ne possède une adresse email valide.',
+      )
+    }
+
+    return {
+      hotelName: hotel.name,
+      senderName: user.fullName || 'La direction',
+      senderEmail,
+      recipients,
+    }
+  },
+})
+
 /** Modifie le rôle d'un employé (`receptionist` ↔ `manager`). */
 export const updateMemberRole = mutation({
   args: {

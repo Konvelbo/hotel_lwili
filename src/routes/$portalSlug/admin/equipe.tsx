@@ -23,6 +23,7 @@ import {
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
+import { AdminTeamBroadcastCard } from '@/components/admin/AdminTeamBroadcastCard'
 import { useAdminStore } from '@/lib/admin/admin-store'
 import { formatUserError } from '@/lib/format-error'
 
@@ -1424,6 +1425,13 @@ function AdminEquipePage() {
           </div>
         </section>
       </div>
+
+      {/* BLOC 5 : Communication équipe éphémère (Global & Individuel · Email & WhatsApp · zéro stockage) */}
+      <AdminTeamBroadcastCard
+        hotelId={hotelId}
+        hotelName={overview.hotelName}
+        members={overview.members}
+      />
     </div>
   )
 }

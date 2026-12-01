@@ -1,5 +1,5 @@
-import { v } from 'convex/values'
-import { internalAction, internalMutation } from './_generated/server'
+import { ConvexError, v } from 'convex/values'
+import { action, internalAction, internalMutation } from './_generated/server'
 import { internal } from './_generated/api'
 import { formatXof } from './lib/booking/pricing'
 
@@ -38,21 +38,27 @@ async function sendViaResend(params: {
   apiKey: string
   from: string
   to: string
+  replyTo?: string
   subject: string
   html: string
 }): Promise<{ ok: boolean; error?: string }> {
+  const payload: Record<string, unknown> = {
+    from: params.from,
+    to: [params.to],
+    subject: params.subject,
+    html: params.html,
+  }
+  if (params.replyTo) {
+    payload.reply_to = params.replyTo
+  }
+
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${params.apiKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      from: params.from,
-      to: [params.to],
-      subject: params.subject,
-      html: params.html,
-    }),
+    body: JSON.stringify(payload),
   })
 
   if (!response.ok) {
@@ -555,5 +561,136 @@ export const sendWeeklyAdminPortalLinkEmail = internalAction({
       errorText:
         failedErrors.length > 0 ? failedErrors.join(' | ').slice(0, 240) : undefined,
     })
+  },
+})
+
+/**
+ * Envoie un message email éphémère (global à toute l'équipe active OU ciblé vers un/des membres
+ * actifs sélectionnés) depuis l'espace Équipe (réservé au Gérant / Propriétaire).
+ * L'objet et le corps du message ne sont JAMAIS stockés en base de données.
+ */
+export const sendTeamBroadcastEmail = action({
+  args: {
+    hotelId: v.id('hotels'),
+    mode: v.union(v.literal('all'), v.literal('selected')),
+    targetUserIds: v.optional(v.array(v.id('users'))),
+    includeSenderCopy: v.optional(v.boolean()),
+    subject: v.string(),
+    message: v.string(),
+  },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{
+    sentCount: number
+    totalCount: number
+    sentTo: string[]
+    failed: Array<{ email: string; error: string }>
+  }> => {
+    const cleanSubject = args.subject.trim()
+    const cleanMessage = args.message.trim()
+
+    if (cleanSubject.length < 2) {
+      throw new ConvexError('Veuillez saisir un objet pour votre message.')
+    }
+    if (cleanSubject.length > 180) {
+      throw new ConvexError('L’objet ne doit pas dépasser 180 caractères.')
+    }
+    if (cleanMessage.length < 2) {
+      throw new ConvexError('Veuillez rédiger le contenu de votre message.')
+    }
+    if (cleanMessage.length > 6000) {
+      throw new ConvexError(
+        'Le message est trop long (6 000 caractères maximum).',
+      )
+    }
+
+    const authz = await ctx.runMutation(internal.team.authorizeTeamBroadcast, {
+      hotelId: args.hotelId,
+      mode: args.mode,
+      targetUserIds: args.targetUserIds,
+      includeSenderCopy: args.includeSenderCopy,
+    })
+
+    const apiKey = process.env.RESEND_API_KEY
+    if (!apiKey) {
+      throw new ConvexError(
+        'L’envoi d’email (RESEND_API_KEY) n’est pas configuré sur le serveur.',
+      )
+    }
+
+    const fromAddress =
+      process.env.RESEND_FROM_EMAIL ||
+      `${authz.hotelName} <onboarding@resend.dev>`
+    const safeHotel = escapeHtml(authz.hotelName)
+    const safeSender = escapeHtml(authz.senderName)
+    const safeSubject = escapeHtml(cleanSubject)
+    const safeBodyHtml = escapeHtml(cleanMessage).replace(/\r?\n/g, '<br />')
+    const scopeBadge =
+      args.mode === 'all' ? 'Annonce équipe' : 'Message de la direction'
+
+    const sentTo: string[] = []
+    const failed: Array<{ email: string; error: string }> = []
+
+    for (let i = 0; i < authz.recipients.length; i += 1) {
+      const target = authz.recipients[i]
+      if (i > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 450))
+      }
+
+      const safeRecipientName = escapeHtml(target.fullName)
+      const res = await sendViaResend({
+        apiKey,
+        from: fromAddress,
+        to: target.email,
+        replyTo: authz.senderEmail,
+        subject: `[${authz.hotelName}] ${cleanSubject}`,
+        html: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #181513; max-width: 620px; margin: 0 auto; border: 1px solid #d6d3d1; background: #ffffff;">
+            <div style="background: #141210; color: #ffffff; padding: 22px 28px; border-bottom: 2px solid #b45309;">
+              <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #fcd34d; margin: 0 0 6px;">${safeHotel} · ${scopeBadge}</p>
+              <h1 style="font-family: Georgia, serif; font-size: 21px; font-weight: normal; margin: 0;">${safeSubject}</h1>
+            </div>
+
+            <div style="padding: 26px 28px;">
+              <p style="font-size: 14px; color: #181513; margin: 0 0 16px;">
+                Bonjour <strong>${safeRecipientName}</strong>,
+              </p>
+
+              <div style="background: #faf8f5; border: 1px solid #e7e5e4; padding: 18px 20px; font-size: 14px; color: #181513; line-height: 1.7;">
+                ${safeBodyHtml}
+              </div>
+
+              <p style="font-size: 12px; color: #57534e; margin: 22px 0 0; line-height: 1.5; border-top: 1px solid #e7e5e4; padding-top: 14px;">
+                Envoyé par <strong>${safeSender}</strong> (${safeHotel}).<br />
+                Vous pouvez répondre directement à cet email pour contacter la direction.
+              </p>
+            </div>
+          </div>
+        `,
+      })
+
+      if (res.ok) {
+        sentTo.push(target.email)
+      } else {
+        failed.push({
+          email: target.email,
+          error: res.error || 'Échec d’envoi Resend',
+        })
+      }
+    }
+
+    if (sentTo.length === 0) {
+      throw new ConvexError(
+        `Impossible d’envoyer l’email (${failed[0]?.error || 'erreur Resend'}).`,
+      )
+    }
+
+    return {
+      sentCount: sentTo.length,
+      totalCount: authz.recipients.length,
+      sentTo,
+      failed,
+    }
   },
 })
