@@ -18,31 +18,31 @@ colors:
   crimson-destructive: "oklch(0.4437 0.1613 26.8994)"
 typography:
   display:
-    fontFamily: "Lora, Georgia, 'Times New Roman', serif"
+    fontFamily: "Lora, 'Lora Fallback', Georgia, 'Times New Roman', serif"
     fontSize: "3.75rem"
     fontWeight: 400
     lineHeight: 1.1
     letterSpacing: "-0.015em"
   headline:
-    fontFamily: "Lora, Georgia, 'Times New Roman', serif"
+    fontFamily: "Lora, 'Lora Fallback', Georgia, 'Times New Roman', serif"
     fontSize: "2.25rem"
     fontWeight: 400
     lineHeight: 1.2
     letterSpacing: "-0.015em"
   title:
-    fontFamily: "Lora, Georgia, 'Times New Roman', serif"
+    fontFamily: "Lora, 'Lora Fallback', Georgia, 'Times New Roman', serif"
     fontSize: "1.25rem"
     fontWeight: 500
     lineHeight: 1.3
     letterSpacing: "-0.01em"
   body:
-    fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontFamily: "'Plus Jakarta Sans', 'Plus Jakarta Sans Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
     fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.6
     letterSpacing: "0em"
   label:
-    fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontFamily: "'Plus Jakarta Sans', 'Plus Jakarta Sans Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
     fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: 1.3

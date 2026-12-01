@@ -353,7 +353,7 @@ function ReservationPage() {
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-center bg-repeat opacity-15"
           style={{
-            backgroundImage: "url('/images/lwili-pattern.png')",
+            backgroundImage: "url('/images/lwili-pattern.webp')",
             backgroundSize: '260px auto',
           }}
         />

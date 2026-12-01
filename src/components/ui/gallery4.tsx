@@ -271,7 +271,7 @@ const Gallery4 = ({
     <section
       ref={sectionRef}
       data-gallery4-section="true"
-      className="relative z-20 w-full overflow-hidden border-t border-stone-200 bg-white py-24 sm:py-28 text-[#181513] [content-visibility:auto] [contain-intrinsic-size:auto_720px]"
+      className="relative z-20 w-full overflow-hidden border-t border-stone-200 bg-white py-24 sm:py-28 text-[#181513] [contain:layout_style]"
     >
       {/* En-tête avec animation d'apparition progressive au scroll */}
       <div className="mx-auto max-w-7xl px-6 sm:px-12">
@@ -361,7 +361,7 @@ const Gallery4 = ({
                   >
                     <div
                       className={cn(
-                        "relative h-[440px] sm:h-[470px] w-full overflow-hidden rounded-none border bg-stone-900 shadow-sm transition-shadow duration-300 group-hover:shadow-xl",
+                        "relative h-[440px] sm:h-[470px] w-full overflow-hidden rounded-none border bg-stone-900 shadow-md transition-colors duration-300 group-hover:border-[#b45309]/50 [contain:layout_style]",
                         isTaken ? "border-rose-800/50" : "border-stone-200",
                       )}
                     >
@@ -450,7 +450,7 @@ const Gallery4 = ({
               key={item.id}
               type="button"
               className={cn(
-                "h-1.5 cursor-pointer rounded-none transition-all duration-300",
+                "h-1.5 cursor-pointer rounded-none transition-[width,background-color] duration-300",
                 currentSlide === index
                   ? "w-8 bg-[#b45309]"
                   : "w-3 bg-stone-300 hover:bg-stone-500",

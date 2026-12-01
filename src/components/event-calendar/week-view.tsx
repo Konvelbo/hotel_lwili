@@ -203,7 +203,7 @@ export function WeekView({
 
   return (
     <div className="flex h-full flex-col" data-slot="week-view">
-      <div className="sticky top-0 z-30 grid grid-cols-8 border-b border-stone-200 bg-[#FBF9F6]/95 backdrop-blur-sm">
+      <div className="sticky top-0 z-30 grid grid-cols-8 border-b border-stone-200 bg-[#FBF9F6]">
         <div className="py-2.5 text-center font-sans text-xs text-stone-500 tabular-nums">
           <span className="max-[479px]:sr-only">UTC</span>
         </div>

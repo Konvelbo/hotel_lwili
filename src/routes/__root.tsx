@@ -4,17 +4,43 @@ import {
   createRootRoute,
   useRouterState,
 } from '@tanstack/react-router'
-import { useEffect } from 'react'
-import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
-import { TanStackDevtools } from '@tanstack/react-devtools'
+import { lazy, Suspense, useEffect } from 'react'
 
 import ConvexProvider from '../integrations/convex/provider'
 import { markIntroCompleted } from '../lib/introState'
 import { Toaster } from '@/components/ui/sonner'
 import { FloatingWhatsAppButton } from '@/components/common/FloatingWhatsAppButton'
 import { HotelJsonLd } from '@/components/common/HotelJsonLd'
+import { SmoothScrollManager } from '@/components/common/SmoothScrollManager'
 
 import appCss from '../styles.css?url'
+
+const DevToolsLazy = import.meta.env.DEV
+  ? lazy(async () => {
+      const [{ TanStackDevtools }, { TanStackRouterDevtoolsPanel }] =
+        await Promise.all([
+          import('@tanstack/react-devtools'),
+          import('@tanstack/react-router-devtools'),
+        ])
+      return {
+        default: function LwiliDevTools() {
+          return (
+            <TanStackDevtools
+              config={{
+                position: 'bottom-right',
+              }}
+              plugins={[
+                {
+                  name: 'Tanstack Router',
+                  render: <TanStackRouterDevtoolsPanel />,
+                },
+              ]}
+            />
+          )
+        },
+      }
+    })
+  : null
 
 export const Route = createRootRoute({
   head: () => ({
@@ -54,6 +80,12 @@ export const Route = createRootRoute({
         rel: 'stylesheet',
         href: appCss,
       },
+      {
+        rel: 'preload',
+        as: 'image',
+        href: '/images/lwili-pattern.webp',
+        type: 'image/webp',
+      },
     ],
   }),
   shellComponent: RootDocument,
@@ -87,21 +119,14 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <ConvexProvider>
           <HotelJsonLd />
           <RouteIntroTracker />
+          <SmoothScrollManager />
           {children}
           <FloatingWhatsAppButton />
           <Toaster />
-          {import.meta.env.DEV && (
-            <TanStackDevtools
-              config={{
-                position: 'bottom-right',
-              }}
-              plugins={[
-                {
-                  name: 'Tanstack Router',
-                  render: <TanStackRouterDevtoolsPanel />,
-                },
-              ]}
-            />
+          {DevToolsLazy && (
+            <Suspense fallback={null}>
+              <DevToolsLazy />
+            </Suspense>
           )}
         </ConvexProvider>
         <Scripts />

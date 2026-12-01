@@ -246,7 +246,7 @@ function ChambresPage() {
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-repeat bg-center opacity-15"
           style={{
-            backgroundImage: "url('/images/lwili-pattern.png')",
+            backgroundImage: "url('/images/lwili-pattern.webp')",
             backgroundSize: '260px auto',
           }}
         />
@@ -442,7 +442,8 @@ function ChambresPage() {
       {/* Modal Aperçu Rapide & Réservation Directe (0px border-radius strict) */}
       {liveSelectedItem && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          data-lenis-prevent
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-4"
           onClick={handleCloseModal}
           role="dialog"
           aria-modal="true"

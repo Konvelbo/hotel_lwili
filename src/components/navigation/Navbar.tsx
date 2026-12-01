@@ -10,6 +10,10 @@ import gsap from "gsap"
 import { Link, useRouterState } from "@tanstack/react-router"
 import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react"
 import {
+  getCurrentScrollY,
+  subscribeSmoothScroll,
+} from "@/lib/smoothScroll"
+import {
   DROPDOWNS,
   MOBILE_NAV_LINKS,
   type DropdownKey,
@@ -146,7 +150,14 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
   const wavePhaseRef = useRef(0)
   const barHeightRef = useRef(0)
   const panelHeightRef = useRef(0)
+  const rawPanelHeightRef = useRef(0)
   const lastItemsProgressRef = useRef(-1)
+  const lastPanelVisibleRef = useRef<boolean | null>(null)
+  const lastPanelInteractiveRef = useRef<boolean | null>(null)
+  const lastWaveFlatRef = useRef<boolean>(true)
+  const lastClipPathRef = useRef<string>("")
+  const isScrolledRef = useRef(false)
+  const isNavHiddenRef = useRef(false)
 
   const [isHeaderHovered, setIsHeaderHovered] = useState(false)
   const [hoveredNavKey, setHoveredNavKey] = useState<NavKey | null>(null)
@@ -171,8 +182,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
   activeDropdownRef.current = activeDropdown
   mobileOpenRef.current = mobileMenuOpen
 
-  const routerState = useRouterState()
-  const currentPath = routerState.location.pathname
+  const currentPath = useRouterState({ select: (s) => s.location.pathname })
 
   const clearTimers = useCallback(() => {
     if (openTimerRef.current) {
@@ -354,22 +364,15 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
   )
 
   /**
-   * Peint l'eau au niveau courant avec les hauteurs mesurées en direct :
-   * - fond noir à la hauteur EXACTE en pixels (aucun espace non rempli),
-   * - vague SVG collée au bord inférieur,
-   * - masque du contenu du dropdown aligné au pixel près sur le fond,
+   * Peint l'eau au niveau courant — 100 % GPU Compositor, ZERO forced reflow par frame :
+   * - fond noir à la hauteur EXACTE en pixels via `scale3d(1, H, 1)` (zéro mutation `height` / layout),
+   * - vague SVG collée au bord inférieur via `translate3d`,
+   * - masque du contenu du dropdown aligné au pixel près sur les hauteurs mesurées par ResizeObserver,
    * - apparition des items pilotée par le niveau de l'eau (reverse automatique).
    */
   const renderWater = useCallback(() => {
     const level = waterLevelRef.current
-    const liveBarH = barRef.current?.getBoundingClientRect().height ?? 0
-    if (liveBarH > 0) barHeightRef.current = liveBarH
     const barH = barHeightRef.current
-
-    const livePanelH = panelRef.current?.getBoundingClientRect().height ?? 0
-    if (!panelHeightTweenRef.current?.isActive() && livePanelH > 0) {
-      panelHeightRef.current = livePanelH
-    }
     const panelH = panelHeightRef.current
 
     const barRatio = clamp01(level)
@@ -378,8 +381,14 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
 
     const bg = curtainBgRef.current
     if (bg) {
-      bg.style.height = y > 0.5 ? `${Math.ceil(y) + 1}px` : "0px"
-      bg.style.opacity = y > 0.5 ? "1" : "0"
+      if (y > 0.5) {
+        const fillH = Math.ceil(y) + 2
+        bg.style.transform = `scale3d(1, ${fillH}, 1)`
+        bg.style.opacity = "1"
+      } else {
+        bg.style.transform = "scale3d(1, 0, 1)"
+        bg.style.opacity = "0"
+      }
     }
 
     const waveSvg = curtainWaveSvgRef.current
@@ -388,12 +397,16 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       waveSvg.style.opacity = y > 1.5 ? "1" : "0"
     }
 
-    paintSvgWave(
-      curtainWaveFillRef.current,
-      curtainWaveLineRef.current,
-      waveAmpRef.current,
-      wavePhaseRef.current,
-    )
+    const isWaveFlat = waveAmpRef.current < 0.35
+    if (!isWaveFlat || !lastWaveFlatRef.current) {
+      lastWaveFlatRef.current = isWaveFlat
+      paintSvgWave(
+        curtainWaveFillRef.current,
+        curtainWaveLineRef.current,
+        waveAmpRef.current,
+        wavePhaseRef.current,
+      )
+    }
 
     const panel = panelRef.current
     const panelContent = panelContentRef.current
@@ -401,21 +414,33 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       const isPanelVisible = panelRatio > 0.004
       const isInteractive = Boolean(activeDropdownRef.current) && isPanelVisible
 
-      panel.style.visibility = isPanelVisible ? "visible" : "hidden"
-      panel.style.pointerEvents = isInteractive ? "auto" : "none"
-      panel.setAttribute("aria-hidden", isPanelVisible ? "false" : "true")
-      panel.inert = !isInteractive
+      if (lastPanelVisibleRef.current !== isPanelVisible) {
+        lastPanelVisibleRef.current = isPanelVisible
+        panel.style.visibility = isPanelVisible ? "visible" : "hidden"
+        panel.setAttribute("aria-hidden", isPanelVisible ? "false" : "true")
+      }
+      if (lastPanelInteractiveRef.current !== isInteractive) {
+        lastPanelInteractiveRef.current = isInteractive
+        panel.style.pointerEvents = isInteractive ? "auto" : "none"
+        panel.inert = !isInteractive
+      }
 
       if (panelDividerRef.current) {
         panelDividerRef.current.style.opacity = String(clamp01(panelRatio * 5))
       }
 
-      const rawPanelH = panel.offsetHeight
-      const hiddenBottom = rawPanelH - panelRatio * panelH
-      panelContent.style.clipPath =
-        panelRatio >= 0.999 || hiddenBottom <= 0.5
-          ? "none"
-          : `inset(0 0 ${hiddenBottom.toFixed(2)}px 0)`
+      if (isPanelVisible) {
+        const rawPanelH = rawPanelHeightRef.current || panelH
+        const hiddenBottom = rawPanelH - panelRatio * panelH
+        const nextClip =
+          panelRatio >= 0.999 || hiddenBottom <= 0.5
+            ? "none"
+            : `inset(0 0 ${hiddenBottom.toFixed(2)}px 0)`
+        if (lastClipPathRef.current !== nextClip) {
+          lastClipPathRef.current = nextClip
+          panelContent.style.clipPath = nextClip
+        }
+      }
     }
 
     const itemsTl = itemsTlRef.current
@@ -487,12 +512,15 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     }
 
     barHeightRef.current = barRef.current?.getBoundingClientRect().height ?? 0
-    panelHeightRef.current =
-      panelRef.current?.getBoundingClientRect().height ?? 0
+    const initialPanelH = panelRef.current?.getBoundingClientRect().height ?? 0
+    panelHeightRef.current = initialPanelH
+    rawPanelHeightRef.current = panelRef.current?.offsetHeight ?? initialPanelH
 
     itemsTlRef.current?.kill()
     itemsTlRef.current = buildItemsTimeline()
     lastItemsProgressRef.current = -1
+    lastPanelVisibleRef.current = null
+    lastPanelInteractiveRef.current = null
     renderWater()
 
     let observer: ResizeObserver | null = null
@@ -500,7 +528,10 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       observer = new ResizeObserver(() => {
         const newBarH = barRef.current?.getBoundingClientRect().height ?? 0
         const newPanelH = panelRef.current?.getBoundingClientRect().height ?? 0
-        barHeightRef.current = newBarH
+        if (newBarH > 0) barHeightRef.current = newBarH
+        if (newPanelH > 0) {
+          rawPanelHeightRef.current = panelRef.current?.offsetHeight ?? newPanelH
+        }
 
         const panelIsShown = waterLevelRef.current > 1.001
         const isWaterMoving = Boolean(waterTweenRef.current?.isActive())
@@ -508,6 +539,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
         if (
           panelIsShown &&
           !isWaterMoving &&
+          newPanelH > 0 &&
           Math.abs(newPanelH - panelHeightRef.current) > 0.5
         ) {
           panelHeightTweenRef.current?.kill()
@@ -523,7 +555,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
           })
         } else {
           panelHeightTweenRef.current?.kill()
-          panelHeightRef.current = newPanelH
+          if (newPanelH > 0) panelHeightRef.current = newPanelH
           renderWater()
         }
       })
@@ -578,11 +610,14 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     }
   }, [activeDropdown])
 
-  // 2. Coordination avec le scroll
+  // 2. Coordination avec le scroll (synchronisé Lenis/GSAP, 0 re-render redondant)
   useEffect(() => {
-    const handleScroll = () => {
-      const currentScrollY = window.scrollY
-      setIsScrolled(currentScrollY > 20)
+    const syncScroll = (currentScrollY: number) => {
+      const nextScrolled = currentScrollY > 20
+      if (isScrolledRef.current !== nextScrolled) {
+        isScrolledRef.current = nextScrolled
+        setIsScrolled(nextScrolled)
+      }
 
       if (
         activeDropdownRef.current &&
@@ -599,23 +634,31 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
         waterLevelRef.current > 1.01 ||
         mobileOpenRef.current
       ) {
-        setIsNavHidden(false)
+        if (isNavHiddenRef.current) {
+          isNavHiddenRef.current = false
+          setIsNavHidden(false)
+        }
         lastScrollYRef.current = currentScrollY
         return
       }
 
       const diff = currentScrollY - lastScrollYRef.current
       if (diff > 8 && currentScrollY > 80) {
-        setIsNavHidden(true)
+        if (!isNavHiddenRef.current) {
+          isNavHiddenRef.current = true
+          setIsNavHidden(true)
+        }
       } else if (diff < -6) {
-        setIsNavHidden(false)
+        if (isNavHiddenRef.current) {
+          isNavHiddenRef.current = false
+          setIsNavHidden(false)
+        }
       }
       lastScrollYRef.current = currentScrollY
     }
 
-    handleScroll()
-    window.addEventListener("scroll", handleScroll, { passive: true })
-    return () => window.removeEventListener("scroll", handleScroll)
+    syncScroll(getCurrentScrollY())
+    return subscribeSmoothScroll((scrollY) => syncScroll(scrollY))
   }, [clearTimers])
 
   // 3. Masquage / réapparition au scroll (`play()` / `reverse()` sur 1.4s)
@@ -721,10 +764,17 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
 
     if (targetLevel === 2 && panelRef.current) {
       panelHeightTweenRef.current?.kill()
-      panelHeightRef.current = panelRef.current.getBoundingClientRect().height
+      const measuredPanelH = panelRef.current.getBoundingClientRect().height
+      if (measuredPanelH > 0) {
+        panelHeightRef.current = measuredPanelH
+        rawPanelHeightRef.current = panelRef.current.offsetHeight || measuredPanelH
+      }
     }
     if (barRef.current) {
-      barHeightRef.current = barRef.current.getBoundingClientRect().height
+      const measuredBarH = barRef.current.getBoundingClientRect().height
+      if (measuredBarH > 0) {
+        barHeightRef.current = measuredBarH
+      }
     }
 
     const reduced = prefersReducedMotion()
@@ -769,6 +819,10 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     itemsTlRef.current?.kill()
     itemsTlRef.current = buildItemsTimeline()
     lastItemsProgressRef.current = -1
+    if (panelRef.current) {
+      const nextRawH = panelRef.current.offsetHeight
+      if (nextRawH > 0) rawPanelHeightRef.current = nextRawH
+    }
     renderWater()
 
     const isFullyOpen = waterLevelRef.current >= 1.999
@@ -965,12 +1019,13 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       }
     >
       <div ref={navShellRef} className="relative w-full will-change-transform">
-        {/* RIDEAU LIQUIDE : hauteur exacte en pixels (navbar 1.5s puis dropdown 1.5s) */}
+        {/* RIDEAU LIQUIDE : 100 % GPU scale3d (hauteur exacte en pixels, zéro reflow) */}
         <div
           ref={curtainBgRef}
           data-nav-curtain
           aria-hidden="true"
-          className="pointer-events-none absolute left-0 top-0 z-0 h-0 w-full bg-[#0c0a09] opacity-0"
+          className="pointer-events-none absolute left-0 top-0 z-0 h-px w-full origin-top bg-[#0c0a09] opacity-0 will-change-transform"
+          style={{ transform: "scale3d(1, 0, 1)" }}
         />
         <svg
           ref={curtainWaveSvgRef}
@@ -999,9 +1054,6 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
         <div
           ref={barRef}
           onMouseEnter={handleHeaderMouseEnter}
-          onMouseMove={() => {
-            if (!isHeaderHovered) handleHeaderMouseEnter()
-          }}
           onMouseLeave={handleHeaderMouseLeave}
           className="relative z-10 w-full"
         >
@@ -1317,6 +1369,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
           <nav
             id="navbar-mobile-drawer"
             ref={mobileDrawerRef}
+            data-lenis-prevent
             aria-label="Navigation mobile"
             className="relative z-10 md:hidden border-t border-white/15 bg-[#0c0a09] px-5 pt-2 pb-6 space-y-2"
           >

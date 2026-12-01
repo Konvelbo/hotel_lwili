@@ -23,7 +23,7 @@ export function ArtCollage({
       )}
     >
       {/* Cadre Principal (Grande photo - Architecture traditionnelle) */}
-      <div className="group relative z-10 w-4/5 aspect-[4/5] overflow-hidden rounded-none border border-stone-200/80 bg-stone-100 shadow-[0_20px_50px_rgba(0,0,0,0.15)] transition-all duration-700 ease-out hover:shadow-[0_25px_60px_rgba(0,0,0,0.22)]">
+      <div className="group relative z-10 w-4/5 aspect-[4/5] overflow-hidden rounded-none border border-stone-200/80 bg-stone-100 shadow-[0_20px_50px_rgba(0,0,0,0.16)] transition-colors duration-500 ease-out hover:border-stone-300 [contain:layout_style]">
         <img
           src={primaryImage}
           alt={primaryAlt}

@@ -489,7 +489,7 @@ export const defaultIncludedSpaces: ExperienceItem[] = [
   },
 ];
 
-export const ExperienceCard = ({
+export const ExperienceCard = React.memo(({
   experience,
   isFavorite = false,
   onToggleFavorite,
@@ -513,7 +513,7 @@ export const ExperienceCard = ({
     <Card
       onClick={() => onSelect?.(experience)}
       className={cn(
-        "group relative flex h-[435px] w-full select-none flex-col overflow-hidden rounded-none border bg-white text-[#181513] shadow-sm transition-all duration-300 hover:shadow-md sm:h-[465px]",
+        "group relative flex h-[435px] w-full select-none flex-col overflow-hidden rounded-none border bg-white text-[#181513] shadow-sm transition-colors duration-300 [contain:layout_style] sm:h-[465px]",
         isTaken
           ? "border-rose-300/80 hover:border-rose-700/50"
           : "border-stone-200/90 hover:border-[#181513]/35",
@@ -625,7 +625,8 @@ export const ExperienceCard = ({
       </div>
     </Card>
   );
-};
+});
+ExperienceCard.displayName = "ExperienceCard";
 
 export const ExperienceSection = ({
   title,
@@ -643,13 +644,13 @@ export const ExperienceSection = ({
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isThumbDragging, setIsThumbDragging] = useState(false);
-  const [scrollMetrics, setScrollMetrics] = useState({
-    progress: 0,
-    thumbRatio: 0.45,
+  const [scrollNavState, setScrollNavState] = useState({
     canScroll: true,
     canLeft: false,
     canRight: true,
   });
+  const scrollNavRef = useRef(scrollNavState);
+  const scrollSyncRafRef = useRef<number | null>(null);
 
   // État physique du glisser-déposer + inertie fluide (accumulateur flottant sans à-coup)
   const dragRef = useRef({
@@ -665,7 +666,9 @@ export const ExperienceSection = ({
   const floatScrollRef = useRef(0);
   const rafIdRef = useRef<number | null>(null);
 
-  const updateScrollMetrics = useCallback(() => {
+  // Mise à jour 100 % DOM/GPU de la barre de défilement (0 re-render React pendant le glissement !)
+  const syncThumbDom = useCallback(() => {
+    scrollSyncRafRef.current = null;
     const el = scrollContainer.current;
     if (!el) return;
     const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
@@ -678,14 +681,35 @@ export const ExperienceSection = ({
         ? Math.min(1, Math.max(0.16, el.clientWidth / el.scrollWidth))
         : 1;
 
-    setScrollMetrics({
-      progress,
-      thumbRatio,
-      canScroll,
-      canLeft: el.scrollLeft > 4,
-      canRight: el.scrollLeft < maxScroll - 4,
-    });
+    const thumb = thumbRef.current;
+    const track = trackRef.current;
+    if (thumb && track) {
+      const trackWidth = track.clientWidth;
+      const thumbWidthPx = Math.max(24, trackWidth * thumbRatio);
+      const offsetPx = progress * Math.max(0, trackWidth - thumbWidthPx);
+      thumb.style.width = `${thumbWidthPx.toFixed(1)}px`;
+      thumb.style.transform = `translate3d(${offsetPx.toFixed(1)}px, 0, 0)`;
+      track.setAttribute("aria-valuenow", String(Math.round(progress * 100)));
+    }
+
+    const canLeft = el.scrollLeft > 4;
+    const canRight = el.scrollLeft < maxScroll - 4;
+    const prev = scrollNavRef.current;
+    if (
+      prev.canScroll !== canScroll ||
+      prev.canLeft !== canLeft ||
+      prev.canRight !== canRight
+    ) {
+      const next = { canScroll, canLeft, canRight };
+      scrollNavRef.current = next;
+      setScrollNavState(next);
+    }
   }, []);
+
+  const updateScrollMetrics = useCallback(() => {
+    if (scrollSyncRafRef.current !== null) return;
+    scrollSyncRafRef.current = requestAnimationFrame(syncThumbDom);
+  }, [syncThumbDom]);
 
   // Boucle 60 FPS ultra-douce pour l'inertie post-glissement (zéro saut subpixel)
   const startMomentumLoop = useCallback(() => {
@@ -735,13 +759,17 @@ export const ExperienceSection = ({
       stopMotionLoop();
       return;
     }
-    updateScrollMetrics();
-    window.addEventListener("resize", updateScrollMetrics);
+    syncThumbDom();
+    window.addEventListener("resize", updateScrollMetrics, { passive: true });
     return () => {
       window.removeEventListener("resize", updateScrollMetrics);
+      if (scrollSyncRafRef.current !== null) {
+        cancelAnimationFrame(scrollSyncRafRef.current);
+        scrollSyncRafRef.current = null;
+      }
       stopMotionLoop();
     };
-  }, [isExpanded, items.length, stopMotionLoop, updateScrollMetrics]);
+  }, [isExpanded, items.length, stopMotionLoop, syncThumbDom, updateScrollMetrics]);
 
   // 1. Glisser-déposer 1:1 avec le curseur (Mouse Drag + Inertie douce)
   const handleCarouselMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -870,11 +898,8 @@ export const ExperienceSection = ({
     }
   };
 
-  const thumbWidthPct = scrollMetrics.thumbRatio * 100;
-  const thumbOffsetPct = scrollMetrics.progress * (100 - thumbWidthPct);
-
   return (
-    <section className="w-full py-5 sm:py-6">
+    <section className="w-full py-5 sm:py-6 [contain:layout_style]">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
         {/* En-tête de rangée : Titre + Flèches 0px + Tout voir */}
         <div className="mb-4 flex items-end justify-between gap-4">
@@ -896,7 +921,7 @@ export const ExperienceSection = ({
                   aria-label="Défiler vers la gauche"
                   className={cn(
                     "h-8 w-8 rounded-none border-stone-300 bg-white text-[#181513] hover:border-[#181513] hover:bg-[#181513] hover:text-white",
-                    !scrollMetrics.canLeft && "opacity-40",
+                    !scrollNavState.canLeft && "opacity-40",
                   )}
                   onClick={handleScrollLeft}
                   size="icon"
@@ -910,7 +935,7 @@ export const ExperienceSection = ({
                   aria-label="Défiler vers la droite"
                   className={cn(
                     "h-8 w-8 rounded-none border-stone-300 bg-white text-[#181513] hover:border-[#181513] hover:bg-[#181513] hover:text-white",
-                    !scrollMetrics.canRight && "opacity-40",
+                    !scrollNavState.canRight && "opacity-40",
                   )}
                   onClick={handleScrollRight}
                   size="icon"
@@ -979,7 +1004,7 @@ export const ExperienceSection = ({
             </div>
 
             {/* Curseur / Barre de défilement interactive 0px sous le carrousel */}
-            {scrollMetrics.canScroll && (
+            {scrollNavState.canScroll && (
               <div className="mt-2.5 flex items-center gap-4">
                 <div
                   aria-label="Barre de défilement horizontale du carrousel"
@@ -992,20 +1017,20 @@ export const ExperienceSection = ({
                   ref={trackRef}
                   role="scrollbar"
                   aria-orientation="horizontal"
-                  aria-valuenow={Math.round(scrollMetrics.progress * 100)}
+                  aria-valuenow={0}
                   aria-valuemin={0}
                   aria-valuemax={100}
                 >
-                  <div className="relative h-[3px] w-full rounded-none bg-stone-200 transition-colors group-hover/track:bg-stone-300">
+                  <div className="relative h-[3px] w-full overflow-hidden rounded-none bg-stone-200 transition-colors group-hover/track:bg-stone-300">
                     <div
                       ref={thumbRef}
                       className={cn(
-                        "absolute top-0 h-full rounded-none bg-[#181513] transition-colors group-hover/track:bg-[#b45309]",
+                        "absolute top-0 left-0 h-full rounded-none bg-[#181513] transition-colors will-change-transform group-hover/track:bg-[#b45309]",
                         isThumbDragging && "bg-[#b45309]",
                       )}
                       style={{
-                        width: `${thumbWidthPct}%`,
-                        left: `${thumbOffsetPct}%`,
+                        width: "40%",
+                        transform: "translate3d(0px, 0, 0)",
                       }}
                     />
                   </div>

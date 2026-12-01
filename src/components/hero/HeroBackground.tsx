@@ -219,7 +219,7 @@ export function HeroBackground({ isAutoPlayActive = true, onSlideChange }: HeroB
             aria-label={`Aller à la diapositive ${idx + 1}`}
           >
             <div
-              className={`h-1 rounded-none transition-all duration-300 ${
+              className={`h-1 rounded-none transition-[width,background-color] duration-300 ${
                 idx === currentIndex
                   ? "w-10 bg-amber-400 shadow-md shadow-amber-400/50"
                   : "w-3 bg-white/30 group-hover:bg-white/60"

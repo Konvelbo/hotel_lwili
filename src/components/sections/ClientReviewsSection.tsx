@@ -305,7 +305,7 @@ export function ClientReviewsSection() {
     <section
       ref={sectionRef}
       id="avis-clients"
-      className="relative z-20 py-24 sm:py-32 px-6 sm:px-12 bg-[#12100e] text-white border-t border-stone-800 overflow-hidden"
+      className="relative z-20 py-24 sm:py-32 px-6 sm:px-12 bg-[#12100e] text-white border-t border-stone-800 overflow-hidden [contain:layout_style]"
     >
       {/* Voile d'ambiance et motif de points subtils */}
       <div

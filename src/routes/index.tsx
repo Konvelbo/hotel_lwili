@@ -1,7 +1,10 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AvailabilitySearchBar } from '@/components/booking/AvailabilitySearchBar'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Lenis from '@studio-freight/lenis'
+import {
+  getLenisInstance,
+  subscribeSmoothScroll,
+} from '@/lib/smoothScroll'
 import { HeroSection } from '../components/hero/HeroSection'
 import { IntroCurtain } from '../components/hero/IntroCurtain'
 import { Navbar } from '../components/navigation/Navbar'
@@ -83,9 +86,8 @@ function HomePage() {
     setIsCurtainActive(false)
   }, [])
 
-  // Moteur de défilement ultra-fluide et réactif (zéro saccade, vitesse naturelle et soyeuse)
+  // Animation GPU du Hero (scale3d + assombrissement) synchronisée sur la MÊME frame que Lenis + GSAP
   useEffect(() => {
-    // Repositionner proprement en haut de page à l'arrivée (retour depuis /chambres ou F5)
     window.scrollTo(0, 0)
     if (heroInnerRef.current) {
       heroInnerRef.current.style.transform = 'scale3d(1, 1, 1)'
@@ -94,23 +96,23 @@ function HomePage() {
       heroOverlayRef.current.style.opacity = '0'
     }
 
-    // Lenis configuré pour une réactivité immédiate sans lourdeur ("smooth et sans saccade")
-    const lenis = new Lenis({
-      lerp: 0.14, // Réactivité directe et soyeuse sans inertie molle
-      smoothWheel: true,
-      wheelMultiplier: 1.05,
-      touchMultiplier: 1.4,
-    })
-    ;(window as unknown as { __lenis?: Lenis }).__lenis = lenis
-    lenis.scrollTo(0, { immediate: true })
-    if (isCurtainActiveRef.current) {
-      lenis.stop()
+    const lenis = getLenisInstance()
+    if (lenis) {
+      lenis.scrollTo(0, { immediate: true, force: true })
+      if (isCurtainActiveRef.current) {
+        lenis.stop()
+      }
     }
 
     let isHeroHidden = false
+    let cachedVh = window.innerHeight || 900
+    const onResize = () => {
+      cachedVh = window.innerHeight || 900
+    }
+    window.addEventListener('resize', onResize, { passive: true })
 
-    // Mise à jour 100% GPU Compositor (scale3d + opacity) sans aucun layout thrashing
-    const handleScroll = ({ scroll }: { scroll: number }) => {
+    // Mise à jour 100 % GPU Compositor (scale3d + opacity) sans aucun layout thrashing
+    const handleScroll = (scroll: number) => {
       if (isCurtainActiveRef.current) {
         if (heroWrapperRef.current && isHeroHidden) {
           heroWrapperRef.current.style.visibility = 'visible'
@@ -125,8 +127,7 @@ function HomePage() {
         return
       }
 
-      const vh = window.innerHeight || 900
-      const shouldHideHero = scroll > vh + 80
+      const shouldHideHero = scroll > cachedVh + 80
 
       // Masquer le hero sticky dès qu'il est totalement recouvert par la section 2
       // pour éviter au navigateur de recompositer 5 calques plein écran en permanence
@@ -143,53 +144,25 @@ function HomePage() {
         isHeroHidden = false
       }
 
-      const progress = Math.min(1, Math.max(0, scroll / vh))
+      const progress = Math.min(1, Math.max(0, scroll / cachedVh))
 
       // On scale l'élément INTERNE pour que le conteneur sticky ne change JAMAIS de dimensions
       if (heroInnerRef.current) {
         const scale = 1 - progress * 0.1 // 1.0 -> 0.90
-        heroInnerRef.current.style.transform = `scale3d(${scale}, ${scale}, 1)`
+        heroInnerRef.current.style.transform = `scale3d(${scale.toFixed(4)}, ${scale.toFixed(4)}, 1)`
       }
 
       // Voile sombre pure opacité GPU (zéro filtre dynamique CPU, zéro saccade)
       if (heroOverlayRef.current) {
-        heroOverlayRef.current.style.opacity = `${progress * 0.7}`
+        heroOverlayRef.current.style.opacity = (progress * 0.7).toFixed(3)
       }
     }
 
-    lenis.on('scroll', handleScroll)
-
-    let rafId: number | null = null
-    function raf(time: number) {
-      if (document.hidden) {
-        rafId = null
-        return
-      }
-      lenis.raf(time)
-      rafId = requestAnimationFrame(raf)
-    }
-
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        if (rafId !== null) {
-          cancelAnimationFrame(rafId)
-          rafId = null
-        }
-      } else if (rafId === null) {
-        rafId = requestAnimationFrame(raf)
-      }
-    }
-
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-    rafId = requestAnimationFrame(raf)
+    const unsubscribe = subscribeSmoothScroll((scroll) => handleScroll(scroll))
 
     return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId)
-      }
-      lenis.destroy()
-      delete (window as unknown as { __lenis?: Lenis }).__lenis
+      unsubscribe()
+      window.removeEventListener('resize', onResize)
     }
   }, [])
 
@@ -231,7 +204,7 @@ function HomePage() {
       </div>
 
       {/* 2. SECTION MANIFESTE PLEIN ÉCRAN (100VH) SURVOLANT LA HERO SECTION */}
-      <section className="relative z-20 w-full min-h-screen h-screen flex flex-col justify-center items-center bg-white text-[#181513] px-6 sm:px-12 shadow-[0_-18px_40px_rgba(0,0,0,0.45)] border-t border-black/10 selection:bg-[#181513] selection:text-white">
+      <section className="relative z-20 w-full min-h-screen h-screen flex flex-col justify-center items-center bg-white text-[#181513] px-6 sm:px-12 shadow-[0_-18px_40px_rgba(0,0,0,0.45)] border-t border-black/10 selection:bg-[#181513] selection:text-white [contain:layout_style]">
         <div className="max-w-6xl mx-auto w-full text-center flex flex-col items-center justify-center">
           {/* Grand Titre Monumental avec Images Intégrées */}
           <h2 className="text-3xl sm:text-5xl md:text-6xl lg:text-[72px] font-sans font-medium text-[#181513] leading-[1.15] sm:leading-[1.12] tracking-[-0.035em] text-center max-w-5xl mx-auto">
@@ -444,9 +417,9 @@ function HomePage() {
             </p>
           </div>
         }
-        washImage="/images/lwili-pattern.png"
+        washImage="/images/lwili-pattern.webp"
         primaryImage="/images/optimized/hero04-architecture.webp"
-        secondaryImage="/images/lwili-pattern.png"
+        secondaryImage="/images/lwili-pattern.webp"
         primaryAlt="Architecture traditionnelle des bungalows Hôtel Lwili"
         secondaryAlt="Pagne traditionnel burkinabè Lwili Peendé aux colombes sacrées"
         animation="none"

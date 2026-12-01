@@ -285,7 +285,7 @@ export const Footer = () => {
     <footer
       ref={footerRef}
       data-lwili-footer
-      className="relative z-20 bg-[#0c0a09] font-sans text-white overflow-hidden"
+      className="relative z-20 bg-[#0c0a09] font-sans text-white overflow-hidden [contain:layout_style]"
     >
       {/* Filet supérieur terre cuite & or dessiné au scroll */}
       <div
@@ -299,7 +299,7 @@ export const Footer = () => {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 opacity-[0.035] bg-repeat bg-center"
         style={{
-          backgroundImage: "url('/images/lwili-pattern.png')",
+          backgroundImage: "url('/images/lwili-pattern.webp')",
           backgroundSize: '260px auto',
         }}
       />

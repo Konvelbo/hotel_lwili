@@ -25,7 +25,7 @@ function CalendrierPage() {
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-center bg-repeat opacity-15"
           style={{
-            backgroundImage: "url('/images/lwili-pattern.png')",
+            backgroundImage: "url('/images/lwili-pattern.webp')",
             backgroundSize: '260px auto',
           }}
         />
@@ -46,6 +46,7 @@ function CalendrierPage() {
               </nav>
               <h1 className="font-serif text-4xl font-normal leading-[1.1] tracking-[-0.015em] text-white sm:text-5xl lg:text-6xl">
                 Calendrier des{' '}
+                <br className="hidden lg:inline" />
                 <span className="font-normal text-amber-300">
                   disponibilités
                 </span>

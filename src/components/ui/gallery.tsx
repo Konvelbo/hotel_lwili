@@ -1,11 +1,14 @@
 "use client";
 
-import { forwardRef, useState, useEffect, useRef, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { motion } from "framer-motion";
+import gsap from "gsap";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ArrowUpRight } from "lucide-react";
+
+const useIsoLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export interface PhotoGalleryProps {
   animationDelay?: number;
@@ -17,6 +20,100 @@ export interface PhotoGalleryProps {
   buttonLink?: string;
 }
 
+type Direction = "left" | "right";
+
+interface GalleryPhotoDef {
+  id: number;
+  order: number;
+  x: number;
+  y: number;
+  zIndex: number;
+  baseRotate: number;
+  direction: Direction;
+  src: string;
+  title: string;
+  caption: string;
+}
+
+// 5 photos emblématiques de l'Hôtel Lwili (optimisées WebP 560px Retina)
+const PHOTOS: GalleryPhotoDef[] = [
+  {
+    id: 1,
+    order: 0,
+    x: -320,
+    y: 15,
+    zIndex: 50,
+    baseRotate: -2.8,
+    direction: "left",
+    src: "/images/optimized/gallery-01.webp",
+    title: "Bungalows Soudano-Sahéliens",
+    caption: "Architecture de terre crue et toits de chaume",
+  },
+  {
+    id: 2,
+    order: 1,
+    x: -160,
+    y: 32,
+    zIndex: 40,
+    baseRotate: -1.7,
+    direction: "left",
+    src: "/images/optimized/gallery-02.webp",
+    title: "Jardin Patio & Bougainvilliers",
+    caption: "Oasis de fraîcheur sous la canopée",
+  },
+  {
+    id: 3,
+    order: 2,
+    x: 0,
+    y: 8,
+    zIndex: 30,
+    baseRotate: 2.1,
+    direction: "right",
+    src: "/images/optimized/gallery-03.webp",
+    title: "Poteries & Chambres de Charme",
+    caption: "Artisanat et quiétude feutrée",
+  },
+  {
+    id: 4,
+    order: 3,
+    x: 160,
+    y: 22,
+    zIndex: 20,
+    baseRotate: 3.2,
+    direction: "right",
+    src: "/images/optimized/gallery-04.webp",
+    title: "Rooftop au Crépuscule",
+    caption: "Vue panoramique sur les couchers de soleil dorés",
+  },
+  {
+    id: 5,
+    order: 4,
+    x: 320,
+    y: 44,
+    zIndex: 10,
+    baseRotate: -2.3,
+    direction: "left",
+    src: "/images/optimized/gallery-05.webp",
+    title: "Galerie d'Art & Bronzes",
+    caption: "Sculptures à la cire perdue et portes Dogon",
+  },
+];
+
+const REVERSED_PHOTOS = [...PHOTOS].reverse();
+
+const DRAG_BOUNDS = {
+  minX: -100,
+  maxX: 100,
+  minY: -60,
+  maxY: 60,
+};
+
+function rubberBand(value: number, min: number, max: number): number {
+  if (value < min) return min - (min - value) * 0.28;
+  if (value > max) return max + (value - max) * 0.28;
+  return value;
+}
+
 export const PhotoGallery = ({
   animationDelay = 0.15,
   title = "L'Expérience",
@@ -26,131 +123,59 @@ export const PhotoGallery = ({
   buttonLink = "/reservation",
 }: PhotoGalleryProps) => {
   const sectionRef = useRef<HTMLElement>(null);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const slotRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  // Déclenche le dépliage uniquement lorsque la section approche du viewport (zéro CPU hors-écran au chargement)
-  useEffect(() => {
+  // Dépliage ressort GSAP synchronisé sur le ticker unique (zéro Framer Motion, 60 FPS GPU pur)
+  useIsoLayoutEffect(() => {
     const el = sectionRef.current;
     if (!el) return;
 
-    let timerId: number | null = null;
+    const slots = slotRefs.current.filter(Boolean) as HTMLDivElement[];
+    gsap.set(slots, { x: 0, y: 0, force3D: true });
+
+    let fanTl: gsap.core.Timeline | null = null;
+    const playFanOut = () => {
+      if (fanTl) return;
+      fanTl = gsap.timeline({ delay: animationDelay });
+      REVERSED_PHOTOS.forEach((photo, idx) => {
+        const slot = slotRefs.current[idx];
+        if (!slot) return;
+        fanTl!.to(
+          slot,
+          {
+            x: photo.x,
+            y: photo.y,
+            duration: 0.95,
+            ease: "back.out(1.45)",
+            force3D: true,
+          },
+          0.08 + photo.order * 0.12,
+        );
+      });
+    };
+
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          timerId = window.setTimeout(
-            () => setIsLoaded(true),
-            animationDelay * 1000
-          );
+          playFanOut();
           observer.disconnect();
         }
       },
-      { rootMargin: "200px 0px", threshold: 0.05 }
+      { rootMargin: "220px 0px", threshold: 0.05 },
     );
 
     observer.observe(el);
 
     return () => {
       observer.disconnect();
-      if (timerId !== null) window.clearTimeout(timerId);
+      fanTl?.kill();
     };
   }, [animationDelay]);
-
-  const containerVariants = {
-    hidden: { opacity: 1 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.15,
-        delayChildren: 0.1,
-      },
-    },
-  };
-
-  const photoVariants = {
-    hidden: () => ({
-      x: 0,
-      y: 0,
-      rotate: 0,
-      scale: 1,
-    }),
-    visible: (custom: { x: string; y: string; order: number }) => ({
-      x: custom.x,
-      y: custom.y,
-      rotate: 0,
-      scale: 1,
-      transition: {
-        type: "spring" as const,
-        stiffness: 70,
-        damping: 12,
-        mass: 1,
-        delay: custom.order * 0.12,
-      },
-    }),
-  };
-
-  // 5 photos emblématiques de l'Hôtel Lwili (optimisées WebP 560px Retina)
-  const photos = [
-    {
-      id: 1,
-      order: 0,
-      x: "-320px",
-      y: "15px",
-      zIndex: 50,
-      direction: "left" as Direction,
-      src: "/images/optimized/gallery-01.webp",
-      title: "Bungalows Soudano-Sahéliens",
-      caption: "Architecture de terre crue et toits de chaume",
-    },
-    {
-      id: 2,
-      order: 1,
-      x: "-160px",
-      y: "32px",
-      zIndex: 40,
-      direction: "left" as Direction,
-      src: "/images/optimized/gallery-02.webp",
-      title: "Jardin Patio & Bougainvilliers",
-      caption: "Oasis de fraîcheur sous la canopée",
-    },
-    {
-      id: 3,
-      order: 2,
-      x: "0px",
-      y: "8px",
-      zIndex: 30,
-      direction: "right" as Direction,
-      src: "/images/optimized/gallery-03.webp",
-      title: "Poteries & Chambres de Charme",
-      caption: "Artisanat et quiétude feutrée",
-    },
-    {
-      id: 4,
-      order: 3,
-      x: "160px",
-      y: "22px",
-      zIndex: 20,
-      direction: "right" as Direction,
-      src: "/images/optimized/gallery-04.webp",
-      title: "Rooftop au Crépuscule",
-      caption: "Vue panoramique sur les couchers de soleil dorés",
-    },
-    {
-      id: 5,
-      order: 4,
-      x: "320px",
-      y: "44px",
-      zIndex: 10,
-      direction: "left" as Direction,
-      src: "/images/optimized/gallery-05.webp",
-      title: "Galerie d'Art & Bronzes",
-      caption: "Sculptures à la cire perdue et portes Dogon",
-    },
-  ];
 
   return (
     <section
       ref={sectionRef}
-      className="py-24 sm:py-32 relative bg-[#faf8f5] text-[#181513] border-t border-stone-200 overflow-hidden select-none [content-visibility:auto] [contain-intrinsic-size:auto_680px]"
+      className="py-24 sm:py-32 relative bg-[#faf8f5] text-[#181513] border-t border-stone-200 overflow-hidden select-none [contain:layout_style]"
     >
       {/* Grille de fond subtile */}
       <div
@@ -161,7 +186,8 @@ export const PhotoGallery = ({
       <div className="max-w-7xl mx-auto px-6 text-center">
         {/* Grand Titre */}
         <h2 className="z-20 mx-auto max-w-3xl font-serif py-3 text-center text-3xl sm:text-5xl md:text-6xl text-[#181513] font-normal tracking-tight">
-          {title} <span className="text-[#b45309] font-normal">{highlightWord}</span>
+          {title}{" "}
+          <span className="text-[#b45309] font-normal">{highlightWord}</span>
         </h2>
 
         {/* Descriptif */}
@@ -171,46 +197,34 @@ export const PhotoGallery = ({
 
         {/* Espace Interactif des Photos Dépliées */}
         <div className="relative mb-12 h-[340px] sm:h-[380px] w-full flex items-center justify-center">
-          <motion.div
-            className="relative mx-auto flex w-full max-w-7xl justify-center"
-            initial={{ opacity: 1 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.4, ease: "easeOut" }}
-          >
-            <motion.div
-              className="relative flex w-full justify-center"
-              variants={containerVariants}
-              initial="hidden"
-              animate={isLoaded ? "visible" : "hidden"}
-            >
-              <div className="relative h-[240px] w-[240px]">
-                {/* Rendu des photos en ordre inversé pour la pile z-index */}
-                {[...photos].reverse().map((photo) => (
-                  <motion.div
-                    key={photo.id}
-                    className="absolute left-0 top-0"
-                    style={{ zIndex: photo.zIndex }}
-                    variants={photoVariants}
-                    custom={{
-                      x: photo.x,
-                      y: photo.y,
-                      order: photo.order,
-                    }}
-                  >
-                    <Photo
-                      width={240}
-                      height={240}
-                      src={photo.src}
-                      alt={photo.title}
-                      title={photo.title}
-                      caption={photo.caption}
-                      direction={photo.direction}
-                    />
-                  </motion.div>
-                ))}
-              </div>
-            </motion.div>
-          </motion.div>
+          <div className="relative mx-auto flex w-full max-w-7xl justify-center">
+            <div className="relative h-[240px] w-[240px]">
+              {/* Rendu des photos en ordre inversé pour la pile z-index */}
+              {REVERSED_PHOTOS.map((photo, idx) => (
+                <div
+                  key={photo.id}
+                  ref={(node) => {
+                    slotRefs.current[idx] = node;
+                  }}
+                  data-gallery-slot={photo.id}
+                  className="absolute left-0 top-0 will-change-transform"
+                  style={{ zIndex: photo.zIndex }}
+                >
+                  <Photo
+                    width={240}
+                    height={240}
+                    src={photo.src}
+                    alt={photo.title}
+                    title={photo.title}
+                    caption={photo.caption}
+                    direction={photo.direction}
+                    baseRotate={photo.baseRotate}
+                    baseZIndex={photo.zIndex}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Légende interactive & Bouton d'action */}
@@ -241,84 +255,178 @@ export const PhotoGallery = ({
   );
 };
 
-function getRandomNumberInRange(min: number, max: number): number {
-  if (min >= max) {
-    throw new Error("Min value should be less than max value");
-  }
-  return Math.random() * (max - min) + min;
-}
-
-interface PhotoImgProps extends React.ImgHTMLAttributes<HTMLImageElement> {
-  fill?: boolean;
-}
-
-const MotionImage = motion(
-  forwardRef<HTMLImageElement, PhotoImgProps>(function MotionImage(
-    { fill, className, alt = "", ...props },
-    ref: Ref<HTMLImageElement>
-  ) {
-    return (
-      <img
-        ref={ref}
-        alt={alt}
-        className={cn(fill && "absolute inset-0 h-full w-full object-cover", className)}
-        {...props}
-      />
-    );
-  })
-);
-
-type Direction = "left" | "right";
-
 export const Photo = ({
   src,
   alt,
   className,
-  direction,
+  direction = "left",
+  baseRotate = 0,
+  baseZIndex = 1,
   width,
   height,
   title,
   caption,
-  ...props
 }: {
   src: string;
   alt: string;
   className?: string;
   direction?: Direction;
+  baseRotate?: number;
+  baseZIndex?: number;
   width: number;
   height: number;
   title?: string;
   caption?: string;
 }) => {
-  const [rotation, setRotation] = useState<number>(0);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const dragStateRef = useRef({
+    active: false,
+    pointerId: -1,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+    currX: 0,
+    currY: 0,
+  });
 
-  useEffect(() => {
-    const randomRotation =
-      getRandomNumberInRange(1, 4) * (direction === "left" ? -1 : 1);
-    setRotation(randomRotation);
-  }, [direction]);
+  useIsoLayoutEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    gsap.set(el, {
+      rotate: baseRotate,
+      scale: 1,
+      x: 0,
+      y: 0,
+      force3D: true,
+    });
+  }, [baseRotate]);
+
+  const setSlotZ = (elevated: boolean) => {
+    const slot = cardRef.current?.parentElement;
+    if (slot) {
+      slot.style.zIndex = elevated ? "9999" : String(baseZIndex);
+    }
+  };
+
+  const handleMouseEnter = () => {
+    const el = cardRef.current;
+    if (!el || dragStateRef.current.active) return;
+    setSlotZ(true);
+    gsap.to(el, {
+      scale: 1.08,
+      rotate: 2 * (direction === "left" ? -1 : 1),
+      duration: 0.35,
+      ease: "power2.out",
+      overwrite: "auto",
+      force3D: true,
+    });
+  };
+
+  const handleMouseLeave = () => {
+    const el = cardRef.current;
+    if (!el || dragStateRef.current.active) return;
+    setSlotZ(false);
+    gsap.to(el, {
+      scale: 1,
+      rotate: baseRotate,
+      duration: 0.4,
+      ease: "power2.out",
+      overwrite: "auto",
+      force3D: true,
+    });
+  };
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const el = cardRef.current;
+    if (!el) return;
+
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+
+    const ds = dragStateRef.current;
+    ds.active = true;
+    ds.pointerId = e.pointerId;
+    ds.startX = e.clientX;
+    ds.startY = e.clientY;
+    ds.originX = ds.currX;
+    ds.originY = ds.currY;
+
+    setSlotZ(true);
+    gsap.to(el, {
+      scale: 1.13,
+      duration: 0.2,
+      ease: "power2.out",
+      overwrite: "auto",
+      force3D: true,
+    });
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const ds = dragStateRef.current;
+    const el = cardRef.current;
+    if (!ds.active || !el || ds.pointerId !== e.pointerId) return;
+
+    const rawX = ds.originX + (e.clientX - ds.startX);
+    const rawY = ds.originY + (e.clientY - ds.startY);
+    const nextX = rubberBand(rawX, DRAG_BOUNDS.minX, DRAG_BOUNDS.maxX);
+    const nextY = rubberBand(rawY, DRAG_BOUNDS.minY, DRAG_BOUNDS.maxY);
+
+    ds.currX = nextX;
+    ds.currY = nextY;
+    gsap.set(el, { x: nextX, y: nextY, force3D: true });
+  };
+
+  const handlePointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const ds = dragStateRef.current;
+    const el = cardRef.current;
+    if (!ds.active || !el || ds.pointerId !== e.pointerId) return;
+
+    ds.active = false;
+    ds.pointerId = -1;
+    if (el.hasPointerCapture(e.pointerId)) {
+      el.releasePointerCapture(e.pointerId);
+    }
+
+    const clampedX = Math.max(
+      DRAG_BOUNDS.minX,
+      Math.min(DRAG_BOUNDS.maxX, ds.currX),
+    );
+    const clampedY = Math.max(
+      DRAG_BOUNDS.minY,
+      Math.min(DRAG_BOUNDS.maxY, ds.currY),
+    );
+    ds.currX = clampedX;
+    ds.currY = clampedY;
+
+    const stillHovered = el.matches(":hover");
+    setSlotZ(stillHovered);
+    gsap.to(el, {
+      x: clampedX,
+      y: clampedY,
+      scale: stillHovered ? 1.08 : 1,
+      rotate: stillHovered ? 2 * (direction === "left" ? -1 : 1) : baseRotate,
+      duration: 0.45,
+      ease: "back.out(1.6)",
+      overwrite: "auto",
+      force3D: true,
+    });
+  };
 
   return (
-    <motion.div
-      drag
-      dragConstraints={{ left: -100, right: 100, top: -60, bottom: 60 }}
-      whileTap={{ scale: 1.15, zIndex: 9999 }}
-      whileHover={{
-        scale: 1.08,
-        rotateZ: 2 * (direction === "left" ? -1 : 1),
-        zIndex: 9999,
-      }}
-      whileDrag={{
-        scale: 1.12,
-        zIndex: 9999,
-      }}
-      initial={{ rotate: 0 }}
-      animate={{ rotate: rotation }}
+    <div
+      ref={cardRef}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
       style={{
         width,
         height,
         perspective: 400,
-        zIndex: 1,
         WebkitTouchCallout: "none",
         WebkitUserSelect: "none",
         userSelect: "none",
@@ -326,25 +434,23 @@ export const Photo = ({
       }}
       className={cn(
         className,
-        "relative mx-auto shrink-0 cursor-grab active:cursor-grabbing group select-none"
+        "relative mx-auto shrink-0 cursor-grab active:cursor-grabbing group select-none will-change-transform",
       )}
       draggable={false}
       tabIndex={0}
     >
-      <div className="relative h-full w-full overflow-hidden rounded-none shadow-[0_15px_40px_rgba(0,0,0,0.2)] border-4 border-white bg-stone-900 transition-shadow duration-300 group-hover:shadow-[0_20px_50px_rgba(0,0,0,0.3)]">
-        <MotionImage
-          className="object-cover rounded-none w-full h-full"
-          fill
+      <div className="relative h-full w-full overflow-hidden rounded-none shadow-[0_15px_40px_rgba(0,0,0,0.22)] border-4 border-white bg-stone-900 [contain:layout_style]">
+        <img
+          className="absolute inset-0 h-full w-full object-cover rounded-none"
           src={src}
           alt={alt}
           loading="lazy"
           decoding="async"
-          {...props}
           draggable={false}
         />
 
         {/* Voile et légende au bas de la photo */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent pointer-events-none opacity-90 group-hover:opacity-100 transition-opacity" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent pointer-events-none opacity-90 group-hover:opacity-100 transition-opacity duration-300" />
         <div className="absolute bottom-2.5 left-2.5 right-2.5 pointer-events-none text-left">
           {title && (
             <span className="text-xs font-serif text-white font-medium block leading-tight line-clamp-1">
@@ -358,7 +464,7 @@ export const Photo = ({
           )}
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 };
 

@@ -21,7 +21,7 @@ function CurtainContent() {
       <div
         className="absolute inset-0 bg-repeat bg-center"
         style={{
-          backgroundImage: "url('/images/lwili-pattern.png')",
+          backgroundImage: "url('/images/lwili-pattern.webp')",
           backgroundSize: "280px auto",
         }}
       />
@@ -117,11 +117,13 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       __lenis?: {
         scrollTo: (t: number, o?: { immediate: boolean }) => void
         start: () => void
+        resize?: () => void
       }
     }
     if (win.__lenis) {
       win.__lenis.scrollTo(0, { immediate: true })
       win.__lenis.start()
+      win.__lenis.resize?.()
     }
 
     setIsDeactivated(true)

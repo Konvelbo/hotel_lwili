@@ -1,11 +1,8 @@
 'use client'
 
 import * as React from 'react'
-import { motion, useReducedMotion, type Variants } from 'motion/react'
-import { Balancer as RawBalancer } from 'react-wrap-balancer'
-
-// Support both direct React component and CJS default export across SSR/client
-const Balancer = ((RawBalancer as any)?.default || RawBalancer || 'span') as React.ElementType
+import { useEffect, useRef } from 'react'
+import gsap from 'gsap'
 
 import { cn } from '@/lib/utils'
 
@@ -45,49 +42,6 @@ const variantStyles = {
   },
 } as const
 
-const container: Variants = {
-  hidden: {},
-  visible: { transition: { staggerChildren: 0.1, delayChildren: 0.05 } },
-}
-
-const item: Variants = {
-  hidden: { opacity: 1, y: 0 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.4 },
-  },
-}
-
-const mediaItem: Variants = {
-  hidden: { opacity: 1, y: 0 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.5 },
-  },
-}
-
-function Reveal({
-  active,
-  variants,
-  className,
-  children,
-}: Readonly<{
-  active: boolean
-  variants?: Variants
-  className?: string
-  children: React.ReactNode
-}>) {
-  if (!active) return <div className={className}>{children}</div>
-
-  return (
-    <motion.div variants={variants ?? item} className={className}>
-      {children}
-    </motion.div>
-  )
-}
-
 export function Hero04({
   title,
   titleLine2,
@@ -102,9 +56,38 @@ export function Hero04({
   secondaryCTA,
   variant = 'standard',
 }: Readonly<Hero04Props>) {
-  const reduce = useReducedMotion()
-  const animate = animation === 'subtle' && !reduce
+  const sectionRef = useRef<HTMLElement>(null)
   const vs = variantStyles[variant]
+
+  useEffect(() => {
+    if (animation !== 'subtle') return
+    const el = sectionRef.current
+    if (!el) return
+    const targets = el.querySelectorAll<HTMLElement>('[data-hero04-reveal]')
+    if (targets.length === 0) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return
+        gsap.fromTo(
+          targets,
+          { opacity: 0.4, y: 16 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.65,
+            stagger: 0.1,
+            ease: 'power2.out',
+            force3D: true,
+          },
+        )
+        observer.disconnect()
+      },
+      { threshold: 0.12 },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [animation])
 
   const backgroundElement = washImage && (
     <div
@@ -128,13 +111,11 @@ export function Hero04({
         vs.title,
       )}
     >
-      <Balancer>{title}</Balancer>
+      {title}
       {titleLine2 && (
         <>
           <br />
-          <span className="font-normal text-[#b45309]">
-            <Balancer>{titleLine2}</Balancer>
-          </span>
+          <span className="font-normal text-[#b45309]">{titleLine2}</span>
         </>
       )}
     </h2>
@@ -142,11 +123,7 @@ export function Hero04({
 
   const descriptionElement = description && (
     <div className={cn('text-stone-700 font-normal', vs.description)}>
-      {typeof description === 'string' ? (
-        <Balancer>{description}</Balancer>
-      ) : (
-        description
-      )}
+      {description}
     </div>
   )
 
@@ -171,33 +148,32 @@ export function Hero04({
   )
 
   return (
-    <section className="bg-[#faf8f5] relative isolate w-full overflow-hidden border-t border-stone-200 [content-visibility:auto] [contain-intrinsic-size:auto_760px]">
+    <section
+      ref={sectionRef}
+      className="bg-[#faf8f5] relative isolate w-full overflow-hidden border-t border-stone-200 [contain:layout_style]"
+    >
       {backgroundElement}
 
-      <motion.div
+      <div
         className={cn(
           'relative z-10 mx-auto grid max-w-6xl grid-cols-1 items-center px-6 lg:grid-cols-2',
           vs.section,
           vs.grid,
         )}
-        variants={animate ? container : undefined}
-        initial={false}
-        whileInView={animate ? 'visible' : undefined}
-        viewport={{ once: true }}
       >
-        <Reveal
-          active={animate}
+        <div
+          data-hero04-reveal
           className={cn('flex flex-col items-start', vs.header)}
         >
           {titleElement}
           {descriptionElement}
           {ctasElement}
-        </Reveal>
+        </div>
 
-        <Reveal active={animate} variants={mediaItem} className="w-full">
+        <div data-hero04-reveal className="w-full">
           {mediaElement}
-        </Reveal>
-      </motion.div>
+        </div>
+      </div>
     </section>
   )
 }

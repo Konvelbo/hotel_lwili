@@ -25,6 +25,12 @@ export interface SphericalPosition {
   theta: number;
   phi: number;
   radius: number;
+  phiRad: number;
+  sinPhi: number;
+  cosPhi: number;
+  sinTheta: number;
+  cosTheta: number;
+  isPole: boolean;
 }
 
 export interface ImageData {
@@ -109,7 +115,10 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
   const hoveredIndexRef = useRef<number | null>(null);
   const lastPointerPosRef = useRef({ x: 0, y: 0 });
   const isInViewRef = useRef(true);
-  const rafRef = useRef<number | null>(null);
+  const tickerRunningRef = useRef(false);
+  const nodeStyleCacheRef = useRef<
+    { visible: boolean; opacity: string; zIndex: string }[]
+  >([]);
 
   useEffect(() => {
     setIsMounted(true);
@@ -171,7 +180,19 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
       theta = (theta + deterministicJitter(i, 12)) % 360;
       phi = Math.max(5, Math.min(175, phi + deterministicJitter(i + 100, 6)));
 
-      list.push({ theta, phi, radius: actualSphereRadius });
+      const thetaRad = theta * DEG_TO_RAD;
+      const phiRad = phi * DEG_TO_RAD;
+      list.push({
+        theta,
+        phi,
+        radius: actualSphereRadius,
+        phiRad,
+        sinPhi: Math.sin(phiRad),
+        cosPhi: Math.cos(phiRad),
+        sinTheta: Math.sin(thetaRad),
+        cosTheta: Math.cos(thetaRad),
+        isPole: phi < 30 || phi > 150,
+      });
     }
     return list;
   }, [images.length, actualSphereRadius]);
@@ -192,27 +213,34 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
     const sinX = Math.sin(rotXRad);
     const halfBase = baseImageSize / 2;
     const maxDistance = actualSphereRadius || 1;
+    const invMaxDist = 1 / maxDistance;
+    const invTwoMaxDist = 0.5 * invMaxDist;
     const fadeZoneStart = -15;
     const fadeZoneEnd = -35;
     const hoveredIdx = hoveredIndexRef.current;
     const activeIdx = highlightedIndexRef.current;
+    const cache = nodeStyleCacheRef.current;
 
     for (let i = 0; i < count; i++) {
       const el = nodeRefs.current[i];
       if (!el) continue;
 
+      let state = cache[i];
+      if (!state) {
+        state = { visible: false, opacity: '0', zIndex: '' };
+        cache[i] = state;
+      }
+
       const pos = spherePositions[i];
-      const thetaRad = pos.theta * DEG_TO_RAD;
-      const phiRad = pos.phi * DEG_TO_RAD;
-      const sinPhi = Math.sin(phiRad);
 
       // Onde de respiration 3D radiale par latitude (animation complémentaire au spin)
-      const breathFactor = 1 + Math.sin(phase * 1.25 + phiRad * 2.2) * 0.055;
+      const breathFactor = 1 + Math.sin(phase * 1.25 + pos.phiRad * 2.2) * 0.055;
       const r = pos.radius * breathFactor;
+      const rSinPhi = r * pos.sinPhi;
 
-      let x = r * sinPhi * Math.cos(thetaRad);
-      let y = r * Math.cos(phiRad);
-      let z = r * sinPhi * Math.sin(thetaRad);
+      let x = rSinPhi * pos.cosTheta;
+      let y = r * pos.cosPhi;
+      let z = rSinPhi * pos.sinTheta;
 
       const x1 = x * cosY + z * sinY;
       const z1 = -x * sinY + z * cosY;
@@ -225,9 +253,11 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
       z = z2;
 
       if (z <= fadeZoneEnd) {
-        if (el.style.visibility !== 'hidden') {
+        if (state.visible) {
           el.style.visibility = 'hidden';
           el.style.opacity = '0';
+          state.visible = false;
+          state.opacity = '0';
         }
         continue;
       }
@@ -237,10 +267,9 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
           ? Math.max(0, (z - fadeZoneEnd) / (fadeZoneStart - fadeZoneEnd))
           : 1;
 
-      const isPole = pos.phi < 30 || pos.phi > 150;
-      const distRatio = Math.min(Math.hypot(x, y) / maxDistance, 1);
-      const centerScale = Math.max(0.35, 1 - distRatio * (isPole ? 0.35 : 0.62));
-      const depthScale = (z + maxDistance) / (2 * maxDistance);
+      const distRatio = Math.min(Math.sqrt(x * x + y * y) * invMaxDist, 1);
+      const centerScale = Math.max(0.35, 1 - distRatio * (pos.isPole ? 0.35 : 0.62));
+      const depthScale = (z + maxDistance) * invTwoMaxDist;
       let scale = centerScale * Math.max(0.5, 0.78 + depthScale * 0.32);
 
       if (activeIdx === i && z > 0) {
@@ -253,17 +282,28 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
       const tx = x - halfBase;
       const ty = y - halfBase;
 
-      if (el.style.visibility !== 'visible') {
+      if (!state.visible) {
         el.style.visibility = 'visible';
+        state.visible = true;
       }
       el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
-      el.style.opacity = fadeOpacity.toFixed(2);
-      el.style.zIndex =
+
+      const opacityStr = fadeOpacity === 1 ? '1' : fadeOpacity.toFixed(2);
+      if (state.opacity !== opacityStr) {
+        el.style.opacity = opacityStr;
+        state.opacity = opacityStr;
+      }
+
+      const zStr =
         hoveredIdx === i
           ? '2000'
           : activeIdx === i && z > 0
             ? '1850'
             : String(Math.round(1000 + z));
+      if (state.zIndex !== zStr) {
+        el.style.zIndex = zStr;
+        state.zIndex = zStr;
+      }
     }
   }, [spherePositions, baseImageSize, actualSphereRadius, hoverScale]);
 
@@ -304,25 +344,13 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
         )
       : null;
 
-    const stopLoop = () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-      floatTween?.pause();
-    };
-
-    let lastTs = 0;
-
-    const tick = (ts: number) => {
+    const tick = (_time: number, deltaMs: number) => {
       if (!isInViewRef.current || document.hidden) {
-        rafRef.current = null;
-        floatTween?.pause();
+        stopLoop();
         return;
       }
 
-      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
-      lastTs = ts;
+      const dt = Math.min(0.05, Math.max(0.004, deltaMs / 1000));
 
       if (!isDraggingRef.current) {
         const vx = velocityRef.current.x * momentumDecay;
@@ -341,16 +369,22 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
         );
         paintNodes();
       }
+    };
 
-      rafRef.current = requestAnimationFrame(tick);
+    const stopLoop = () => {
+      if (tickerRunningRef.current) {
+        gsap.ticker.remove(tick);
+        tickerRunningRef.current = false;
+      }
+      floatTween?.pause();
     };
 
     const startLoop = () => {
-      if (rafRef.current === null && isInViewRef.current && !document.hidden) {
-        lastTs = 0;
+      if (!tickerRunningRef.current && isInViewRef.current && !document.hidden) {
+        tickerRunningRef.current = true;
         floatTween?.play();
         paintNodes();
-        rafRef.current = requestAnimationFrame(tick);
+        gsap.ticker.add(tick);
       }
     };
 
@@ -471,14 +505,15 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
 
     return (
       <div
+        data-lenis-prevent
         className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 select-none"
         onClick={() => setSelectedImage(null)}
-        style={{ animation: 'fadeIn 0.25s ease-out' }}
+        style={{ animation: 'lwiliModalFadeIn 0.25s ease-out' }}
       >
         <div
           className="bg-[#181513] text-white border border-stone-800 rounded-none max-w-lg w-full overflow-hidden shadow-[0_30px_90px_rgba(0,0,0,0.8)] relative"
           onClick={(e) => e.stopPropagation()}
-          style={{ animation: 'scaleIn 0.25s ease-out' }}
+          style={{ animation: 'lwiliModalScaleIn 0.25s ease-out' }}
         >
           <div className="relative p-6 sm:p-7 border-b border-stone-800 bg-[#141210]">
             <button
@@ -614,17 +649,6 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
 
   return (
     <>
-      <style>{`
-        @keyframes fadeIn {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-        @keyframes scaleIn {
-          from { transform: scale(0.92); opacity: 0; }
-          to { transform: scale(1); opacity: 1; }
-        }
-      `}</style>
-
       <div
         ref={containerRef}
         className={cn(

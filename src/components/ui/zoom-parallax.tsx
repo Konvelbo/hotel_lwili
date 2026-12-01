@@ -1,6 +1,10 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import {
+	getCurrentScrollY,
+	subscribeSmoothScroll,
+} from '@/lib/smoothScroll';
 
 export interface ParallaxImage {
 	src: string;
@@ -28,8 +32,18 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 		let containerTop = 0;
 		let scrollDistance = 1;
 		let isNearViewport = false;
-		let pendingRaf: number | null = null;
 		let lastProgress = -1;
+		const layerHiddenState: boolean[] = [];
+
+		const setWillChange = (active: boolean) => {
+			const value = active ? 'transform, opacity' : 'auto';
+			for (let idx = 0; idx < layerRefs.current.length; idx++) {
+				const layer = layerRefs.current[idx];
+				if (layer) {
+					layer.style.willChange = value;
+				}
+			}
+		};
 
 		const measure = () => {
 			const rect = container.getBoundingClientRect();
@@ -38,71 +52,101 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 			scrollDistance = Math.max(1, container.offsetHeight - window.innerHeight);
 		};
 
-		const applyTransforms = () => {
-			pendingRaf = null;
-			const scrollPos = window.scrollY || document.documentElement.scrollTop;
+		const applyTransforms = (scrollPos: number) => {
 			const rawProgress = (scrollPos - containerTop) / scrollDistance;
 			const progress = Math.min(1, Math.max(0, rawProgress));
-			if (Math.abs(progress - lastProgress) < 0.0005) return;
+			if (Math.abs(progress - lastProgress) < 0.0004) return;
 			lastProgress = progress;
 
 			for (let idx = 0; idx < layerRefs.current.length; idx++) {
 				const layer = layerRefs.current[idx];
 				if (!layer) continue;
 
-				const maxScale = SCALE_FACTORS[idx % SCALE_FACTORS.length];
-				const currentScale = 1 + progress * (maxScale - 1);
-				layer.style.transform = `scale3d(${currentScale.toFixed(4)}, ${currentScale.toFixed(4)}, 1)`;
-
 				if (idx !== 0) {
 					if (progress > 0.55) {
 						const fadeProgress = (progress - 0.55) / 0.35;
-						layer.style.opacity = Math.max(0, 1 - fadeProgress * 1.3).toFixed(3);
-					} else if (layer.style.opacity !== '1') {
-						layer.style.opacity = '1';
+						const nextOpacity = Math.max(0, 1 - fadeProgress * 1.3);
+						if (nextOpacity <= 0.002) {
+							if (!layerHiddenState[idx]) {
+								layer.style.opacity = '0';
+								layer.style.visibility = 'hidden';
+								layerHiddenState[idx] = true;
+							}
+							continue;
+						}
+						if (layerHiddenState[idx]) {
+							layer.style.visibility = 'visible';
+							layerHiddenState[idx] = false;
+						}
+						layer.style.opacity = nextOpacity.toFixed(3);
+					} else {
+						if (layerHiddenState[idx]) {
+							layer.style.visibility = 'visible';
+							layerHiddenState[idx] = false;
+						}
+						if (layer.style.opacity !== '1') {
+							layer.style.opacity = '1';
+						}
 					}
 				}
+
+				const maxScale = SCALE_FACTORS[idx % SCALE_FACTORS.length];
+				const currentScale = 1 + progress * (maxScale - 1);
+				layer.style.transform = `scale3d(${currentScale.toFixed(4)}, ${currentScale.toFixed(4)}, 1)`;
 			}
 		};
 
-		// Mise à jour sur scroll UNIQUEMENT lorsque la section est visible (0 boucle rAF au repos)
-		const scheduleUpdate = () => {
-			if (!isNearViewport || pendingRaf !== null) return;
-			pendingRaf = requestAnimationFrame(applyTransforms);
-		};
+		// Synchronisé sur la même frame que Lenis + GSAP (0 frame de retard, 0 boucle rAF au repos)
+		const unsubscribeScroll = subscribeSmoothScroll((scrollPos) => {
+			if (!isNearViewport) return;
+			applyTransforms(scrollPos);
+		});
 
 		const observer = new IntersectionObserver(
 			(entries) => {
-				isNearViewport = entries.some((e) => e.isIntersecting);
+				const nextNear = entries.some((e) => e.isIntersecting);
+				if (nextNear !== isNearViewport) {
+					isNearViewport = nextNear;
+					setWillChange(nextNear);
+				}
 				if (isNearViewport) {
 					measure();
-					scheduleUpdate();
+					applyTransforms(getCurrentScrollY());
 				}
 			},
-			{ rootMargin: '250px' },
+			{ rootMargin: '320px' },
 		);
 		observer.observe(container);
 
+		let resizeObserver: ResizeObserver | null = null;
+		if (typeof ResizeObserver !== 'undefined') {
+			resizeObserver = new ResizeObserver(() => {
+				measure();
+				if (isNearViewport) applyTransforms(getCurrentScrollY());
+			});
+			resizeObserver.observe(container);
+		}
+
 		const handleResize = () => {
 			measure();
-			scheduleUpdate();
+			applyTransforms(getCurrentScrollY());
 		};
 
 		measure();
-		applyTransforms();
-		window.addEventListener('scroll', scheduleUpdate, { passive: true });
+		applyTransforms(getCurrentScrollY());
 		window.addEventListener('resize', handleResize, { passive: true });
 
 		return () => {
 			observer.disconnect();
-			window.removeEventListener('scroll', scheduleUpdate);
+			resizeObserver?.disconnect();
+			unsubscribeScroll();
 			window.removeEventListener('resize', handleResize);
-			if (pendingRaf !== null) cancelAnimationFrame(pendingRaf);
+			setWillChange(false);
 		};
 	}, []);
 
 	return (
-		<div ref={containerRef} className={`relative h-[250vh] ${className}`}>
+		<div ref={containerRef} className={`relative h-[250vh] [contain:layout_style] ${className}`}>
 			<div className="sticky top-0 h-screen overflow-hidden flex items-center justify-center">
 				{images.map(({ src, alt, title, category }, index) => {
 					return (
@@ -140,7 +184,7 @@ export function ZoomParallax({ images, className = '' }: ZoomParallaxProps) {
 						>
 							<div
 								data-parallax-card={index}
-								className="pointer-events-auto cursor-pointer relative h-[25vh] w-[25vw] overflow-hidden rounded-none shadow-[0_12px_36px_rgba(0,0,0,0.45)] border border-white/10 group transition-[border-color,box-shadow] duration-300 hover:border-amber-400/80"
+								className="pointer-events-auto cursor-pointer relative h-[25vh] w-[25vw] overflow-hidden rounded-none shadow-[0_12px_36px_rgba(0,0,0,0.45)] border border-white/10 group transition-colors duration-300 hover:border-amber-400/80 [contain:layout_style]"
 							>
 								<img
 									src={src || '/placeholder.svg'}
