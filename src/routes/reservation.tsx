@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import { Navbar } from '../components/navigation/Navbar'
@@ -14,6 +14,12 @@ import type {
   ConfirmedBookingResult,
   FunnelStep,
 } from '@/components/booking/funnel/types'
+import {
+  defaultHeritageRooms,
+  defaultIncludedSpaces,
+  defaultRoomHighlights,
+  type ExperienceItem,
+} from '@/components/ui/carousel-cards'
 import {
   addDaysIso,
   countNights,
@@ -31,6 +37,7 @@ import {
 } from '@/lib/booking/lwili-catalog'
 import {
   publicStatusToCatalogRoomType,
+  resolveCatalogRoomSlug,
   usePublicRoomStatus,
 } from '@/lib/booking/use-public-room-status'
 import {
@@ -38,18 +45,26 @@ import {
   saveLocalDemoBooking,
 } from '@/lib/booking/local-demo-store'
 
+const ALL_SHOWCASE_CARDS: ExperienceItem[] = [
+  ...defaultRoomHighlights,
+  ...defaultHeritageRooms,
+  ...defaultIncludedSpaces,
+]
+
 export const Route = createFileRoute('/reservation')({
   component: ReservationPage,
   validateSearch: (
     search: Record<string, unknown>,
   ): {
     chambre?: string
+    carte?: string
     checkIn?: string
     checkOut?: string
     adults?: number
     children?: number
   } => ({
     chambre: typeof search.chambre === 'string' ? search.chambre : undefined,
+    carte: typeof search.carte === 'string' ? search.carte : undefined,
     checkIn: typeof search.checkIn === 'string' ? search.checkIn : undefined,
     checkOut: typeof search.checkOut === 'string' ? search.checkOut : undefined,
     adults:
@@ -68,7 +83,24 @@ export const Route = createFileRoute('/reservation')({
   }),
 })
 
-function resolveInitialRoomSlug(chambre?: string): string {
+function findShowcaseCard(
+  carte?: string,
+  chambre?: string,
+): ExperienceItem | null {
+  if (carte) {
+    const exact = ALL_SHOWCASE_CARDS.find((item) => item.id === carte)
+    if (exact) return exact
+  }
+  if (chambre) {
+    const byId = ALL_SHOWCASE_CARDS.find((item) => item.id === chambre)
+    if (byId) return byId
+  }
+  return null
+}
+
+function resolveInitialRoomSlug(chambre?: string, carte?: string): string {
+  const resolved = resolveCatalogRoomSlug(carte, chambre)
+  if (resolved) return resolved
   if (!chambre) return 'bungalow-chaume'
   const direct = LWILI_ROOM_TYPES.find((rt) => rt.slug === chambre)
   if (direct) return direct.slug
@@ -82,7 +114,7 @@ function resolveInitialRoomSlug(chambre?: string): string {
 function ReservationPage() {
   const search = Route.useSearch()
   const today = getTodayInOuagadougou()
-  const isRoomPreselected = Boolean(search.chambre)
+  const hasSelectedRoom = Boolean(search.chambre || search.carte)
   const mainRef = useRef<HTMLElement>(null)
   const createPublicBooking = useMutation(api.bookings.createPublicBooking)
   const { statusBySlug } = usePublicRoomStatus()
@@ -99,7 +131,7 @@ function ReservationPage() {
     checkOut: search.checkOut || addDaysIso(today, 3),
     adults: search.adults ?? 2,
     children: search.children ?? 0,
-    roomTypeSlug: resolveInitialRoomSlug(search.chambre),
+    roomTypeSlug: resolveInitialRoomSlug(search.chambre, search.carte),
     selectedExtras: {},
     promoCode: '',
     guestName: '',
@@ -110,6 +142,26 @@ function ReservationPage() {
     paymentChoice: 'pay_on_arrival',
     honeypot: '',
   }))
+
+  // Resynchronise immédiatement la chambre et les dates lorsque l'utilisateur revient de /chambres avec une autre sélection
+  useEffect(() => {
+    const nextSlug = resolveInitialRoomSlug(search.chambre, search.carte)
+    setState((prev) => ({
+      ...prev,
+      roomTypeSlug: nextSlug,
+      ...(search.checkIn ? { checkIn: search.checkIn } : {}),
+      ...(search.checkOut ? { checkOut: search.checkOut } : {}),
+      ...(search.adults !== undefined ? { adults: search.adults } : {}),
+      ...(search.children !== undefined ? { children: search.children } : {}),
+    }))
+  }, [
+    search.chambre,
+    search.carte,
+    search.checkIn,
+    search.checkOut,
+    search.adults,
+    search.children,
+  ])
 
   const updateState = useCallback((patch: Partial<BookingFunnelState>) => {
     setState((prev) => ({ ...prev, ...patch }))
@@ -135,28 +187,50 @@ function ReservationPage() {
     }
   }, [])
 
+  const selectedShowcaseCard = useMemo(
+    () => findShowcaseCard(search.carte, search.chambre),
+    [search.carte, search.chambre],
+  )
+
   const currentRoomType = useMemo(() => {
     const live = statusBySlug.get(state.roomTypeSlug)
+    const isBuiltin = LWILI_ROOM_TYPES.some(
+      (rt) => rt.slug === state.roomTypeSlug,
+    )
     const fallback =
       LWILI_ROOM_TYPES.find((rt) => rt.slug === state.roomTypeSlug) ??
       LWILI_ROOM_TYPES[0]
-    if (!live) return fallback
-    if (LWILI_ROOM_TYPES.some((rt) => rt.slug === live.slug)) {
+
+    const baseRoom = !live
+      ? fallback
+      : isBuiltin
+        ? {
+            ...fallback,
+            nameFr: live.nameFr,
+            image: live.coverImageUrl || fallback.image,
+            basePriceXof: live.basePriceXof,
+            weekendPriceXof: live.weekendPriceXof,
+            maxAdults: live.maxAdults ?? fallback.maxAdults,
+            maxChildren: live.maxChildren ?? fallback.maxChildren,
+            maxOccupancy: live.maxOccupancy ?? fallback.maxOccupancy,
+            areaSqm: live.areaSqm ?? fallback.areaSqm,
+            bedConfig: live.bedConfigFr || fallback.bedConfig,
+          }
+        : publicStatusToCatalogRoomType(live)
+
+    // Préserve exactement le titre et le visuel de la carte cliquée sur /chambres
+    // (ex. « Bungalow Confort Briques Rouges » ou « Pavillon Terrasse & Lumière Dorée »)
+    if (selectedShowcaseCard && isBuiltin) {
       return {
-        ...fallback,
-        nameFr: live.nameFr,
-        image: live.coverImageUrl || fallback.image,
-        basePriceXof: live.basePriceXof,
-        weekendPriceXof: live.weekendPriceXof,
-        maxAdults: live.maxAdults ?? fallback.maxAdults,
-        maxChildren: live.maxChildren ?? fallback.maxChildren,
-        maxOccupancy: live.maxOccupancy ?? fallback.maxOccupancy,
-        areaSqm: live.areaSqm ?? fallback.areaSqm,
-        bedConfig: live.bedConfigFr || fallback.bedConfig,
+        ...baseRoom,
+        nameFr: selectedShowcaseCard.title,
+        shortName: selectedShowcaseCard.title,
+        image: live?.coverImageUrl || selectedShowcaseCard.image,
       }
     }
-    return publicStatusToCatalogRoomType(live)
-  }, [state.roomTypeSlug, statusBySlug])
+
+    return baseRoom
+  }, [state.roomTypeSlug, statusBySlug, selectedShowcaseCard])
 
   const quote = useMemo(() => {
     try {
@@ -199,6 +273,16 @@ function ReservationPage() {
     setIsSubmitting(true)
     setSubmitError(null)
 
+    const roomPrefNote = selectedShowcaseCard
+      ? `Chambre choisie sur la vitrine : ${selectedShowcaseCard.title}`
+      : ''
+    const mergedSpecialRequests = [
+      roomPrefNote,
+      state.specialRequests.trim(),
+    ]
+      .filter(Boolean)
+      .join(' · ')
+
     const convexUrl = ((import.meta as any).env?.VITE_CONVEX_URL as string) || ''
     const hasLiveConvex =
       convexUrl.startsWith('https://') &&
@@ -223,7 +307,7 @@ function ReservationPage() {
             guestPhone: state.guestPhone,
             guestEmail: state.guestEmail || undefined,
             estimatedArrivalTime: state.estimatedArrivalTime,
-            specialRequests: state.specialRequests || undefined,
+            specialRequests: mergedSpecialRequests || undefined,
             paymentChoice: state.paymentChoice,
             extraCodes,
             promoCode: state.promoCode || undefined,
@@ -237,7 +321,7 @@ function ReservationPage() {
         setConfirmed({
           bookingCode: serverRes.bookingCode,
           roomNumber: serverRes.roomNumber,
-          roomTypeName: serverRes.roomTypeName,
+          roomTypeName: selectedShowcaseCard?.title || serverRes.roomTypeName,
           checkIn: state.checkIn,
           checkOut: state.checkOut,
           nights: quote.nights,
@@ -286,7 +370,7 @@ function ReservationPage() {
 
     if (freeRooms.length === 0) {
       setSubmitError(
-        'Plus aucune chambre de cette catégorie n’est libre sur ces dates. Revenez à l’étape 1 pour choisir une autre catégorie.',
+        'Plus aucune chambre de cette catégorie n’est libre sur ces dates. Choisissez une autre chambre ou ajustez vos dates à l’étape 1.',
       )
       setIsSubmitting(false)
       return
@@ -321,7 +405,7 @@ function ReservationPage() {
       guestPhone: state.guestPhone.trim(),
       guestEmail: state.guestEmail.trim(),
       estimatedArrivalTime: state.estimatedArrivalTime,
-      specialRequests: state.specialRequests.trim(),
+      specialRequests: mergedSpecialRequests,
       paymentChoice: state.paymentChoice,
       extrasSummary: quote.extrasBreakdown.map((e) => ({
         label: e.quantity > 1 ? `${e.label} × ${e.quantity}` : e.label,
@@ -390,10 +474,16 @@ function ReservationPage() {
             <span aria-hidden="true" className="text-stone-500">
               /
             </span>
+            <Link className="transition-colors hover:text-white" to="/chambres">
+              Chambres &amp; Suites
+            </Link>
+            <span aria-hidden="true" className="text-stone-500">
+              /
+            </span>
             <span className="text-amber-300">Réservation directe</span>
           </nav>
           <h1 className="font-serif text-4xl font-normal tracking-[-0.015em] text-white sm:text-5xl">
-            Planifiez votre{' '}
+            Finalisez votre{' '}
             <span className="text-amber-300">séjour à Ouagadougou</span>
           </h1>
           <p className="mt-3 max-w-lg text-sm font-normal leading-relaxed text-stone-200 sm:text-base">
@@ -414,9 +504,11 @@ function ReservationPage() {
           <div className="border border-stone-200 bg-white p-5 sm:p-8 lg:col-span-8">
             {step === 1 && (
               <Step1StayAndRoom
-                isRoomPreselected={isRoomPreselected}
+                hasSelectedRoom={hasSelectedRoom}
                 onNext={() => goToStep(2)}
                 onUpdate={updateState}
+                quote={quote}
+                roomType={currentRoomType}
                 state={state}
               />
             )}
@@ -444,6 +536,7 @@ function ReservationPage() {
           <div className="lg:col-span-4">
             <BookingRecapSidebar
               currentStep={step}
+              hasSelectedRoom={hasSelectedRoom}
               quote={quote}
               roomType={currentRoomType}
               state={state}

@@ -1298,7 +1298,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
             <div data-nav-item className="flex items-center gap-3">
               <Link
                 ref={ctaRef}
-                to="/reservation"
+                to="/chambres"
                 onMouseEnter={() => animateCtaHover(true)}
                 onMouseLeave={() => animateCtaHover(false)}
                 onFocus={() => animateCtaHover(true)}
@@ -1498,7 +1498,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
 
             <div data-mobile-item className="pt-4">
               <Link
-                to="/reservation"
+                to="/chambres"
                 onClick={() => setMobileMenuOpen(false)}
                 className="flex h-12 w-full items-center justify-center gap-2 bg-[#b45309] text-white text-xs font-medium uppercase tracking-[0.12em] rounded-none"
               >

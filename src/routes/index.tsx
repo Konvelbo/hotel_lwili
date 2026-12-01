@@ -450,7 +450,7 @@ function HomePage() {
         secondaryCTA={{
           ctaEnabled: true,
           text: 'Réserver un Séjour',
-          link: '/reservation',
+          link: '/chambres',
           variant: 'outline',
         }}
         variant="standard"

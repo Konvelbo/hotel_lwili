@@ -69,7 +69,7 @@ function CalendrierPage() {
                 </span>
               </div>
               <Button asChild variant="terracotta">
-                <Link to="/reservation">
+                <Link to="/chambres">
                   <span>Réserver un séjour</span>
                   <ArrowUpRight className="ml-1.5 h-4 w-4" />
                 </Link>

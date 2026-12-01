@@ -406,7 +406,7 @@ export const Footer = () => {
             </p>
             <div className="mt-8">
               <Link
-                to="/reservation"
+                to="/chambres"
                 className={`inline-flex items-center justify-center rounded-none bg-[#181513] hover:bg-[#b45309] text-[#faf8f5] transition-colors duration-150 font-sans text-[11px] font-medium uppercase tracking-[0.12em] whitespace-nowrap px-5 py-3 ${focusRing}`}
               >
                 Réserver un séjour

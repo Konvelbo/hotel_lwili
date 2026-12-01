@@ -75,7 +75,7 @@ function ServicesPage() {
               </p>
             </div>
             <Button asChild variant="terracotta">
-              <Link to="/reservation">Réserver un séjour</Link>
+              <Link to="/chambres">Réserver un séjour</Link>
             </Button>
           </div>
 

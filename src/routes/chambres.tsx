@@ -302,13 +302,13 @@ function ChambresPage() {
               </div>
 
               <Button asChild variant="terracotta" className="h-[54px] px-6 rounded-none">
-                <Link
-                  to="/reservation"
+                <a
+                  href="#collection-chambres"
                   className="inline-flex items-center gap-2"
                 >
-                  <span>Réserver un séjour</span>
+                  <span>Choisir une chambre</span>
                   <ArrowUpRight className="w-4 h-4" />
-                </Link>
+                </a>
               </Button>
             </div>
           </div>
@@ -371,7 +371,7 @@ function ChambresPage() {
       </div>
 
       {/* Contenu principal : Résultats de disponibilité réelle OU Carrousels horizontaux */}
-      <main className="py-10 sm:py-14 space-y-10">
+      <main id="collection-chambres" className="py-10 sm:py-14 space-y-10 scroll-mt-24">
         {availabilitySearch && (
           <AvailabilityResultsGrid
             onReset={handleResetAvailability}
@@ -671,7 +671,8 @@ function ChambresPage() {
                       search={{
                         chambre:
                           liveSelectedItem.reservationRoomId ||
-                          'suite-prestige',
+                          liveSelectedItem.id,
+                        carte: liveSelectedItem.id,
                         ...((availabilitySearch?.checkIn || checkIn)
                           ? { checkIn: availabilitySearch?.checkIn || checkIn }
                           : {}),

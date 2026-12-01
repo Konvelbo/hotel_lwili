@@ -475,7 +475,7 @@ function MaReservationPage() {
           Vous n’avez pas encore réservé ?{' '}
           <Link
             className="font-medium text-[#b45309] underline underline-offset-4"
-            to="/reservation"
+            to="/chambres"
           >
             Réserver directement sans commission →
           </Link>

@@ -95,7 +95,7 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
 
               {/* Bouton Blanc Pleine Largeur (0px radius) */}
               <Link
-                to="/reservation"
+                to="/chambres"
                 className="w-full py-3.5 bg-white text-stone-950 font-medium text-sm text-center block hover:bg-neutral-200 transition-colors shadow-md rounded-none"
               >
                 Réserver votre séjour
