@@ -3,13 +3,21 @@ import { useClerk, useUser } from '@clerk/tanstack-react-start'
 import { useConvexAuth, useMutation, useQuery } from 'convex/react'
 import {
   AlertTriangle,
+  Clock,
   KeyRound,
   LogOut,
+  Mail,
+  Phone,
   ShieldAlert,
   ShieldCheck,
+  User,
 } from 'lucide-react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
+import {
+  clearPendingStaffDraft,
+  readPendingStaffDraft,
+} from '@/components/admin/AdminCustomSignUpForm'
 import { AdminPortalNotFound } from '@/components/admin/AdminPortalNotFound'
 import { formatUserError } from '@/lib/format-error'
 import {
@@ -41,6 +49,7 @@ export function AdminConvexBridge({
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
 
   const bootstrapOwnerMut = useMutation(api.team.bootstrapFirstOwner)
+  const registerPendingMut = useMutation(api.team.registerPendingStaffAccount)
   const redeemInviteMut = useMutation(api.team.redeemEmployeeInviteCode)
   const syncProfileMut = useMutation(api.team.syncCurrentUserProfile)
 
@@ -73,19 +82,30 @@ export function AdminConvexBridge({
   const [storeSynced, setStoreSynced] = useState(false)
   const [bootstrapError, setBootstrapError] = useState<string | null>(null)
   const bootstrappedRef = useRef(false)
+  const pendingRegisteredRef = useRef(false)
   const syncedEmailRef = useRef(false)
 
-  // Activation obligatoire d'un nouvel employé via code personnel attribué par le propriétaire
+  // Saisie du code personnel (pour un compte déjà en statut « En attente ») + fallback Nom/Tél si ancien compte Clerk
   const [inviteCodeInput, setInviteCodeInput] = useState('')
   const [fullNameInput, setFullNameInput] = useState('')
   const [phoneInput, setPhoneInput] = useState('')
+  const [autoRegistering, setAutoRegistering] = useState(false)
   const [profileSubmitting, setProfileSubmitting] = useState(false)
   const [profileError, setProfileError] = useState<string | null>(null)
 
   const clerkEmail = clerkUser?.primaryEmailAddress?.emailAddress ?? undefined
+  const clerkUnsafeMeta = (clerkUser?.unsafeMetadata ?? {}) as {
+    fullName?: string
+    phone?: string
+  }
   const clerkFullName =
+    clerkUnsafeMeta.fullName ||
     clerkUser?.fullName ||
     [clerkUser?.firstName, clerkUser?.lastName].filter(Boolean).join(' ') ||
+    undefined
+  const clerkPhone =
+    clerkUnsafeMeta.phone ||
+    clerkUser?.primaryPhoneNumber?.phoneNumber ||
     undefined
 
   const accessState = useQuery(
@@ -95,18 +115,80 @@ export function AdminConvexBridge({
 
   const isAuthorized = accessState?.status === 'authorized'
 
-  // Pré-remplissage Nom / Téléphone pour un nouvel employé devant saisir son code personnel
+  // Auto-enregistrement immédiat en statut « En attente » dès la création de compte Clerk
+  // lorsque le nom complet et le téléphone ont été renseignés dans le formulaire d'inscription.
   useEffect(() => {
-    if (accessState?.status === 'needs_invite_code') {
-      const candidateName = accessState.prefillName || clerkFullName || ''
-      if (candidateName && !fullNameInput) {
-        setFullNameInput(candidateName)
-      }
-      if (accessState.prefillPhone && !phoneInput) {
-        setPhoneInput(accessState.prefillPhone)
-      }
+    if (!isAuthenticated) {
+      pendingRegisteredRef.current = false
+      setAutoRegistering(false)
+      return
     }
-  }, [accessState, clerkFullName, fullNameInput, phoneInput])
+    if (
+      !accessState ||
+      accessState.status !== 'needs_pending_registration' ||
+      pendingRegisteredRef.current
+    ) {
+      return
+    }
+
+    const draft = readPendingStaffDraft()
+    const resolvedName = (
+      draft?.fullName ||
+      clerkFullName ||
+      accessState.prefillName ||
+      ''
+    ).trim()
+    const resolvedPhone = (
+      draft?.phone ||
+      clerkPhone ||
+      accessState.prefillPhone ||
+      ''
+    ).trim()
+    const resolvedEmail = clerkEmail || draft?.email || accessState.prefillEmail
+
+    if (resolvedName && !fullNameInput) setFullNameInput(resolvedName)
+    if (resolvedPhone && !phoneInput) setPhoneInput(resolvedPhone)
+
+    if (
+      resolvedName.length >= 2 &&
+      resolvedPhone.replace(/[^\d]/g, '').length >= 8
+    ) {
+      pendingRegisteredRef.current = true
+      setAutoRegistering(true)
+      setProfileError(null)
+      registerPendingMut({
+        portalSlug,
+        fullName: resolvedName,
+        phone: resolvedPhone,
+        email: resolvedEmail || undefined,
+      })
+        .then(() => {
+          clearPendingStaffDraft()
+        })
+        .catch((err) => {
+          pendingRegisteredRef.current = false
+          setProfileError(
+            formatUserError(
+              err,
+              'Impossible d’enregistrer votre demande en attente.',
+            ),
+          )
+        })
+        .finally(() => {
+          setAutoRegistering(false)
+        })
+    }
+  }, [
+    isAuthenticated,
+    accessState,
+    portalSlug,
+    clerkEmail,
+    clerkFullName,
+    clerkPhone,
+    fullNameInput,
+    phoneInput,
+    registerPendingMut,
+  ])
 
   // Initialisation automatique du tout premier compte Propriétaire
   useEffect(() => {
@@ -502,6 +584,30 @@ export function AdminConvexBridge({
     rotateSlugMut,
   ])
 
+  const handleSubmitPendingProfile = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setProfileError(null)
+    setProfileSubmitting(true)
+    try {
+      await registerPendingMut({
+        portalSlug,
+        fullName: fullNameInput,
+        phone: phoneInput,
+        email: clerkEmail,
+      })
+      clearPendingStaffDraft()
+    } catch (err) {
+      setProfileError(
+        formatUserError(
+          err,
+          'Impossible d’enregistrer votre demande en attente.',
+        ),
+      )
+    } finally {
+      setProfileSubmitting(false)
+    }
+  }
+
   const handleRedeemInvite = async (e: React.FormEvent) => {
     e.preventDefault()
     setProfileError(null)
@@ -510,8 +616,6 @@ export function AdminConvexBridge({
       await redeemInviteMut({
         portalSlug,
         code: inviteCodeInput,
-        fullName: fullNameInput,
-        phone: phoneInput,
         email: clerkEmail,
       })
       setInviteCodeInput('')
@@ -627,56 +731,44 @@ export function AdminConvexBridge({
     )
   }
 
-  // Sécurité couche 2 : nouvel employé ou inconnu → Code personnel OBLIGATOIRE attribué par le propriétaire
-  if (accessState.status === 'needs_invite_code') {
+  // Cas transitoire (ou ancien compte Clerk sans nom/téléphone) : finalise l'inscription en statut « En attente »
+  if (accessState.status === 'needs_pending_registration') {
+    if (autoRegistering) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-[#141210] font-sans text-xs uppercase tracking-[0.16em] text-stone-300">
+          Transmission de votre demande à la direction...
+        </div>
+      )
+    }
+
     const displayedEmail = clerkEmail || accessState.prefillEmail
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#141210] p-4 font-sans">
         <div className="w-full max-w-md border border-white/15 bg-white text-[#181513] shadow-[0_20px_25px_-5px_rgba(0,0,0,0.35)]">
           <div className="border-b border-stone-200 bg-[#1a1715] px-6 py-6 text-white">
             <div className="mb-3 flex h-10 w-10 items-center justify-center border border-[#fcd34d]/35 bg-[#fcd34d]/10 text-[#fcd34d]">
-              <KeyRound className="h-4 w-4" />
+              <User className="h-4 w-4" />
             </div>
             <h1 className="font-serif text-2xl font-normal text-white text-balance">
-              Activer mon accès employé
+              Compléter votre demande d’accès
             </h1>
             <p className="mt-1.5 text-xs leading-relaxed text-stone-300">
-              Saisissez le code personnel à usage unique généré par le
-              propriétaire de {accessState.hotelName} ainsi que votre identité.
+              Renseignez votre nom complet et votre numéro pour apparaître en
+              attente chez le gérant de {accessState.hotelName} afin qu’il vous
+              génère votre code personnel.
             </p>
           </div>
 
-          <form className="space-y-4 p-6" onSubmit={handleRedeemInvite}>
-            <div>
-              <label
-                className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]"
-                htmlFor="staff-invite-code"
-              >
-                Code personnel attribué par la direction *
-              </label>
-              <input
-                autoComplete="one-time-code"
-                autoFocus
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 font-mono text-sm uppercase tracking-[0.14em] text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
-                id="staff-invite-code"
-                onChange={(e) =>
-                  setInviteCodeInput(e.target.value.toUpperCase())
-                }
-                placeholder="Ex : LWL-8K4P-92XQ"
-                required
-                type="text"
-                value={inviteCodeInput}
-              />
-            </div>
-
+          <form className="space-y-4 p-6" onSubmit={handleSubmitPendingProfile}>
             <div>
               <label
                 className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]"
                 htmlFor="staff-fullname"
               >
-                Nom et prénom complets *
+                Nom et prénom au complet *
               </label>
               <input
+                autoFocus
                 className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
                 id="staff-fullname"
                 onChange={(e) => setFullNameInput(e.target.value)}
@@ -711,6 +803,115 @@ export function AdminConvexBridge({
                 <strong className="text-[#181513]">{displayedEmail}</strong>
               </p>
             )}
+
+            {profileError && (
+              <p
+                className="border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-[#9f1239]"
+                role="alert"
+              >
+                {profileError}
+              </p>
+            )}
+
+            <button
+              className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 bg-[#b45309] px-4 text-xs font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-[#92400e] disabled:opacity-60"
+              disabled={profileSubmitting}
+              type="submit"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              <span>
+                {profileSubmitting
+                  ? 'Envoi en cours...'
+                  : 'Transmettre ma demande'}
+              </span>
+            </button>
+
+            <button
+              className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 border border-stone-300 px-4 text-xs font-medium uppercase tracking-[0.1em] text-[#57534e] transition-colors hover:border-[#181513] hover:text-[#181513]"
+              onClick={() => void signOut({ redirectUrl: `/${portalSlug}/admin` })}
+              type="button"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Se déconnecter</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    )
+  }
+
+  // Sécurité couche 2 : compte enregistré EN ATTENTE côté gérant → attend & saisit son code personnel
+  if (accessState.status === 'pending_approval') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#141210] p-4 font-sans">
+        <div className="w-full max-w-md border border-white/15 bg-white text-[#181513] shadow-[0_20px_25px_-5px_rgba(0,0,0,0.35)]">
+          <div className="border-b border-stone-200 bg-[#1a1715] px-6 py-6 text-white">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="flex h-10 w-10 items-center justify-center border border-[#fcd34d]/35 bg-[#fcd34d]/10 text-[#fcd34d]">
+                {accessState.hasCodeIssued ? (
+                  <KeyRound className="h-4 w-4" />
+                ) : (
+                  <Clock className="h-4 w-4" />
+                )}
+              </div>
+              <span className="border border-amber-400/40 bg-amber-400/15 px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.1em] text-[#fcd34d]">
+                {accessState.hasCodeIssued
+                  ? 'Code prêt à saisir'
+                  : 'En attente de validation'}
+              </span>
+            </div>
+            <h1 className="font-serif text-2xl font-normal text-white text-balance">
+              {accessState.hasCodeIssued
+                ? 'Activez votre accès avec votre code'
+                : 'Demande transmise à la direction'}
+            </h1>
+            <p className="mt-1.5 text-xs leading-relaxed text-stone-300">
+              {accessState.hasCodeIssued
+                ? `Le gérant de ${accessState.hotelName} vient de générer votre code personnel (${accessState.codeIssuedHint}). Saisissez-le ci-dessous pour entrer directement.`
+                : `Votre compte apparaît désormais en attente chez le gérant de ${accessState.hotelName}. Dès qu’il vous transmet votre code personnel (par email ou WhatsApp), saisissez-le ci-dessous.`}
+            </p>
+          </div>
+
+          <form className="space-y-4 p-6" onSubmit={handleRedeemInvite}>
+            {/* Fiche déjà transmise au gérant (lecture seule, rien à ressaisir) */}
+            <div className="space-y-1.5 border border-stone-200 bg-[#faf8f5] px-4 py-3 text-xs text-[#57534e]">
+              <p className="flex items-center gap-2 font-medium text-[#181513]">
+                <User className="h-3.5 w-3.5 text-[#b45309]" />
+                <span>{accessState.memberName}</span>
+              </p>
+              <p className="flex items-center gap-2">
+                <Mail className="h-3.5 w-3.5 text-[#57534e]" />
+                <span>{accessState.memberEmail}</span>
+              </p>
+              {accessState.memberPhone && (
+                <p className="flex items-center gap-2 tabular-nums">
+                  <Phone className="h-3.5 w-3.5 text-[#57534e]" />
+                  <span>{accessState.memberPhone}</span>
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]"
+                htmlFor="staff-invite-code"
+              >
+                Code personnel remis par la direction *
+              </label>
+              <input
+                autoComplete="one-time-code"
+                autoFocus
+                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 font-mono text-sm uppercase tracking-[0.14em] text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                id="staff-invite-code"
+                onChange={(e) =>
+                  setInviteCodeInput(e.target.value.toUpperCase())
+                }
+                placeholder="Ex : LWL-8K4P-92XQ"
+                required
+                type="text"
+                value={inviteCodeInput}
+              />
+            </div>
 
             {profileError && (
               <p

@@ -106,6 +106,10 @@ export default defineSchema({
     userId: v.id('users'),
     role: appRoleValidator,
     isActive: v.boolean(),
+    // Statut explicite du membre : en attente de code personnel, actif ou bloqué
+    approvalStatus: v.optional(
+      v.union(v.literal('pending'), v.literal('active'), v.literal('blocked')),
+    ),
     // Liaison avec le code d'accès utilisé et la double sécurité hebdomadaire (7 jours)
     lastAccessCodeId: v.optional(v.id('staffAccessCodes')),
     lastAccessCodeHint: v.optional(v.string()),
@@ -134,6 +138,7 @@ export default defineSchema({
       v.literal('revoked'),
     ),
     expiresAt: v.number(),
+    targetUserId: v.optional(v.id('users')),
     createdByUserId: v.optional(v.id('users')),
     usedByUserId: v.optional(v.id('users')),
     usedAt: v.optional(v.number()),
@@ -149,7 +154,8 @@ export default defineSchema({
   })
     .index('by_hotel', ['hotelId', 'createdAt'])
     .index('by_hotel_kind_status', ['hotelId', 'kind', 'status'])
-    .index('by_hotel_hash', ['hotelId', 'codeHash']),
+    .index('by_hotel_hash', ['hotelId', 'codeHash'])
+    .index('by_hotel_target_user', ['hotelId', 'targetUserId']),
 
   // 3. CHAMBRES, ÉQUIPEMENTS & PHOTOS
   amenities: defineTable({

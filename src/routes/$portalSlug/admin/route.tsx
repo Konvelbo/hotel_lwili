@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Outlet, createFileRoute } from '@tanstack/react-router'
-import { SignIn, SignUp, useAuth } from '@clerk/tanstack-react-start'
+import { SignIn, useAuth } from '@clerk/tanstack-react-start'
 import { useQuery } from 'convex/react'
 import { KeyRound, ShieldCheck } from 'lucide-react'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { AdminClerkConvexProvider } from '@/integrations/convex/admin-provider'
+import { AdminCustomSignUpForm } from '@/components/admin/AdminCustomSignUpForm'
 import { AdminPortalNotFound } from '@/components/admin/AdminPortalNotFound'
 import { AdminPortalShell } from '@/components/admin/AdminPortalShell'
 import { AdminConvexBridge } from '@/lib/admin/admin-convex-bridge'
@@ -234,11 +235,8 @@ function DiscreetAdminAuthGate({
                   routing="hash"
                 />
               ) : (
-                <SignUp
-                  appearance={CLERK_LWILI_APPEARANCE}
-                  fallbackRedirectUrl={`/${portalSlug}/admin`}
-                  forceRedirectUrl={`/${portalSlug}/admin`}
-                  routing="hash"
+                <AdminCustomSignUpForm
+                  onSwitchToSignIn={() => setAuthMode('sign-in')}
                 />
               )}
             </div>
@@ -248,7 +246,7 @@ function DiscreetAdminAuthGate({
                 <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" />
                 <p>
                   {authMode === 'sign-up'
-                    ? 'Après la création de votre compte, le code personnel attribué par le propriétaire vous sera obligatoire pour activer votre accès.'
+                    ? 'Une fois votre compte créé, votre demande apparaît en attente chez le gérant. Dès qu’il vous transmet votre code personnel, saisissez-le pour activer votre accès.'
                     : 'Accès direct pour les comptes déjà activés. L’adresse privée du portail est renouvelée tous les 7 jours.'}
                 </p>
               </div>

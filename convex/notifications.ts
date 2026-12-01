@@ -352,14 +352,15 @@ export const sendEmployeeInviteCodeEmail = internalAction({
             </div>
 
             <div style="background: #faf8f5; border: 1px solid #e7e5e4; padding: 16px 18px; margin: 20px 0;">
-              <p style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #57534e; margin: 0 0 10px; font-weight: 600;">Étapes pour activer votre accès</p>
+              <p style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #57534e; margin: 0 0 10px; font-weight: 600;">Comment activer votre accès</p>
               <ol style="margin: 0; padding-left: 18px; font-size: 13px; color: #181513; line-height: 1.8;">
                 <li>Ouvrez le portail privé : <span style="font-family: 'Courier New', monospace; color: #b45309;">${safeUrl}</span></li>
-                <li>Cliquez sur <strong>« Créer un compte »</strong> (Email + Mot de passe)</li>
-                <li>Saisissez votre code personnel : <strong>${safeCode}</strong></li>
-                <li>Saisissez votre <strong>nom au complet</strong></li>
-                <li>Entrez votre <strong>numéro de téléphone</strong> puis validez</li>
+                <li>Connectez-vous à votre compte avec votre email et votre mot de passe</li>
+                <li>Saisissez votre code personnel <strong>${safeCode}</strong> puis validez pour accéder directement à l’espace admin</li>
               </ol>
+              <p style="font-size: 12px; color: #57534e; margin: 10px 0 0; line-height: 1.5;">
+                (Si vous n’avez pas encore créé votre compte, cliquez d’abord sur « Créer un compte » avec votre nom au complet, votre numéro de téléphone, votre email et votre mot de passe.)
+              </p>
             </div>
 
             ${

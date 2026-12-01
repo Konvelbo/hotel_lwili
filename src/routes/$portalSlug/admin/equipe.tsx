@@ -11,13 +11,13 @@ import {
   Mail,
   MessageCircle,
   Phone,
-  Plus,
   RefreshCw,
   Send,
   ShieldAlert,
   ShieldCheck,
   Trash2,
   UserCheck,
+  UserPlus,
   Users,
 } from 'lucide-react'
 import { api } from '../../../../convex/_generated/api'
@@ -35,13 +35,15 @@ const EVENT_LABELS_FR: Record<string, string> = {
   rotate_admin_portal_slug_cron: 'Renouvellement auto 7 jours (grâce 1 h)',
   revoke_previous_admin_portal_now: 'Ancienne URL coupée en urgence',
   resend_admin_portal_email: 'Lien actif envoyé par email à l’équipe active',
-  create_employee_invite_code: 'Code personnel généré pour un employé',
-  send_employee_invite_email: 'Code personnel envoyé par email à l’employé',
-  revoke_employee_invite_code: 'Code personnel en attente annulé',
-  activate_staff_via_invite_code: 'Employé activé avec son code personnel',
+  register_pending_staff_account: 'Nouveau compte inscrit (en attente)',
+  create_employee_invite_code: 'Code personnel généré pour un membre',
+  send_employee_invite_email: 'Code personnel envoyé par email',
+  revoke_employee_invite_code: 'Code personnel annulé',
+  activate_staff_via_invite_code: 'Membre activé avec son code personnel',
   block_staff_member: 'Accès employé bloqué',
   reactivate_staff_member: 'Accès employé réactivé',
   delete_blocked_staff_member: 'Membre bloqué supprimé définitivement',
+  reject_pending_staff_member: 'Demande en attente refusée et supprimée',
   update_staff_role: 'Rôle employé modifié',
   update_owner_security_email: 'Email de direction mis à jour',
   bootstrap_first_owner: 'Compte Propriétaire initialisé',
@@ -71,6 +73,14 @@ function formatDaysRemaining(expiresAt: number): string {
   return `${days} jour${days > 1 ? 's' : ''} restant${days > 1 ? 's' : ''}`
 }
 
+function buildDirectWhatsAppUrl(phone: string, text: string): string {
+  const digits = phone.replace(/[^\d]/g, '')
+  const encoded = encodeURIComponent(text)
+  return digits.length >= 8
+    ? `https://wa.me/${digits}?text=${encoded}`
+    : `https://wa.me/?text=${encoded}`
+}
+
 function AdminEquipePage() {
   const { portalSlug } = Route.useParams()
   const navigate = useNavigate()
@@ -89,17 +99,18 @@ function AdminEquipePage() {
   const rotatePortalMut = useMutation(api.team.rotateWeeklyPortalSlugNow)
   const revokePreviousMut = useMutation(api.team.revokePreviousPortalNow)
   const resendEmailMut = useMutation(api.team.resendCurrentPortalLinkEmail)
-  const createInviteMut = useMutation(api.team.createEmployeeInviteCode)
+  const createCodeForMemberMut = useMutation(
+    api.team.createInviteCodeForPendingMember,
+  )
   const sendInviteEmailMut = useMutation(api.team.sendEmployeeInviteByEmail)
-  const revokeInviteMut = useMutation(api.team.revokeEmployeeInviteCode)
   const setMemberStatusMut = useMutation(api.team.setMemberActiveStatus)
   const removeBlockedMut = useMutation(api.team.removeBlockedTeamMember)
   const updateRoleMut = useMutation(api.team.updateMemberRole)
   const updateOwnerEmailMut = useMutation(api.team.updateOwnerSecurityEmail)
 
-  const [memberFilter, setMemberFilter] = useState<'active' | 'blocked' | 'all'>(
-    'active',
-  )
+  const [memberFilter, setMemberFilter] = useState<
+    'active' | 'pending' | 'blocked' | 'all'
+  >('all')
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
@@ -108,16 +119,18 @@ function AdminEquipePage() {
   const [editingOwnerEmail, setEditingOwnerEmail] = useState(false)
   const [ownerEmailDraft, setOwnerEmailDraft] = useState('')
 
-  // Création d'un code personnel attribué à un nouvel employé
-  const [inviteLabel, setInviteLabel] = useState('')
-  const [inviteEmail, setInviteEmail] = useState('')
-  const [inviteRole, setInviteRole] = useState<'receptionist' | 'manager'>(
-    'receptionist',
-  )
+  // Choix du rôle par membre en attente avant génération du code
+  const [pendingRoleDrafts, setPendingRoleDrafts] = useState<
+    Record<string, 'receptionist' | 'manager'>
+  >({})
+
+  // Encart affichant une seule fois le code personnel fraîchement généré pour un membre en attente
   const [freshInvite, setFreshInvite] = useState<{
     id: Id<'staffAccessCodes'>
     code: string
     label: string
+    recipientEmail: string
+    recipientPhone: string
     roleGranted: 'receptionist' | 'manager'
     expiresAt: number
     emailSentTo: string | null
@@ -136,8 +149,8 @@ function AdminEquipePage() {
           Accès réservé à la direction
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-[#57534e]">
-          Seul le propriétaire ou un gérant peut générer des codes personnels
-          d’employés, renouveler l’adresse privée ou bloquer un compte.
+          Seul le propriétaire ou un gérant peut valider les nouveaux membres,
+          générer leurs codes personnels ou renouveler l’adresse privée.
         </p>
       </div>
     )
@@ -160,12 +173,14 @@ function AdminEquipePage() {
 
   const whatsappUrlShareText = `Bonjour l’équipe ${overview.hotelName}, voici le lien d’accès admin valide jusqu’au ${formatFrDate(overview.adminPortalExpiresAt)} :\n${portalFullUrl}`
 
-  const buildInviteShareText = (invite: {
+  const newMemberOnboardingText = `Bonjour, voici le lien privé pour créer votre compte employé ${overview.hotelName} :\n${portalFullUrl}\n\n1. Ouvrez le lien et cliquez sur « Créer un compte »\n2. Renseignez votre nom au complet, votre numéro de téléphone, votre email et votre mot de passe\n3. Validez le code reçu par email\n4. La direction vous enverra ensuite votre code personnel pour activer votre accès.`
+
+  const buildCodeReadyShareText = (invite: {
     code: string
     label: string
     expiresAt: number
   }) =>
-    `Bonjour ${invite.label}, voici votre accès privé ${overview.hotelName} (valide jusqu’au ${formatFrDate(invite.expiresAt)}) :\n\n1. Ouvrez le portail : ${portalFullUrl}\n2. Cliquez sur « Créer un compte » (Email + Mot de passe)\n3. Saisissez votre code personnel : ${invite.code}\n4. Saisissez votre nom au complet\n5. Entrez votre numéro de téléphone puis validez`
+    `Bonjour ${invite.label}, la direction de ${overview.hotelName} vient de générer votre code personnel (valide jusqu’au ${formatFrDate(invite.expiresAt)}) :\n\n1. Ouvrez le portail : ${portalFullUrl}\n2. Connectez-vous à votre compte si besoin\n3. Saisissez votre code personnel : ${invite.code}\n4. Cliquez sur « Valider mon code et accéder »`
 
   const handleCopy = async (key: string, text: string) => {
     try {
@@ -241,32 +256,36 @@ function AdminEquipePage() {
     }
   }
 
-  const handleCreateInvite = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleGenerateCodeForPending = async (
+    membershipId: Id<'memberships'>,
+    defaultRole: 'receptionist' | 'manager',
+  ) => {
     setActionError(null)
     setActionNotice(null)
-    setBusyKey('create-invite')
+    setConfirmDeleteId(null)
+    setBusyKey(`gen-code-${membershipId}`)
     try {
-      const res = await createInviteMut({
+      const roleGranted = pendingRoleDrafts[membershipId] ?? defaultRole
+      const res = await createCodeForMemberMut({
         hotelId,
-        label: inviteLabel,
-        roleGranted: inviteRole,
-        recipientEmail: inviteEmail.trim() || undefined,
+        membershipId,
+        roleGranted,
       })
-      setInviteLabel('')
-      setInviteEmail('')
       setFreshInvite({
         id: res.id,
         code: res.code,
         label: res.label,
+        recipientEmail: res.recipientEmail,
+        recipientPhone: res.recipientPhone,
         roleGranted: res.roleGranted,
         expiresAt: res.expiresAt,
         emailSentTo: null,
       })
-      setFreshInviteEmailDraft(res.recipientEmail || '')
+      setFreshInviteEmailDraft(res.recipientEmail)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (err) {
       setActionError(
-        formatUserError(err, 'Impossible de générer ce code employé.'),
+        formatUserError(err, 'Impossible de générer le code pour ce membre.'),
       )
     } finally {
       setBusyKey(null)
@@ -299,7 +318,7 @@ function AdminEquipePage() {
         prev ? { ...prev, emailSentTo: res.emailSentTo } : prev,
       )
       setActionNotice(
-        `Le code personnel (${freshInvite.code}) et les 5 étapes d’activation ont été envoyés par email à ${res.emailSentTo}.`,
+        `Le code personnel (${freshInvite.code}) a été envoyé par email à ${res.emailSentTo}.`,
       )
     } catch (err) {
       setActionError(
@@ -308,18 +327,6 @@ function AdminEquipePage() {
           'Impossible d’envoyer le code personnel par email.',
         ),
       )
-    } finally {
-      setBusyKey(null)
-    }
-  }
-
-  const handleRevokeInvite = async (codeId: Id<'staffAccessCodes'>) => {
-    setActionError(null)
-    setBusyKey(`revoke-${codeId}`)
-    try {
-      await revokeInviteMut({ hotelId, codeId })
-    } catch (err) {
-      setActionError(formatUserError(err, 'Impossible d’annuler ce code.'))
     } finally {
       setBusyKey(null)
     }
@@ -364,7 +371,7 @@ function AdminEquipePage() {
     }
   }
 
-  const handleDeleteBlockedMember = async (membershipId: Id<'memberships'>) => {
+  const handleDeleteMember = async (membershipId: Id<'memberships'>) => {
     setActionError(null)
     setActionNotice(null)
     setBusyKey(`delete-${membershipId}`)
@@ -372,11 +379,13 @@ function AdminEquipePage() {
       const res = await removeBlockedMut({ hotelId, membershipId })
       setConfirmDeleteId(null)
       setActionNotice(
-        `${res.deletedName} a été supprimé définitivement de l’équipe. Un nouveau code personnel sera obligatoire pour le réinviter.`,
+        res.wasPending
+          ? `La demande en attente de ${res.deletedName} a été refusée et supprimée.`
+          : `${res.deletedName} a été supprimé définitivement de l’équipe.`,
       )
     } catch (err) {
       setActionError(
-        formatUserError(err, 'Impossible de supprimer ce membre bloqué.'),
+        formatUserError(err, 'Impossible de supprimer ce membre.'),
       )
     } finally {
       setBusyKey(null)
@@ -400,11 +409,17 @@ function AdminEquipePage() {
     }
   }
 
-  const activeMembersCount = overview.members.filter((m) => m.isActive).length
-  const blockedMembersCount = overview.members.filter((m) => !m.isActive).length
+  const pendingMembers = overview.members.filter((m) => m.status === 'pending')
+  const activeMembersCount = overview.members.filter(
+    (m) => m.status === 'active',
+  ).length
+  const blockedMembersCount = overview.members.filter(
+    (m) => m.status === 'blocked',
+  ).length
   const filteredMembers = overview.members.filter((m) => {
-    if (memberFilter === 'active') return m.isActive
-    if (memberFilter === 'blocked') return !m.isActive
+    if (memberFilter === 'active') return m.status === 'active'
+    if (memberFilter === 'pending') return m.status === 'pending'
+    if (memberFilter === 'blocked') return m.status === 'blocked'
     return true
   })
 
@@ -437,12 +452,13 @@ function AdminEquipePage() {
         <h1 className="font-serif text-3xl font-normal tracking-[-0.015em] text-[#181513] text-balance">
           Équipe &amp; double sécurité du portail
         </h1>
-        <p className="mt-1.5 max-w-[70ch] text-sm leading-relaxed text-[#57534e]">
-          1) L’adresse privée change automatiquement tous les 7 jours (avec 1
-          heure de transition avant la 404) et est envoyée par mail à la
-          direction ainsi qu’à tous les membres actifs. 2) Tout nouvel employé
-          doit saisir un code personnel à usage unique généré ci-dessous pour
-          rejoindre l’équipe.
+        <p className="mt-1.5 max-w-[74ch] text-sm leading-relaxed text-[#57534e]">
+          1) L’adresse privée change automatiquement tous les 7 jours (avec 1 h
+          de transition avant 404) et est envoyée par mail à tous les membres
+          actifs. 2) Chaque nouveau membre qui crée son compte apparaît en{' '}
+          <strong className="text-[#181513]">En attente</strong> avec son nom,
+          son email et son téléphone : générez puis envoyez-lui son code
+          personnel en 1 clic pour activer son accès.
         </p>
       </div>
 
@@ -468,7 +484,7 @@ function AdminEquipePage() {
         </div>
       )}
 
-      {/* Encart temporaire affichant 1 seule fois le code personnel fraîchement généré */}
+      {/* Encart temporaire affichant 1 seule fois le code personnel généré pour un membre en attente */}
       {freshInvite && (
         <section className="border-2 border-[#b45309] bg-amber-50 p-6 text-[#181513]">
           <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
@@ -484,23 +500,36 @@ function AdminEquipePage() {
                 <code className="border border-[#181513] bg-white px-4 py-2 font-mono text-2xl font-bold tracking-[0.16em] text-[#181513]">
                   {freshInvite.code}
                 </code>
-                <span className="text-xs text-[#57534e]">
-                  Rôle :{' '}
-                  <strong className="text-[#181513]">
-                    {freshInvite.roleGranted === 'manager'
-                      ? 'Gérant / Propriétaire'
-                      : 'Réceptionniste'}
-                  </strong>{' '}
-                  · Expire le {formatFrDate(freshInvite.expiresAt)}
-                </span>
+                <div className="text-xs text-[#57534e]">
+                  <p>
+                    Rôle attribué :{' '}
+                    <strong className="text-[#181513]">
+                      {freshInvite.roleGranted === 'manager'
+                        ? 'Gérant / Propriétaire'
+                        : 'Réceptionniste'}
+                    </strong>{' '}
+                    · Expire le {formatFrDate(freshInvite.expiresAt)}
+                  </p>
+                  {(freshInvite.recipientEmail ||
+                    freshInvite.recipientPhone) && (
+                    <p className="mt-0.5 tabular-nums">
+                      {freshInvite.recipientEmail}
+                      {freshInvite.recipientEmail && freshInvite.recipientPhone
+                        ? ' · '
+                        : ''}
+                      {freshInvite.recipientPhone}
+                    </p>
+                  )}
+                </div>
               </div>
               <p className="text-xs text-[#57534e]">
-                Envoyez ce code avec le lien actif à l’employé (WhatsApp, copie
-                ou email). Dès qu’il aura créé son compte et validé son code, sa
-                fiche apparaîtra dans « Membres de l’équipe ».
+                Ce code est strictement lié à ce compte. Dès que{' '}
+                <strong className="text-[#181513]">{freshInvite.label}</strong>{' '}
+                le saisira sur son écran, son statut passera automatiquement en{' '}
+                <strong className="text-[#047857]">Actif</strong>.
               </p>
 
-              {/* Envoi direct du code personnel par email */}
+              {/* Envoi direct par email (déjà pré-rempli avec l'email du membre !) */}
               <form
                 className="flex flex-col gap-2 border-t border-amber-200/80 pt-3 sm:flex-row sm:items-center"
                 onSubmit={handleSendFreshInviteEmail}
@@ -508,7 +537,7 @@ function AdminEquipePage() {
                 <div className="relative flex-1 sm:max-w-xs">
                   <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#57534e]" />
                   <input
-                    aria-label="Adresse email de l’employé"
+                    aria-label="Adresse email du membre"
                     className="h-11 w-full rounded-none border border-stone-300 bg-white pr-3 pl-9 text-xs text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:outline-none"
                     onChange={(e) => setFreshInviteEmailDraft(e.target.value)}
                     placeholder="email.employe@gmail.com"
@@ -548,7 +577,7 @@ function AdminEquipePage() {
                 onClick={() =>
                   void handleCopy(
                     'fresh-invite',
-                    buildInviteShareText(freshInvite),
+                    buildCodeReadyShareText(freshInvite),
                   )
                 }
                 size="sm"
@@ -563,16 +592,17 @@ function AdminEquipePage() {
                 ) : (
                   <>
                     <Copy className="mr-1.5 h-4 w-4" />
-                    <span>Copier lien + code</span>
+                    <span>Copier le code</span>
                   </>
                 )}
               </Button>
 
               <a
                 className="inline-flex h-11 items-center gap-2 bg-[#047857] px-4 text-xs font-medium uppercase tracking-[0.1em] text-white transition-colors hover:bg-[#065f46]"
-                href={`https://wa.me/?text=${encodeURIComponent(
-                  buildInviteShareText(freshInvite),
-                )}`}
+                href={buildDirectWhatsAppUrl(
+                  freshInvite.recipientPhone,
+                  buildCodeReadyShareText(freshInvite),
+                )}
                 rel="noopener noreferrer"
                 target="_blank"
               >
@@ -595,7 +625,7 @@ function AdminEquipePage() {
         </section>
       )}
 
-      {/* BLOC 1 : Adresse privée renouvelée tous les 7 jours (+ délai de grâce 1 heure) */}
+      {/* BLOC 1 : Couche 1 — Adresse privée renouvelée tous les 7 jours (+ grâce 1 heure + diffusion auto équipe active) */}
       <section className="border border-stone-800 bg-[#141210] p-6 text-white sm:p-7">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
           <div className="space-y-4">
@@ -702,7 +732,8 @@ function AdminEquipePage() {
                   {overview.activeEmailRecipients.length > 1 ? 's' : ''}
                 </strong>{' '}
                 <span className="text-stone-400">
-                  (direction + équipe active · les comptes bloqués sont exclus)
+                  (direction + équipe active · comptes en attente ou bloqués
+                  exclus)
                 </span>
               </p>
 
@@ -791,151 +822,210 @@ function AdminEquipePage() {
         </div>
       </section>
 
-      {/* BLOC 2 : Couche 2 — Créer un code personnel par employé + Codes en attente */}
+      {/* BLOC 2 : Couche 2 — Demandes d'inscription en attente de code personnel */}
       <section className="border border-stone-200 bg-white p-6">
-        <div className="flex flex-col justify-between gap-2 border-b border-stone-200 pb-4 sm:flex-row sm:items-end">
+        <div className="flex flex-col justify-between gap-3 border-b border-stone-200 pb-4 sm:flex-row sm:items-center">
           <div>
-            <h2 className="font-serif text-xl font-normal text-[#181513]">
-              Couche 2 · Attribuer un code personnel à un nouvel employé
-            </h2>
-            <p className="mt-1 max-w-[68ch] text-xs leading-relaxed text-[#57534e]">
-              Sans un code personnel généré ici, personne ne peut créer de
-              compte admin même en trouvant l’URL. Chaque code est nominatif,
-              valable 7 jours et à usage unique.
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="font-serif text-xl font-normal text-[#181513]">
+                Couche 2 · Nouveaux membres en attente de code
+              </h2>
+              {pendingMembers.length > 0 && (
+                <span className="border border-[#b45309]/40 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-[#b45309] tabular-nums">
+                  {pendingMembers.length} en attente
+                </span>
+              )}
+            </div>
+            <p className="mt-1 max-w-[70ch] text-xs leading-relaxed text-[#57534e]">
+              Partagez l’adresse privée à un nouvel employé : dès qu’il crée son
+              compte (nom complet, téléphone, email, mot de passe), il apparaît
+              ici en attente. Générez puis envoyez-lui son code personnel en 1
+              clic.
             </p>
           </div>
+
+          <Button
+            className="h-10 shrink-0"
+            onClick={() =>
+              void handleCopy('onboarding-guide', newMemberOnboardingText)
+            }
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {copiedKey === 'onboarding-guide' ? (
+              <>
+                <Check className="mr-1.5 h-4 w-4 text-[#047857]" />
+                <span>Instructions copiées</span>
+              </>
+            ) : (
+              <>
+                <UserPlus className="mr-1.5 h-4 w-4" />
+                <span>Copier le lien d’inscription</span>
+              </>
+            )}
+          </Button>
         </div>
 
-        <form
-          className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-12"
-          onSubmit={handleCreateInvite}
-        >
-          <div className="sm:col-span-4">
-            <label
-              className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]"
-              htmlFor="invite-employee-label"
+        {pendingMembers.length === 0 ? (
+          <div className="mt-4 flex flex-col justify-between gap-3 border border-stone-200 bg-[#faf8f5] px-5 py-4 text-xs text-[#57534e] sm:flex-row sm:items-center">
+            <p>
+              Aucun compte en attente pour le moment. Les nouveaux employés qui
+              créent un compte via{' '}
+              <code className="font-mono text-[#181513]">
+                /{activeSlug}/admin
+              </code>{' '}
+              apparaîtront automatiquement ici pour recevoir leur code
+              personnel.
+            </p>
+            <a
+              className="inline-flex h-10 shrink-0 items-center gap-2 bg-[#047857] px-3.5 text-[11px] font-medium uppercase tracking-[0.09em] text-white transition-colors hover:bg-[#065f46]"
+              href={`https://wa.me/?text=${encodeURIComponent(newMemberOnboardingText)}`}
+              rel="noopener noreferrer"
+              target="_blank"
             >
-              Nom / poste de l’employé *
-            </label>
-            <input
-              className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
-              id="invite-employee-label"
-              onChange={(e) => setInviteLabel(e.target.value)}
-              placeholder="Ex : Aminata Ouédraogo — Réception"
-              required
-              type="text"
-              value={inviteLabel}
-            />
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span>Inviter sur WhatsApp</span>
+            </a>
           </div>
+        ) : (
+          <div className="mt-4 divide-y divide-stone-200 border border-amber-300/70">
+            {pendingMembers.map((member) => {
+              const selectedRole =
+                pendingRoleDrafts[member.membershipId] ??
+                (member.role === 'manager' ? 'manager' : 'receptionist')
+              const isGenerating = busyKey === `gen-code-${member.membershipId}`
+              const isDeleting = busyKey === `delete-${member.membershipId}`
 
-          <div className="sm:col-span-3">
-            <label
-              className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]"
-              htmlFor="invite-employee-email"
-            >
-              Email employé (optionnel)
-            </label>
-            <input
-              className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
-              id="invite-employee-email"
-              onChange={(e) => setInviteEmail(e.target.value)}
-              placeholder="aminata@gmail.com"
-              type="email"
-              value={inviteEmail}
-            />
-          </div>
-
-          <div className="sm:col-span-2">
-            <label
-              className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]"
-              htmlFor="invite-employee-role"
-            >
-              Rôle attribué
-            </label>
-            <select
-              className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
-              id="invite-employee-role"
-              onChange={(e) =>
-                setInviteRole(e.target.value as 'receptionist' | 'manager')
-              }
-              value={inviteRole}
-            >
-              <option value="receptionist">Réceptionniste</option>
-              <option value="manager">Gérant / Propriétaire</option>
-            </select>
-          </div>
-
-          <div className="flex items-end sm:col-span-3">
-            <Button
-              className="h-11 w-full"
-              disabled={busyKey === 'create-invite'}
-              type="submit"
-              variant="terracotta"
-            >
-              <Plus className="mr-1.5 h-4 w-4" />
-              <span>Générer le code</span>
-            </Button>
-          </div>
-        </form>
-
-        {overview.pendingInvites.length > 0 && (
-          <div className="mt-6 border-t border-stone-200 pt-5">
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.11em] text-[#57534e]">
-              Codes attribués en attente d’activation (
-              {overview.pendingInvites.length})
-            </h3>
-            <div className="divide-y divide-stone-200 border border-stone-200">
-              {overview.pendingInvites.map((invite) => (
+              return (
                 <div
-                  className="flex flex-wrap items-center justify-between gap-3 bg-[#faf8f5] px-4 py-3 text-xs"
-                  key={invite.id}
+                  className="flex flex-col justify-between gap-4 bg-amber-50/40 px-5 py-4 lg:flex-row lg:items-center"
+                  key={member.membershipId}
                 >
-                  <div>
-                    <strong className="text-sm font-medium text-[#181513]">
-                      {invite.label}
-                    </strong>
-                    <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-[#57534e]">
-                      <code className="border border-stone-300 bg-white px-2 py-0.5 font-mono text-[11px] text-[#181513]">
-                        {invite.codeHint}
-                      </code>
-                      <span>
-                        {invite.roleGranted === 'manager'
-                          ? 'Gérant / Propriétaire'
-                          : 'Réceptionniste'}
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <strong className="text-sm font-semibold text-[#181513]">
+                        {member.fullName}
+                      </strong>
+                      <span className="inline-flex items-center gap-1 border border-amber-400/60 bg-amber-100/70 px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#92400e]">
+                        <Clock className="h-3 w-3" />
+                        <span>En attente</span>
                       </span>
-                      <span className="tabular-nums">
-                        · Expire le {formatFrDate(invite.expiresAt)}
+                      <span className="text-[11px] text-[#57534e] tabular-nums">
+                        Inscrit le {formatFrDate(member.createdAt)}
                       </span>
-                      {invite.emailSentTo && invite.emailStatus === 'sent' && (
-                        <span className="inline-flex items-center gap-1 text-[#047857]">
-                          <Mail className="h-3 w-3" />
-                          <span>Envoyé à {invite.emailSentTo}</span>
-                        </span>
-                      )}
-                      {invite.emailSentTo && invite.emailStatus === 'failed' && (
-                        <span className="text-[#9f1239]">
-                          · Échec mail ({invite.emailSentTo})
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#57534e]">
+                      <span className="inline-flex items-center gap-1.5 text-[#181513]">
+                        <Mail className="h-3.5 w-3.5 text-[#b45309]" />
+                        <span>{member.email}</span>
+                      </span>
+                      {member.phone && (
+                        <span className="inline-flex items-center gap-1.5 tabular-nums text-[#181513]">
+                          <Phone className="h-3.5 w-3.5 text-[#b45309]" />
+                          <span>{member.phone}</span>
                         </span>
                       )}
                     </div>
+                    {member.pendingCode && (
+                      <p className="flex flex-wrap items-center gap-2 text-[11px] text-[#57534e]">
+                        <span>Code déjà généré :</span>
+                        <code className="border border-stone-300 bg-white px-2 py-0.5 font-mono text-[#181513]">
+                          {member.pendingCode.codeHint}
+                        </code>
+                        {member.pendingCode.emailStatus === 'sent' &&
+                          member.pendingCode.emailSentTo && (
+                            <span className="text-[#047857]">
+                              · Envoyé par mail à{' '}
+                              {member.pendingCode.emailSentTo}
+                            </span>
+                          )}
+                      </p>
+                    )}
                   </div>
-                  <button
-                    className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-rose-300 bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239] transition-colors hover:bg-[#9f1239] hover:text-white disabled:opacity-60"
-                    disabled={busyKey === `revoke-${invite.id}`}
-                    onClick={() => void handleRevokeInvite(invite.id)}
-                    type="button"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Annuler ce code</span>
-                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <select
+                      aria-label={`Rôle à attribuer à ${member.fullName}`}
+                      className="h-11 rounded-none border border-stone-300 bg-white px-3 text-xs text-[#181513] focus:border-[#b45309] focus:outline-none"
+                      onChange={(e) =>
+                        setPendingRoleDrafts((prev) => ({
+                          ...prev,
+                          [member.membershipId]: e.target.value as
+                            | 'receptionist'
+                            | 'manager',
+                        }))
+                      }
+                      value={selectedRole}
+                    >
+                      <option value="receptionist">Réceptionniste</option>
+                      <option value="manager">Gérant / Propriétaire</option>
+                    </select>
+
+                    <Button
+                      className="h-11"
+                      disabled={isGenerating}
+                      onClick={() =>
+                        void handleGenerateCodeForPending(
+                          member.membershipId,
+                          selectedRole,
+                        )
+                      }
+                      size="sm"
+                      type="button"
+                      variant="terracotta"
+                    >
+                      <KeyRound className="mr-1.5 h-4 w-4" />
+                      <span>
+                        {isGenerating
+                          ? 'Génération...'
+                          : member.pendingCode
+                            ? 'Nouveau code'
+                            : 'Générer le code'}
+                      </span>
+                    </Button>
+
+                    {confirmDeleteId === member.membershipId ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          className="inline-flex h-11 cursor-pointer items-center gap-1.5 bg-[#9f1239] px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-white hover:bg-[#881337] disabled:opacity-60"
+                          disabled={isDeleting}
+                          onClick={() =>
+                            void handleDeleteMember(member.membershipId)
+                          }
+                          type="button"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Confirmer</span>
+                        </button>
+                        <button
+                          className="inline-flex h-11 cursor-pointer items-center border border-stone-300 bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#57534e] hover:text-[#181513]"
+                          onClick={() => setConfirmDeleteId(null)}
+                          type="button"
+                        >
+                          Annuler
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        className="inline-flex h-11 cursor-pointer items-center gap-1.5 border border-rose-300 bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239] transition-colors hover:bg-[#9f1239] hover:text-white disabled:opacity-60"
+                        disabled={isDeleting}
+                        onClick={() => setConfirmDeleteId(member.membershipId)}
+                        type="button"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Refuser</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-              ))}
-            </div>
+              )
+            })}
           </div>
         )}
       </section>
 
-      {/* BLOC 3 & 4 : Liste des employés reliés à leur code + Journal de sécurité */}
+      {/* BLOC 3 & 4 : Tableau complet des membres + Journal de sécurité */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <section className="border border-stone-200 bg-white xl:col-span-8">
           <div className="flex flex-col justify-between gap-3 border-b border-stone-200 px-6 py-4 sm:flex-row sm:items-center">
@@ -946,12 +1036,23 @@ function AdminEquipePage() {
               </h2>
             </div>
 
-            <div className="flex divide-x divide-stone-200 border border-stone-200 bg-[#faf8f5] text-[11px] font-medium uppercase tracking-[0.09em]">
+            <div className="flex flex-wrap divide-x divide-stone-200 border border-stone-200 bg-[#faf8f5] text-[11px] font-medium uppercase tracking-[0.09em]">
+              <button
+                className={
+                  memberFilter === 'all'
+                    ? 'min-h-[38px] cursor-pointer bg-[#181513] px-3 text-white'
+                    : 'min-h-[38px] cursor-pointer px-3 text-[#57534e] hover:text-[#181513]'
+                }
+                onClick={() => setMemberFilter('all')}
+                type="button"
+              >
+                Tous ({overview.members.length})
+              </button>
               <button
                 className={
                   memberFilter === 'active'
-                    ? 'min-h-[38px] cursor-pointer bg-[#181513] px-3.5 text-white'
-                    : 'min-h-[38px] cursor-pointer px-3.5 text-[#57534e] hover:text-[#181513]'
+                    ? 'min-h-[38px] cursor-pointer bg-[#181513] px-3 text-white'
+                    : 'min-h-[38px] cursor-pointer px-3 text-[#57534e] hover:text-[#181513]'
                 }
                 onClick={() => setMemberFilter('active')}
                 type="button"
@@ -960,25 +1061,27 @@ function AdminEquipePage() {
               </button>
               <button
                 className={
+                  memberFilter === 'pending'
+                    ? 'min-h-[38px] cursor-pointer bg-[#b45309] px-3 text-white'
+                    : pendingMembers.length > 0
+                      ? 'min-h-[38px] cursor-pointer bg-amber-50 px-3 text-[#b45309] hover:bg-amber-100'
+                      : 'min-h-[38px] cursor-pointer px-3 text-[#57534e] hover:text-[#181513]'
+                }
+                onClick={() => setMemberFilter('pending')}
+                type="button"
+              >
+                En attente ({pendingMembers.length})
+              </button>
+              <button
+                className={
                   memberFilter === 'blocked'
-                    ? 'min-h-[38px] cursor-pointer bg-[#181513] px-3.5 text-white'
-                    : 'min-h-[38px] cursor-pointer px-3.5 text-[#57534e] hover:text-[#181513]'
+                    ? 'min-h-[38px] cursor-pointer bg-[#181513] px-3 text-white'
+                    : 'min-h-[38px] cursor-pointer px-3 text-[#57534e] hover:text-[#181513]'
                 }
                 onClick={() => setMemberFilter('blocked')}
                 type="button"
               >
                 Bloqués ({blockedMembersCount})
-              </button>
-              <button
-                className={
-                  memberFilter === 'all'
-                    ? 'min-h-[38px] cursor-pointer bg-[#181513] px-3.5 text-white'
-                    : 'min-h-[38px] cursor-pointer px-3.5 text-[#57534e] hover:text-[#181513]'
-                }
-                onClick={() => setMemberFilter('all')}
-                type="button"
-              >
-                Tous
               </button>
             </div>
           </div>
@@ -987,214 +1090,305 @@ function AdminEquipePage() {
             <div className="px-6 py-12 text-center text-sm text-[#57534e]">
               {memberFilter === 'blocked'
                 ? 'Aucun employé bloqué pour le moment.'
-                : 'Aucun membre dans cette catégorie.'}
+                : memberFilter === 'pending'
+                  ? 'Aucune demande en attente pour le moment.'
+                  : 'Aucun membre dans cette catégorie.'}
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[780px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-stone-200 bg-[#fbf9f6] text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                     <th className="px-6 py-3.5">Identité (Nom · Email · Tél.)</th>
-                    <th className="px-4 py-3.5">Code attribué</th>
+                    <th className="px-4 py-3.5">Code personnel</th>
                     <th className="px-4 py-3.5">Rôle</th>
                     <th className="px-4 py-3.5">Statut</th>
                     <th className="px-6 py-3.5 text-right">Contrôle</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-200">
-                  {filteredMembers.map((member) => (
-                    <tr
-                      className={
-                        member.isActive ? 'bg-white' : 'bg-rose-50/40'
-                      }
-                      key={member.membershipId}
-                    >
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          <strong className="text-sm font-medium text-[#181513]">
-                            {member.fullName}
-                          </strong>
-                          {member.isCurrentUser && (
-                            <span className="border border-[#b45309]/40 bg-amber-50 px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#92400e]">
-                              Vous
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#57534e]">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Mail className="h-3.5 w-3.5 text-[#57534e]" />
-                            <span>{member.email}</span>
-                          </span>
-                          {member.phone && (
-                            <span className="inline-flex items-center gap-1.5 tabular-nums">
-                              <Phone className="h-3.5 w-3.5 text-[#57534e]" />
-                              <span>{member.phone}</span>
-                            </span>
-                          )}
-                        </div>
-                      </td>
+                  {filteredMembers.map((member) => {
+                    const pendingRole =
+                      pendingRoleDrafts[member.membershipId] ??
+                      (member.role === 'manager' ? 'manager' : 'receptionist')
 
-                      <td className="px-4 py-4">
-                        {member.assignedCodeHint ? (
-                          <div className="space-y-1">
-                            <code className="border border-stone-200 bg-[#faf8f5] px-2 py-0.5 font-mono text-[11px] text-[#181513]">
-                              {member.assignedCodeHint}
-                            </code>
-                            {member.assignedCodeLabel && (
-                              <p className="text-[11px] text-[#57534e]">
-                                Attribué à : {member.assignedCodeLabel}
-                              </p>
+                    return (
+                      <tr
+                        className={
+                          member.status === 'active'
+                            ? 'bg-white'
+                            : member.status === 'pending'
+                              ? 'bg-amber-50/35'
+                              : 'bg-rose-50/40'
+                        }
+                        key={member.membershipId}
+                      >
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-2">
+                            <strong className="text-sm font-medium text-[#181513]">
+                              {member.fullName}
+                            </strong>
+                            {member.isCurrentUser && (
+                              <span className="border border-[#b45309]/40 bg-amber-50 px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#92400e]">
+                                Vous
+                              </span>
                             )}
-                            <p className="text-[11px] text-[#57534e] tabular-nums">
-                              Confirmé le {formatFrDate(member.assignedAt)}
-                            </p>
                           </div>
-                        ) : (
-                          <span className="text-xs text-[#57534e]">
-                            Compte fondateur
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="px-4 py-4">
-                        {member.isCurrentUser || member.role === 'super_admin' ? (
-                          <span className="inline-flex items-center gap-1.5 border border-stone-300 bg-[#faf8f5] px-2.5 py-1.5 text-xs font-medium text-[#181513]">
-                            <ShieldCheck className="h-3.5 w-3.5 text-[#b45309]" />
-                            <span>
-                              {member.role === 'super_admin'
-                                ? 'Super-Admin'
-                                : 'Propriétaire / Gérant'}
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#57534e]">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Mail className="h-3.5 w-3.5 text-[#57534e]" />
+                              <span>{member.email}</span>
                             </span>
-                          </span>
-                        ) : (
-                          <select
-                            aria-label={`Rôle de ${member.fullName}`}
-                            className="h-10 rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-xs text-[#181513] focus:border-[#b45309] focus:outline-none"
-                            disabled={
-                              !member.isActive ||
-                              busyKey === `role-${member.membershipId}`
-                            }
-                            onChange={(e) =>
-                              void handleChangeRole(
-                                member.membershipId,
-                                e.target.value as 'receptionist' | 'manager',
-                              )
-                            }
-                            value={
-                              member.role === 'manager'
-                                ? 'manager'
-                                : 'receptionist'
-                            }
-                          >
-                            <option value="receptionist">Réceptionniste</option>
-                            <option value="manager">Gérant / Propriétaire</option>
-                          </select>
-                        )}
-                      </td>
+                            {member.phone && (
+                              <span className="inline-flex items-center gap-1.5 tabular-nums">
+                                <Phone className="h-3.5 w-3.5 text-[#57534e]" />
+                                <span>{member.phone}</span>
+                              </span>
+                            )}
+                          </div>
+                        </td>
 
-                      <td className="px-4 py-4">
-                        {member.isActive ? (
-                          <span className="inline-flex items-center gap-1.5 border border-[#047857]/30 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[#047857]">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            <span>Actif</span>
-                          </span>
-                        ) : (
-                          <div className="space-y-1">
-                            <span className="inline-flex items-center gap-1.5 border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239]">
-                              <Ban className="h-3.5 w-3.5" />
-                              <span>Bloqué</span>
-                            </span>
-                            {member.revokedAt && (
+                        <td className="px-4 py-4">
+                          {member.status === 'pending' ? (
+                            member.pendingCode ? (
+                              <div className="space-y-1">
+                                <code className="border border-amber-300 bg-white px-2 py-0.5 font-mono text-[11px] text-[#181513]">
+                                  {member.pendingCode.codeHint}
+                                </code>
+                                <p className="text-[11px] text-[#57534e]">
+                                  {member.pendingCode.emailStatus === 'sent'
+                                    ? 'Envoyé par mail · non saisi'
+                                    : 'Généré · en attente de saisie'}
+                                </p>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-[#57534e]">
+                                Aucun code généré
+                              </span>
+                            )
+                          ) : member.assignedCodeHint ? (
+                            <div className="space-y-1">
+                              <code className="border border-stone-200 bg-[#faf8f5] px-2 py-0.5 font-mono text-[11px] text-[#181513]">
+                                {member.assignedCodeHint}
+                              </code>
                               <p className="text-[11px] text-[#57534e] tabular-nums">
-                                Le {formatFrDate(member.revokedAt)}
+                                Validé le {formatFrDate(member.assignedAt)}
                               </p>
-                            )}
-                          </div>
-                        )}
-                      </td>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-[#57534e]">
+                              Compte fondateur
+                            </span>
+                          )}
+                        </td>
 
-                      <td className="px-6 py-4 text-right">
-                        {member.isCurrentUser ? (
-                          <span className="text-xs text-[#57534e]">
-                            Propriétaire connecté
-                          </span>
-                        ) : member.isActive ? (
-                          <button
-                            className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-rose-300 bg-white px-3.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239] transition-colors hover:bg-[#9f1239] hover:text-white disabled:opacity-60"
-                            disabled={busyKey === `member-${member.membershipId}`}
-                            onClick={() =>
-                              void handleToggleMember(member.membershipId, false)
-                            }
-                            type="button"
-                          >
-                            <Ban className="h-3.5 w-3.5" />
-                            <span>Bloquer l’accès</span>
-                          </button>
-                        ) : confirmDeleteId === member.membershipId ? (
-                          <div className="flex flex-wrap items-center justify-end gap-2">
-                            <button
-                              className="inline-flex h-10 cursor-pointer items-center gap-1.5 bg-[#9f1239] px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#881337] disabled:opacity-60"
-                              disabled={
-                                busyKey === `delete-${member.membershipId}`
+                        <td className="px-4 py-4">
+                          {member.isCurrentUser ||
+                          member.role === 'super_admin' ? (
+                            <span className="inline-flex items-center gap-1.5 border border-stone-300 bg-[#faf8f5] px-2.5 py-1.5 text-xs font-medium text-[#181513]">
+                              <ShieldCheck className="h-3.5 w-3.5 text-[#b45309]" />
+                              <span>
+                                {member.role === 'super_admin'
+                                  ? 'Super-Admin'
+                                  : 'Propriétaire / Gérant'}
+                              </span>
+                            </span>
+                          ) : member.status === 'pending' ? (
+                            <select
+                              aria-label={`Rôle de ${member.fullName}`}
+                              className="h-10 rounded-none border border-stone-300 bg-white px-3 text-xs text-[#181513] focus:border-[#b45309] focus:outline-none"
+                              onChange={(e) =>
+                                setPendingRoleDrafts((prev) => ({
+                                  ...prev,
+                                  [member.membershipId]: e.target.value as
+                                    | 'receptionist'
+                                    | 'manager',
+                                }))
                               }
-                              onClick={() =>
-                                void handleDeleteBlockedMember(
+                              value={pendingRole}
+                            >
+                              <option value="receptionist">
+                                Réceptionniste
+                              </option>
+                              <option value="manager">
+                                Gérant / Propriétaire
+                              </option>
+                            </select>
+                          ) : (
+                            <select
+                              aria-label={`Rôle de ${member.fullName}`}
+                              className="h-10 rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-xs text-[#181513] focus:border-[#b45309] focus:outline-none"
+                              disabled={
+                                member.status !== 'active' ||
+                                busyKey === `role-${member.membershipId}`
+                              }
+                              onChange={(e) =>
+                                void handleChangeRole(
                                   member.membershipId,
+                                  e.target.value as 'receptionist' | 'manager',
                                 )
                               }
-                              type="button"
+                              value={
+                                member.role === 'manager'
+                                  ? 'manager'
+                                  : 'receptionist'
+                              }
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span>
-                                {busyKey === `delete-${member.membershipId}`
-                                  ? 'Suppression...'
-                                  : 'Confirmer'}
+                              <option value="receptionist">
+                                Réceptionniste
+                              </option>
+                              <option value="manager">
+                                Gérant / Propriétaire
+                              </option>
+                            </select>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-4">
+                          {member.status === 'active' ? (
+                            <span className="inline-flex items-center gap-1.5 border border-[#047857]/30 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[#047857]">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>Actif</span>
+                            </span>
+                          ) : member.status === 'pending' ? (
+                            <span className="inline-flex items-center gap-1.5 border border-amber-400/60 bg-amber-100/70 px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[#92400e]">
+                              <Clock className="h-3.5 w-3.5" />
+                              <span>En attente</span>
+                            </span>
+                          ) : (
+                            <div className="space-y-1">
+                              <span className="inline-flex items-center gap-1.5 border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239]">
+                                <Ban className="h-3.5 w-3.5" />
+                                <span>Bloqué</span>
                               </span>
-                            </button>
+                              {member.revokedAt && (
+                                <p className="text-[11px] text-[#57534e] tabular-nums">
+                                  Le {formatFrDate(member.revokedAt)}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-6 py-4 text-right">
+                          {member.isCurrentUser ? (
+                            <span className="text-xs text-[#57534e]">
+                              Propriétaire connecté
+                            </span>
+                          ) : member.status === 'active' ? (
                             <button
-                              className="inline-flex h-10 cursor-pointer items-center border border-stone-300 bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#57534e] hover:text-[#181513]"
-                              onClick={() => setConfirmDeleteId(null)}
-                              type="button"
-                            >
-                              Annuler
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex flex-wrap items-center justify-end gap-2">
-                            <button
-                              className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-[#047857] bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#047857] transition-colors hover:bg-[#047857] hover:text-white disabled:opacity-60"
+                              className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-rose-300 bg-white px-3.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239] transition-colors hover:bg-[#9f1239] hover:text-white disabled:opacity-60"
                               disabled={
                                 busyKey === `member-${member.membershipId}`
                               }
                               onClick={() =>
                                 void handleToggleMember(
                                   member.membershipId,
-                                  true,
+                                  false,
                                 )
                               }
                               type="button"
                             >
-                              <UserCheck className="h-3.5 w-3.5" />
-                              <span>Réactiver</span>
+                              <Ban className="h-3.5 w-3.5" />
+                              <span>Bloquer l’accès</span>
                             </button>
-                            <button
-                              className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-rose-300 bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239] transition-colors hover:bg-[#9f1239] hover:text-white disabled:opacity-60"
-                              disabled={
-                                busyKey === `delete-${member.membershipId}`
-                              }
-                              onClick={() =>
-                                setConfirmDeleteId(member.membershipId)
-                              }
-                              type="button"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span>Supprimer</span>
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                          ) : confirmDeleteId === member.membershipId ? (
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                              <button
+                                className="inline-flex h-10 cursor-pointer items-center gap-1.5 bg-[#9f1239] px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#881337] disabled:opacity-60"
+                                disabled={
+                                  busyKey === `delete-${member.membershipId}`
+                                }
+                                onClick={() =>
+                                  void handleDeleteMember(member.membershipId)
+                                }
+                                type="button"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>
+                                  {busyKey === `delete-${member.membershipId}`
+                                    ? 'Suppression...'
+                                    : 'Confirmer'}
+                                </span>
+                              </button>
+                              <button
+                                className="inline-flex h-10 cursor-pointer items-center border border-stone-300 bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#57534e] hover:text-[#181513]"
+                                onClick={() => setConfirmDeleteId(null)}
+                                type="button"
+                              >
+                                Annuler
+                              </button>
+                            </div>
+                          ) : member.status === 'pending' ? (
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                              <button
+                                className="inline-flex h-10 cursor-pointer items-center gap-1.5 bg-[#b45309] px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#92400e] disabled:opacity-60"
+                                disabled={
+                                  busyKey === `gen-code-${member.membershipId}`
+                                }
+                                onClick={() =>
+                                  void handleGenerateCodeForPending(
+                                    member.membershipId,
+                                    pendingRole,
+                                  )
+                                }
+                                type="button"
+                              >
+                                <KeyRound className="h-3.5 w-3.5" />
+                                <span>
+                                  {member.pendingCode
+                                    ? 'Nouveau code'
+                                    : 'Générer le code'}
+                                </span>
+                              </button>
+                              <button
+                                className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-rose-300 bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239] transition-colors hover:bg-[#9f1239] hover:text-white disabled:opacity-60"
+                                onClick={() =>
+                                  setConfirmDeleteId(member.membershipId)
+                                }
+                                type="button"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>Refuser</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                              <button
+                                className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-[#047857] bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#047857] transition-colors hover:bg-[#047857] hover:text-white disabled:opacity-60"
+                                disabled={
+                                  busyKey === `member-${member.membershipId}`
+                                }
+                                onClick={() =>
+                                  void handleToggleMember(
+                                    member.membershipId,
+                                    true,
+                                  )
+                                }
+                                type="button"
+                              >
+                                <UserCheck className="h-3.5 w-3.5" />
+                                <span>Réactiver</span>
+                              </button>
+                              <button
+                                className="inline-flex h-10 cursor-pointer items-center gap-1.5 border border-rose-300 bg-white px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#9f1239] transition-colors hover:bg-[#9f1239] hover:text-white disabled:opacity-60"
+                                disabled={
+                                  busyKey === `delete-${member.membershipId}`
+                                }
+                                onClick={() =>
+                                  setConfirmDeleteId(member.membershipId)
+                                }
+                                type="button"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>Supprimer</span>
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1207,7 +1401,7 @@ function AdminEquipePage() {
             Journal de sécurité
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-[#57534e]">
-            Rotations d’adresse, codes attribués et blocages d’employés.
+            Rotations d’adresse, demandes en attente, codes générés et blocages.
           </p>
 
           <div className="mt-4 divide-y divide-stone-200 text-xs">

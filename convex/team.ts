@@ -104,12 +104,20 @@ export async function resolveActivePortalRecipients(
   return { ownerEmail, recipients }
 }
 
+function getMembershipStatus(
+  m: Doc<'memberships'>,
+): 'pending' | 'active' | 'blocked' {
+  if (m.approvalStatus) return m.approvalStatus
+  return m.isActive ? 'active' : 'blocked'
+}
+
 /**
  * Porte d'accès temps réel du portail `/$portalSlug/admin`.
  * - URL inconnue ou ancienne URL au-delà du délai de grâce d'1 heure → `invalid_portal` (404 neutre).
  * - Propriétaire & employés déjà activés → `authorized` directement (zéro code à ressaisir).
  * - Tout premier compte sur l'hôtel → `needs_bootstrap` (Propriétaire automatique).
- * - Toute autre personne qui crée un compte sur l'URL → `needs_invite_code` (Code individuel OBLIGATOIRE attribué par le gérant !).
+ * - Nouveau membre qui vient de créer son compte Clerk → `needs_pending_registration` (auto-enregistré en `pending` avec Nom + Tél + Email).
+ * - Membre en attente (`pending`) → `pending_approval` (visible dans `Équipe → En attente`, attend le code personnel du gérant puis valide son code).
  * - Employé bloqué par le propriétaire → `revoked` (coupure temps réel multi-appareils).
  */
 export const getAdminAccessState = query({
@@ -180,10 +188,10 @@ export const getAdminAccessState = query({
           .unique()
       : null
 
-    // Sécurité couche 2 : un inconnu qui crée un compte sur l'URL DOIT saisir un code personnel valide
+    // Compte Clerk tout juste créé mais pas encore enregistré comme membre en attente dans Convex
     if (!user || !membership) {
       return {
-        status: 'needs_invite_code' as const,
+        status: 'needs_pending_registration' as const,
         hotelId: hotel._id,
         hotelName: hotel.name,
         prefillName: user?.fullName || identity.name || '',
@@ -198,8 +206,40 @@ export const getAdminAccessState = query({
       }
     }
 
+    const memberStatus = getMembershipStatus(membership)
+
+    // Membre inscrit en attente de validation par le code personnel remis par le gérant
+    if (memberStatus === 'pending') {
+      const now = Date.now()
+      const targetedCodes = await ctx.db
+        .query('staffAccessCodes')
+        .withIndex('by_hotel_target_user', (q) =>
+          q.eq('hotelId', hotel._id).eq('targetUserId', user._id),
+        )
+        .collect()
+      const activeTargetedCode = targetedCodes.find(
+        (c) =>
+          c.kind === 'individual_invite' &&
+          c.status === 'active' &&
+          c.expiresAt > now,
+      )
+      return {
+        status: 'pending_approval' as const,
+        hotelId: hotel._id,
+        hotelName: hotel.name,
+        memberName: user.fullName,
+        memberEmail: user.email,
+        memberPhone: user.phone ?? '',
+        requestedAt: membership.createdAt,
+        hasCodeIssued: Boolean(activeTargetedCode),
+        codeIssuedHint: activeTargetedCode?.codeHint ?? null,
+        isGracePeriodSlug,
+        graceEndsAt,
+      }
+    }
+
     // Compte bloqué par le propriétaire → coupure instantanée temps réel
-    if (!membership.isActive) {
+    if (memberStatus === 'blocked' || !membership.isActive) {
       return {
         status: 'revoked' as const,
         hotelId: hotel._id,
@@ -308,6 +348,7 @@ export const bootstrapFirstOwner = mutation({
       userId: user._id,
       role: 'manager',
       isActive: true,
+      approvalStatus: 'active',
       lastCodeVerifiedAt: now,
       createdAt: now,
     })
@@ -339,17 +380,137 @@ export const bootstrapFirstOwner = mutation({
 })
 
 /**
- * Valide un code personnel nominatif (usage unique) créé par le propriétaire dans `Équipe`,
- * enregistre l'identité complète (Nom, Email, Téléphone), lie le code à cet employé et
- * l'ajoute immédiatement dans `Membres de l'équipe`.
- * Protégé contre le brute-force (5 tentatives / 15 min) et refuse tout compte bloqué.
+ * Enregistre automatiquement un nouveau compte employé en statut « En attente » (`pending`)
+ * dès sa création de compte Clerk (nom complet, téléphone, email).
+ * Il apparaît immédiatement côté gérant dans `Équipe → Membres (En attente)` mais n'a AUCUN accès
+ * à l'admin tant que le gérant ne lui a pas généré un code personnel et qu'il ne l'a pas validé.
+ */
+export const registerPendingStaffAccount = mutation({
+  args: {
+    portalSlug: v.string(),
+    fullName: v.string(),
+    phone: v.string(),
+    email: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity()
+    if (!identity) {
+      throw new ConvexError('Veuillez d’abord vous connecter à votre compte.')
+    }
+
+    const hotel = await resolveHotelByAdminPortalSlug(ctx, args.portalSlug)
+    if (!hotel) {
+      throw new ConvexError('Lien portail expiré ou introuvable.')
+    }
+
+    await enforceRateLimit(ctx, {
+      key: `register_pending_staff:${hotel._id}:${identity.subject}`,
+      maxRequests: 10,
+      windowMs: 15 * 60 * 1000,
+    })
+
+    const cleanName = args.fullName.trim()
+    const cleanPhone = args.phone.trim()
+    if (cleanName.length < 2) {
+      throw new ConvexError(
+        'Veuillez renseigner votre nom et prénom au complet.',
+      )
+    }
+    if (cleanPhone.replace(/[^\d]/g, '').length < 8) {
+      throw new ConvexError(
+        'Veuillez renseigner un numéro de téléphone valide (au moins 8 chiffres).',
+      )
+    }
+
+    const now = Date.now()
+    let user = await ctx.db
+      .query('users')
+      .withIndex('by_clerk_user_id', (q) => q.eq('clerkUserId', identity.subject))
+      .unique()
+
+    const resolvedEmail = isRealEmail(identity.email)
+      ? identity.email.trim()
+      : isRealEmail(args.email)
+        ? args.email.trim()
+        : isRealEmail(user?.email)
+          ? user.email.trim()
+          : `${identity.subject}@clerk.local`
+
+    if (!user) {
+      const userId = await ctx.db.insert('users', {
+        clerkUserId: identity.subject,
+        fullName: cleanName,
+        email: resolvedEmail,
+        phone: cleanPhone,
+        isSuperAdmin: false,
+        createdAt: now,
+        updatedAt: now,
+      })
+      user = (await ctx.db.get(userId))!
+    } else {
+      await ctx.db.patch(user._id, {
+        fullName: cleanName,
+        phone: cleanPhone,
+        email: resolvedEmail,
+        updatedAt: now,
+      })
+    }
+
+    const existingMembership = await ctx.db
+      .query('memberships')
+      .withIndex('by_hotel_user', (q) =>
+        q.eq('hotelId', hotel._id).eq('userId', user._id),
+      )
+      .unique()
+
+    if (existingMembership) {
+      const st = getMembershipStatus(existingMembership)
+      if (st === 'blocked') {
+        throw new ConvexError(
+          'Votre accès à cet établissement a été bloqué par la direction.',
+        )
+      }
+      return { ok: true, status: st }
+    }
+
+    const membershipId = await ctx.db.insert('memberships', {
+      hotelId: hotel._id,
+      userId: user._id,
+      role: 'receptionist',
+      isActive: false,
+      approvalStatus: 'pending',
+      createdAt: now,
+    })
+
+    await recordAuditLog(ctx, {
+      hotelId: hotel._id,
+      actorUserId: user._id,
+      entityType: 'membership',
+      entityId: membershipId,
+      action: 'register_pending_staff_account',
+      after: {
+        fullName: cleanName,
+        email: resolvedEmail,
+        phone: cleanPhone,
+        status: 'pending',
+      },
+    })
+
+    return { ok: true, status: 'pending' as const }
+  },
+})
+
+/**
+ * Valide le code personnel à usage unique généré par le gérant pour activer le compte
+ * (passe automatiquement le membre de « En attente » à « Actif »).
+ * Protégé contre le brute-force (5 tentatives / 15 min) et vérifie la liaison nominative du code.
  */
 export const redeemEmployeeInviteCode = mutation({
   args: {
     portalSlug: v.string(),
     code: v.string(),
-    fullName: v.string(),
-    phone: v.string(),
+    fullName: v.optional(v.string()),
+    phone: v.optional(v.string()),
     email: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -377,8 +538,14 @@ export const redeemEmployeeInviteCode = mutation({
       )
     }
 
-    const cleanName = args.fullName.trim()
-    const cleanPhone = args.phone.trim()
+    const now = Date.now()
+    let user = await ctx.db
+      .query('users')
+      .withIndex('by_clerk_user_id', (q) => q.eq('clerkUserId', identity.subject))
+      .unique()
+
+    const cleanName = (args.fullName?.trim() || user?.fullName || identity.name || '').trim()
+    const cleanPhone = (args.phone?.trim() || user?.phone || '').trim()
     if (cleanName.length < 2) {
       throw new ConvexError(
         'Veuillez renseigner votre nom et prénom au complet.',
@@ -390,12 +557,6 @@ export const redeemEmployeeInviteCode = mutation({
       )
     }
 
-    const now = Date.now()
-    let user = await ctx.db
-      .query('users')
-      .withIndex('by_clerk_user_id', (q) => q.eq('clerkUserId', identity.subject))
-      .unique()
-
     const existingMembership = user
       ? await ctx.db
           .query('memberships')
@@ -406,12 +567,15 @@ export const redeemEmployeeInviteCode = mutation({
       : null
 
     if (existingMembership) {
-      if (!existingMembership.isActive) {
+      const existingStatus = getMembershipStatus(existingMembership)
+      if (existingStatus === 'blocked') {
         throw new ConvexError(
           'Votre accès à cet établissement a été bloqué par la direction.',
         )
       }
-      return { ok: true, role: existingMembership.role }
+      if (existingStatus === 'active') {
+        return { ok: true, role: existingMembership.role }
+      }
     }
 
     const codeHash = await hashStaffAccessCode(normalized)
@@ -436,6 +600,13 @@ export const redeemEmployeeInviteCode = mutation({
       await ctx.db.patch(invite._id, { status: 'expired' })
       throw new ConvexError(
         'Ce code d’invitation a expiré. Demandez un nouveau code au propriétaire.',
+      )
+    }
+
+    // Si le code a été généré pour un membre précis en attente, personne d'autre ne peut l'utiliser
+    if (invite.targetUserId && (!user || invite.targetUserId !== user._id)) {
+      throw new ConvexError(
+        'Ce code personnel a été attribué à un autre membre de l’équipe.',
       )
     }
 
@@ -474,22 +645,36 @@ export const redeemEmployeeInviteCode = mutation({
       usedAt: now,
     })
 
-    await ctx.db.insert('memberships', {
-      hotelId: hotel._id,
-      userId: user._id,
-      role: invite.roleGranted,
-      isActive: true,
-      lastAccessCodeId: invite._id,
-      lastAccessCodeHint: invite.codeHint,
-      lastCodeVerifiedAt: now,
-      createdAt: now,
-    })
+    if (existingMembership) {
+      await ctx.db.patch(existingMembership._id, {
+        role: invite.roleGranted,
+        isActive: true,
+        approvalStatus: 'active',
+        lastAccessCodeId: invite._id,
+        lastAccessCodeHint: invite.codeHint,
+        lastCodeVerifiedAt: now,
+        revokedAt: undefined,
+        revokedByUserId: undefined,
+      })
+    } else {
+      await ctx.db.insert('memberships', {
+        hotelId: hotel._id,
+        userId: user._id,
+        role: invite.roleGranted,
+        isActive: true,
+        approvalStatus: 'active',
+        lastAccessCodeId: invite._id,
+        lastAccessCodeHint: invite.codeHint,
+        lastCodeVerifiedAt: now,
+        createdAt: now,
+      })
+    }
 
     await recordAuditLog(ctx, {
       hotelId: hotel._id,
       actorUserId: user._id,
       entityType: 'membership',
-      entityId: user._id,
+      entityId: existingMembership?._id ?? user._id,
       action: 'activate_staff_via_invite_code',
       after: {
         fullName: cleanName,
@@ -599,12 +784,35 @@ export const getTeamOverview = query({
         .map((u) => [u._id, u]),
     )
 
+    const activeCodeByTargetUserId = new Map<
+      string,
+      (typeof allCodes)[number]
+    >()
+    for (const c of allCodes) {
+      if (
+        c.kind === 'individual_invite' &&
+        c.status === 'active' &&
+        c.expiresAt > now &&
+        c.targetUserId
+      ) {
+        const existing = activeCodeByTargetUserId.get(c.targetUserId)
+        if (!existing || c.createdAt > existing.createdAt) {
+          activeCodeByTargetUserId.set(c.targetUserId, c)
+        }
+      }
+    }
+
     const mappedMembers = memberships
       .map((m) => {
         const u = userMap.get(m.userId)
         const linkedCode = m.lastAccessCodeId
           ? codeById.get(m.lastAccessCodeId)
           : undefined
+        const status = getMembershipStatus(m)
+        const pendingCode =
+          status === 'pending'
+            ? activeCodeByTargetUserId.get(m.userId) ?? null
+            : null
         return {
           membershipId: m._id,
           userId: m.userId,
@@ -612,19 +820,34 @@ export const getTeamOverview = query({
           email: u?.email ?? '—',
           phone: u?.phone ?? '',
           role: m.role,
-          isActive: m.isActive,
+          status,
+          isActive: status === 'active',
           isCurrentUser: m.userId === user._id,
           assignedCodeHint: linkedCode?.codeHint ?? m.lastAccessCodeHint ?? null,
           assignedCodeLabel: linkedCode?.label ?? null,
           assignedAt: linkedCode?.usedAt ?? m.lastCodeVerifiedAt ?? null,
+          pendingCode: pendingCode
+            ? {
+                id: pendingCode._id,
+                codeHint: pendingCode.codeHint,
+                expiresAt: pendingCode.expiresAt,
+                emailSentTo: pendingCode.emailSentTo ?? null,
+                emailStatus: pendingCode.emailStatus ?? null,
+                emailSentAt: pendingCode.emailSentAt ?? null,
+              }
+            : null,
           revokedAt: m.revokedAt ?? null,
           createdAt: m.createdAt,
         }
       })
       .sort((a, b) => {
-        if (a.isActive !== b.isActive) return a.isActive ? -1 : 1
+        const rank = (s: 'pending' | 'active' | 'blocked') =>
+          s === 'pending' ? 0 : s === 'active' ? 1 : 2
+        if (rank(a.status) !== rank(b.status)) {
+          return rank(a.status) - rank(b.status)
+        }
         if (a.role !== b.role) return a.role === 'manager' ? -1 : 1
-        return a.createdAt - b.createdAt
+        return b.createdAt - a.createdAt
       })
 
     const pendingInvites = allCodes
@@ -642,6 +865,7 @@ export const getTeamOverview = query({
         roleGranted: c.roleGranted,
         expiresAt: c.expiresAt,
         createdAt: c.createdAt,
+        targetUserId: c.targetUserId ?? null,
         emailSentTo: c.emailSentTo ?? null,
         emailStatus: c.emailStatus ?? null,
         emailSentAt: c.emailSentAt ?? null,
@@ -655,6 +879,7 @@ export const getTeamOverview = query({
           'rotate_admin_portal_slug_cron',
           'revoke_previous_admin_portal_now',
           'resend_admin_portal_email',
+          'register_pending_staff_account',
           'create_employee_invite_code',
           'send_employee_invite_email',
           'revoke_employee_invite_code',
@@ -662,6 +887,7 @@ export const getTeamOverview = query({
           'block_staff_member',
           'reactivate_staff_member',
           'delete_blocked_staff_member',
+          'reject_pending_staff_member',
           'update_staff_role',
           'update_owner_security_email',
           'bootstrap_first_owner',
@@ -708,6 +934,122 @@ export const getTeamOverview = query({
       members: mappedMembers,
       pendingInvites,
       securityEvents,
+    }
+  },
+})
+
+/**
+ * Génère en 1 clic un code personnel nominatif (valide 7 jours, usage unique, lié strictement
+ * à ce membre précis) pour un membre déjà inscrit en statut « En attente » dans `Membres de l'équipe`.
+ * Révoque automatiquement tout ancien code non utilisé du même membre.
+ */
+export const createInviteCodeForPendingMember = mutation({
+  args: {
+    hotelId: v.id('hotels'),
+    membershipId: v.id('memberships'),
+    roleGranted: v.union(v.literal('receptionist'), v.literal('manager')),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireHotelRole(ctx, args.hotelId, [
+      'manager',
+      'super_admin',
+    ])
+
+    const [hotel, target] = await Promise.all([
+      ctx.db.get(args.hotelId),
+      ctx.db.get(args.membershipId),
+    ])
+    if (!hotel) throw new ConvexError('Établissement introuvable.')
+    if (!target || target.hotelId !== args.hotelId) {
+      throw new ConvexError('Membre introuvable pour cet établissement.')
+    }
+
+    const memberStatus = getMembershipStatus(target)
+    if (memberStatus !== 'pending') {
+      throw new ConvexError(
+        memberStatus === 'active'
+          ? 'Ce membre est déjà actif dans l’équipe.'
+          : 'Ce membre est bloqué. Réactivez-le ou supprimez-le d’abord.',
+      )
+    }
+
+    const targetUser = await ctx.db.get(target.userId)
+    if (!targetUser) {
+      throw new ConvexError('Fiche utilisateur introuvable pour ce membre.')
+    }
+
+    const now = Date.now()
+
+    // Révoque les éventuels anciens codes actifs de ce même membre
+    const previousCodes = await ctx.db
+      .query('staffAccessCodes')
+      .withIndex('by_hotel_target_user', (q) =>
+        q.eq('hotelId', hotel._id).eq('targetUserId', targetUser._id),
+      )
+      .collect()
+
+    for (const prev of previousCodes) {
+      if (prev.status === 'active') {
+        await ctx.db.patch(prev._id, {
+          status: 'revoked',
+          revokedAt: now,
+          revokedByUserId: user._id,
+        })
+      }
+    }
+
+    const plainCode = generateStaffAccessCode(hotel.bookingCodePrefix || 'LWL')
+    const codeHash = await hashStaffAccessCode(plainCode)
+    const codeHint = formatStaffAccessCodeHint(plainCode)
+    const expiresAt = now + SEVEN_DAYS_MS
+    const recipientEmail = isRealEmail(targetUser.email)
+      ? targetUser.email.trim()
+      : ''
+
+    const codeId = await ctx.db.insert('staffAccessCodes', {
+      hotelId: hotel._id,
+      kind: 'individual_invite',
+      codeHash,
+      codeHint,
+      label: targetUser.fullName,
+      roleGranted: args.roleGranted,
+      status: 'active',
+      expiresAt,
+      targetUserId: targetUser._id,
+      createdByUserId: user._id,
+      emailSentTo: recipientEmail || undefined,
+      createdAt: now,
+    })
+
+    // Enregistre le rôle choisi (reste `pending` / `isActive: false` tant que le code n'est pas saisi)
+    if (target.role !== args.roleGranted) {
+      await ctx.db.patch(target._id, { role: args.roleGranted })
+    }
+
+    await recordAuditLog(ctx, {
+      hotelId: hotel._id,
+      actorUserId: user._id,
+      entityType: 'staff_access_code',
+      entityId: codeId,
+      action: 'create_employee_invite_code',
+      after: {
+        label: targetUser.fullName,
+        email: recipientEmail,
+        roleGranted: args.roleGranted,
+        codeHint,
+      },
+    })
+
+    return {
+      id: codeId,
+      code: plainCode,
+      codeHint,
+      label: targetUser.fullName,
+      recipientEmail,
+      recipientPhone: targetUser.phone ?? '',
+      roleGranted: args.roleGranted,
+      expiresAt,
+      portalSlug: hotel.adminPortalSlug,
     }
   },
 })
@@ -1156,6 +1498,7 @@ export const setMemberActiveStatus = mutation({
     const now = Date.now()
     await ctx.db.patch(target._id, {
       isActive,
+      approvalStatus: isActive ? 'active' : 'blocked',
       revokedAt: isActive ? undefined : now,
       revokedByUserId: isActive ? undefined : user._id,
     })
@@ -1179,10 +1522,10 @@ export const setMemberActiveStatus = mutation({
 })
 
 /**
- * Supprime définitivement un membre déjà bloqué de l'équipe de l'établissement.
- * Préserve l'utilisateur sous-jacent uniquement s'il est référencé par des paiements/réservations
- * comptables (intégrité DGI), mais retire totalement son accès (il devra recevoir un nouveau code
- * personnel s'il est réinvité plus tard).
+ * Supprime définitivement un membre bloqué OU une demande en attente (« Refuser »).
+ * Révoque également tout code d'activation encore actif destiné à ce membre.
+ * Préserve la fiche `users` uniquement si elle est référencée par des paiements/réservations
+ * comptables (intégrité DGI).
  */
 export const removeBlockedTeamMember = mutation({
   args: {
@@ -1208,13 +1551,33 @@ export const removeBlockedTeamMember = mutation({
       throw new ConvexError('Impossible de supprimer un compte Super-Admin.')
     }
 
-    if (target.isActive) {
+    const memberStatus = getMembershipStatus(target)
+    if (memberStatus === 'active') {
       throw new ConvexError(
         'Vous devez d’abord bloquer ce membre avant de pouvoir le supprimer.',
       )
     }
 
     const targetUser = await ctx.db.get(target.userId)
+    const now = Date.now()
+
+    // Révoque les codes d'activation en attente ciblant cet utilisateur
+    const targetedCodes = await ctx.db
+      .query('staffAccessCodes')
+      .withIndex('by_hotel_target_user', (q) =>
+        q.eq('hotelId', hotelId).eq('targetUserId', target.userId),
+      )
+      .collect()
+    for (const c of targetedCodes) {
+      if (c.status === 'active') {
+        await ctx.db.patch(c._id, {
+          status: 'revoked',
+          revokedAt: now,
+          revokedByUserId: user._id,
+        })
+      }
+    }
+
     await ctx.db.delete(target._id)
 
     // Supprime aussi la fiche `users` si elle n'est rattachée à aucun autre hôtel ni écriture comptable
@@ -1255,17 +1618,22 @@ export const removeBlockedTeamMember = mutation({
       actorUserId: user._id,
       entityType: 'membership',
       entityId: target._id,
-      action: 'delete_blocked_staff_member',
+      action:
+        memberStatus === 'pending'
+          ? 'reject_pending_staff_member'
+          : 'delete_blocked_staff_member',
       after: {
         memberName: targetUser?.fullName ?? 'Membre',
         memberEmail: targetUser?.email ?? '—',
         role: target.role,
+        previousStatus: memberStatus,
       },
     })
 
     return {
       ok: true,
       deletedName: targetUser?.fullName ?? 'Membre',
+      wasPending: memberStatus === 'pending',
     }
   },
 })
