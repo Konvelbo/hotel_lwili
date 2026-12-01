@@ -166,13 +166,6 @@ const Gallery4 = ({
     const el = sectionRef.current;
     if (!el) return;
 
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      setHasRevealed(true);
-    }
-
     const observer = new IntersectionObserver(
       (entries) => {
         const isVisible = entries.some((entry) => entry.isIntersecting);

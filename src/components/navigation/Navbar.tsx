@@ -29,11 +29,13 @@ interface NavbarProps {
 
 type NavKey = "hotel" | "chambres" | "calendrier" | "services" | "ma-reservation"
 
-/** Durées exactes 100 % GSAP (+0.3s · toutes en ease + play / reverse) */
-const WATER_SEGMENT_DURATION = 1.5 // fond navbar (1.2s + 0.3s) et fond dropdown (1.2s + 0.3s)
-const NAV_DURATION = 1.4 // scroll hide, tiroir mobile, liens navbar, logo, CTA (1.1s + 0.3s)
-const DD_BAR_DURATION = 1.4 // barre bottom des items & carte du dropdown (1.1s + 0.3s)
-const DD_TEXT_DURATION = 1.3 // texte, description et flèche du dropdown (1.0s + 0.3s)
+/** Durées exactes 100 % GSAP (toutes en ease fluide + play / reverse) */
+const WATER_SEGMENT_DURATION = 1.8 // fond liquide navbar (1.8s) et fond dropdown (1.8s)
+const NAV_DURATION = 1.7 // survol liens navbar, chevrons, logo, CTA, scroll hide & tiroir mobile
+const DD_BAR_DURATION = 1.7 // barre bottom des éléments & carte du dropdown (+ zoom image)
+const DD_TEXT_DURATION = 1.6 // texte, description & flèche du dropdown (démarre après la barre à 1.7s)
+const TAB_SWAP_DURATION = 0.85 // transition des éléments au changement d'onglet
+const PANEL_HEIGHT_DURATION = 0.9 // adaptation fluide de hauteur entre onglets
 const NAV_EASE = "power2.inOut"
 
 const HOVER_OPEN_DELAY_MS = 65
@@ -54,11 +56,6 @@ const NAV_COLORS = {
 } as const
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
-
-function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined") return false
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
-}
 
 /**
  * Courbe liquide SVG continue (C + S cubique = continuité C1, aucun angle).
@@ -207,13 +204,12 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     if (!el) return
     let entry = hoverTimelinesRef.current.get(el)
     if (!entry) {
-      const reduced = prefersReducedMotion()
       const tl = gsap.timeline({ paused: true }).fromTo(
         el,
         { color: NAV_COLORS.white },
         {
           color: NAV_COLORS.amberLogo,
-          duration: reduced ? 0.15 : NAV_DURATION,
+          duration: NAV_DURATION,
           ease: NAV_EASE,
         },
       )
@@ -230,15 +226,13 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     if (!el) return
     let entry = hoverTimelinesRef.current.get(el)
     if (!entry) {
-      const reduced = prefersReducedMotion()
-      const duration = reduced ? 0.15 : NAV_DURATION
       const tl = gsap.timeline({ paused: true })
       tl.fromTo(
         el,
         { borderColor: NAV_COLORS.ctaBorderIdle },
         {
           borderColor: NAV_COLORS.ctaBorderHover,
-          duration,
+          duration: NAV_DURATION,
           ease: NAV_EASE,
         },
         0,
@@ -249,7 +243,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
           { scaleX: 0, transformOrigin: "left center" },
           {
             scaleX: 1,
-            duration,
+            duration: NAV_DURATION,
             ease: NAV_EASE,
             force3D: true,
           },
@@ -265,19 +259,18 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
 
   /**
    * Hover d'un lien ou de la carte image dans le dropdown (100 % GSAP séquentiel) :
-   * - Aller (.play())   : 1) barre bottom se remplit (1.4s) -> 2) texte & flèche (1.3s, décalage 1.4s)
+   * - Aller (.play())   : 1) barre bottom se remplit (1.7s) -> 2) texte & flèche (1.6s, décalage 1.7s)
    * - Retour (.reverse()): miroir exact depuis la position courante (sans jamais se figer)
-   * - Carte image       : aucune animation sur la couleur des bordures, uniquement la barre bottom (1.4s)
+   * - Carte image       : aucune animation sur la couleur des bordures, uniquement la barre bottom (1.7s)
    */
   const animateDropdownItemHover = useCallback(
     (linkEl: HTMLElement | null, active: boolean) => {
       if (!linkEl) return
       let entry = hoverTimelinesRef.current.get(linkEl)
       if (!entry) {
-        const reduced = prefersReducedMotion()
-        const barDuration = reduced ? 0.15 : DD_BAR_DURATION
-        const textDuration = reduced ? 0.15 : DD_TEXT_DURATION
-        const textDelay = reduced ? 0 : DD_BAR_DURATION
+        const barDuration = DD_BAR_DURATION
+        const textDuration = DD_TEXT_DURATION
+        const textDelay = DD_BAR_DURATION
 
         const bar = linkEl.querySelector<HTMLElement>(".lwili-dd-bar")
         const title = linkEl.querySelector<HTMLElement>(".lwili-dd-title")
@@ -301,7 +294,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
           )
         }
 
-        if (img && !reduced) {
+        if (img) {
           tl.fromTo(
             img,
             { scale: 1 },
@@ -347,8 +340,8 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
             { color: NAV_COLORS.descMuted, x: 0, y: 0 },
             {
               color: NAV_COLORS.amberText,
-              x: reduced ? 0 : 3,
-              y: reduced ? 0 : -3,
+              x: 3,
+              y: -3,
               duration: textDuration,
               ease: NAV_EASE,
               force3D: true,
@@ -486,22 +479,22 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     const panelContent = panelContentRef.current
     if (!panelContent) return null
 
-    const reduced = prefersReducedMotion()
     const items = Array.from(
       panelContent.querySelectorAll<HTMLElement>("[data-dropdown-item]"),
     )
 
     const tl = gsap.timeline({ paused: true })
     if (items.length > 0) {
-      const startAt = reduced ? 0 : 0.1
-      const stagger = reduced ? 0 : 0.05
-      const itemDuration = reduced
-        ? 1
-        : Math.max(0.45, 1 - startAt - Math.max(0, items.length - 1) * stagger)
+      const startAt = 0.08
+      const stagger = 0.055
+      const itemDuration = Math.max(
+        0.45,
+        1 - startAt - Math.max(0, items.length - 1) * stagger,
+      )
 
       tl.fromTo(
         items,
-        { opacity: 0, y: reduced ? 0 : -20, force3D: true },
+        { opacity: 0, y: -20, force3D: true },
         {
           opacity: 1,
           y: 0,
@@ -519,8 +512,6 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
 
   // 1. Initialisation : timeline de masquage au scroll + items + mesures en direct
   useIsoLayoutEffect(() => {
-    const reduced = prefersReducedMotion()
-
     if (navShellRef.current) {
       hideTlRef.current?.kill()
       hideTlRef.current = gsap.timeline({ paused: true }).fromTo(
@@ -528,7 +519,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
         { yPercent: 0 },
         {
           yPercent: -105,
-          duration: reduced ? 0.15 : NAV_DURATION,
+          duration: NAV_DURATION,
           ease: NAV_EASE,
           force3D: true,
         },
@@ -573,7 +564,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
           syncCurtainClipHeight()
           panelHeightTweenRef.current = gsap.to(heightState, {
             h: newPanelH,
-            duration: prefersReducedMotion() ? 0.15 : 0.6,
+            duration: PANEL_HEIGHT_DURATION,
             ease: NAV_EASE,
             onUpdate: () => {
               panelHeightRef.current = heightState.h
@@ -718,8 +709,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       services: "/services",
       "ma-reservation": "/ma-reservation",
     }
-    const reduced = prefersReducedMotion()
-    const duration = reduced ? 0.15 : NAV_DURATION
+    const duration = NAV_DURATION
     const hoveredKey = hoveredNavKeyRef.current
     const openKey = activeDropdownRef.current
 
@@ -826,14 +816,11 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     }
     syncCurtainClipHeight()
 
-    const reduced = prefersReducedMotion()
-    const duration = reduced
-      ? 0.15
-      : WATER_SEGMENT_DURATION * Math.abs(deltaLevel)
+    const duration = WATER_SEGMENT_DURATION * Math.abs(deltaLevel)
     const levelToPx = (l: number) =>
       clamp01(l) * barHeightRef.current + clamp01(l - 1) * panelHeightRef.current
     const distancePx = Math.abs(levelToPx(targetLevel) - levelToPx(startLevel))
-    const peakAmp = reduced ? 0 : Math.min(68, Math.max(24, distancePx * 0.19))
+    const peakAmp = Math.min(68, Math.max(24, distancePx * 0.19))
     const direction = deltaLevel >= 0 ? 1 : -1
 
     waterTweenRef.current?.kill()
@@ -878,7 +865,6 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
 
     const isFullyOpen = waterLevelRef.current >= 1.999
     if (isFullyOpen && panelContentRef.current) {
-      const reduced = prefersReducedMotion()
       const items = Array.from(
         panelContentRef.current.querySelectorAll<HTMLElement>(
           "[data-dropdown-item]",
@@ -887,12 +873,12 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       if (items.length > 0) {
         tabSwapTweenRef.current = gsap.fromTo(
           items,
-          { opacity: 0, y: reduced ? 0 : -12, force3D: true },
+          { opacity: 0, y: -14, force3D: true },
           {
             opacity: 1,
             y: 0,
-            duration: reduced ? 0.15 : 0.45,
-            stagger: reduced ? 0 : 0.04,
+            duration: TAB_SWAP_DURATION,
+            stagger: 0.06,
             ease: NAV_EASE,
             force3D: true,
             onComplete: () => {
@@ -904,7 +890,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     }
   }, [displayDropdown, buildItemsTimeline, renderWater])
 
-  // 7. Tiroir mobile réversible (`play()` / `reverse()` sur 1.4s)
+  // 7. Tiroir mobile réversible (`play()` / `reverse()` sur 1.7s)
   useEffect(() => {
     if (mobileMenuOpen) {
       setRenderedMobile(true)
@@ -921,7 +907,6 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     if (!drawer) return
 
     if (!mobileTlRef.current) {
-      const reduced = prefersReducedMotion()
       const items = Array.from(
         drawer.querySelectorAll<HTMLElement>("[data-mobile-item]"),
       )
@@ -938,11 +923,11 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
 
       tl.fromTo(
         drawer,
-        { opacity: 0, y: reduced ? 0 : -14 },
+        { opacity: 0, y: -14 },
         {
           opacity: 1,
           y: 0,
-          duration: reduced ? 0.15 : NAV_DURATION,
+          duration: NAV_DURATION,
           ease: NAV_EASE,
           force3D: true,
         },
@@ -952,16 +937,16 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       if (items.length > 0) {
         tl.fromTo(
           items,
-          { opacity: 0, y: reduced ? 0 : -12 },
+          { opacity: 0, y: -12 },
           {
             opacity: 1,
             y: 0,
-            duration: reduced ? 0.15 : 0.6,
-            stagger: reduced ? 0 : 0.05,
+            duration: 0.8,
+            stagger: 0.06,
             ease: NAV_EASE,
             force3D: true,
           },
-          reduced ? 0 : 0.1,
+          0.1,
         )
       }
 
@@ -1007,14 +992,11 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       return
     }
 
-    openTimerRef.current = setTimeout(
-      () => {
-        setDisplayDropdown(dropdownKey)
-        setActiveDropdown(dropdownKey)
-        openTimerRef.current = null
-      },
-      prefersReducedMotion() ? 0 : HOVER_OPEN_DELAY_MS,
-    )
+    openTimerRef.current = setTimeout(() => {
+      setDisplayDropdown(dropdownKey)
+      setActiveDropdown(dropdownKey)
+      openTimerRef.current = null
+    }, HOVER_OPEN_DELAY_MS)
   }
 
   const handleHeaderMouseLeave = () => {

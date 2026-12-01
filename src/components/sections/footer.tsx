@@ -42,10 +42,6 @@ export const Footer = () => {
     const root = footerRef.current
     if (!root) return
 
-    const reducedMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)',
-    ).matches
-
     let tl: gsap.core.Timeline | null = null
 
     const ctx = gsap.context(() => {
@@ -83,34 +79,6 @@ export const Footer = () => {
           gsap.set(allTargets, { clearProps: 'willChange' })
         },
       })
-
-      if (reducedMotion) {
-        // Alternative intentionnelle douce : fondu calme sans déplacement spatial
-        if (topRule) {
-          tl.from(
-            topRule,
-            { opacity: 0, duration: 0.45, ease: 'power2.out' },
-            0,
-          )
-        }
-        tl.from(
-          [
-            headline,
-            ...Array.from(ctas),
-            ...Array.from(cols),
-            wordmark,
-            ...Array.from(bottomItems),
-          ].filter(Boolean),
-          {
-            opacity: 0,
-            duration: 0.55,
-            stagger: 0.04,
-            ease: 'power2.out',
-          },
-          0.06,
-        )
-        return
-      }
 
       // 1. Trait architectural supérieur terre cuite & or qui se trace de gauche à droite
       if (topRule) {
@@ -281,9 +249,6 @@ export const Footer = () => {
   }
 
   const scrollToTop = () => {
-    const reduceMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)',
-    ).matches
     const win = window as unknown as {
       __lenis?: {
         scrollTo: (
@@ -293,10 +258,10 @@ export const Footer = () => {
       }
     }
     if (win.__lenis) {
-      win.__lenis.scrollTo(0, reduceMotion ? { immediate: true } : { duration: 1.2 })
+      win.__lenis.scrollTo(0, { duration: 1.2 })
       return
     }
-    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   return (
