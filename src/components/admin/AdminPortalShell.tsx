@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Settings,
   Shield,
+  ShieldCheck,
   Users,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -28,7 +29,13 @@ export function AdminPortalShell({
   children,
 }: AdminPortalShellProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const isConvexConnected = useAdminStore().isConvexConnected
+  const store = useAdminStore()
+  const isConvexConnected = store.isConvexConnected
+  const isManagerOrSuper =
+    !store.currentUserRole ||
+    store.currentUserRole === 'manager' ||
+    store.currentUserRole === 'super_admin'
+
   const base = `/${portalSlug}/admin`
 
   const navItems = [
@@ -37,50 +44,72 @@ export function AdminPortalShell({
       to: '/$portalSlug/admin' as const,
       icon: LayoutDashboard,
       isActive: pathname === base || pathname === `${base}/`,
+      managerOnly: false,
     },
     {
       label: 'Planning',
       to: '/$portalSlug/admin/planning' as const,
       icon: Grid2X2,
       isActive: pathname.startsWith(`${base}/planning`),
+      managerOnly: false,
     },
     {
       label: 'Calendrier',
       to: '/$portalSlug/admin/calendrier' as const,
       icon: CalendarDays,
       isActive: pathname.startsWith(`${base}/calendrier`),
+      managerOnly: false,
     },
     {
       label: 'Réservations',
       to: '/$portalSlug/admin/reservations' as const,
       icon: ClipboardList,
       isActive: pathname.startsWith(`${base}/reservations`),
+      managerOnly: false,
     },
     {
       label: 'Chambres',
       to: '/$portalSlug/admin/chambres' as const,
       icon: BedDouble,
       isActive: pathname.startsWith(`${base}/chambres`),
+      managerOnly: false,
     },
     {
       label: 'Clients',
       to: '/$portalSlug/admin/clients' as const,
       icon: Users,
       isActive: pathname.startsWith(`${base}/clients`),
+      managerOnly: false,
     },
     {
       label: 'Paiements',
       to: '/$portalSlug/admin/paiements' as const,
       icon: CreditCard,
       isActive: pathname.startsWith(`${base}/paiements`),
+      managerOnly: false,
+    },
+    {
+      label: 'Équipe',
+      to: '/$portalSlug/admin/equipe' as const,
+      icon: ShieldCheck,
+      isActive: pathname.startsWith(`${base}/equipe`),
+      managerOnly: true,
     },
     {
       label: 'Paramètres',
       to: '/$portalSlug/admin/parametres' as const,
       icon: Settings,
       isActive: pathname.startsWith(`${base}/parametres`),
+      managerOnly: true,
     },
-  ]
+  ].filter((item) => !item.managerOnly || isManagerOrSuper)
+
+  const roleBadgeLabel =
+    store.currentUserRole === 'receptionist'
+      ? 'Réception'
+      : store.currentUserRole === 'super_admin'
+        ? 'Super-Admin'
+        : 'Direction'
 
   return (
     <div className="min-h-screen bg-[#faf8f5] font-sans text-[#181513]">
@@ -96,11 +125,11 @@ export function AdminPortalShell({
                   {hotelName}
                 </span>
                 <span className="border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-amber-300">
-                  Gestion
+                  {roleBadgeLabel}
                 </span>
               </div>
               <p className="mt-0.5 flex items-center gap-2 text-[10px] text-stone-400">
-                <span>Portail privé · Accès sur invitation</span>
+                <span>Portail privé · Double sécurité 7 jours</span>
                 {isConvexConnected && (
                   <span className="inline-flex items-center gap-1 text-emerald-400">
                     <span className="h-1.5 w-1.5 bg-emerald-400" />

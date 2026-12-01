@@ -41,6 +41,10 @@ import type {
 export interface AdminStoreSnapshot {
   hotelId?: string
   isConvexConnected?: boolean
+  currentUserRole?: 'receptionist' | 'manager' | 'super_admin'
+  currentUserName?: string
+  currentUserEmail?: string
+  ownerSecurityEmail?: string
   hotelName: string
   hotelPhone: string
   hotelWhatsapp: string

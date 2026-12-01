@@ -62,6 +62,8 @@ export default defineSchema({
     // Variante B : route admin discrète /$portalSlug/admin (régénérable en 1 clic)
     adminPortalSlug: v.string(),
     adminPortalRotatedAt: v.number(),
+    // Email du propriétaire recevant les codes de sécurité hebdomadaires (7 jours)
+    ownerSecurityEmail: v.optional(v.string()),
     subscriptionPlan: v.string(),
     subscriptionStatus: v.string(),
     isActive: v.boolean(),
@@ -91,11 +93,50 @@ export default defineSchema({
     userId: v.id('users'),
     role: appRoleValidator,
     isActive: v.boolean(),
+    // Liaison avec le code d'accès utilisé et la double sécurité hebdomadaire (7 jours)
+    lastAccessCodeId: v.optional(v.id('staffAccessCodes')),
+    lastAccessCodeHint: v.optional(v.string()),
+    lastCodeVerifiedAt: v.optional(v.number()),
+    verifiedCycleId: v.optional(v.id('staffAccessCodes')),
+    revokedAt: v.optional(v.number()),
+    revokedByUserId: v.optional(v.id('users')),
     createdAt: v.number(),
   })
     .index('by_hotel', ['hotelId'])
     .index('by_user', ['userId'])
     .index('by_hotel_user', ['hotelId', 'userId']),
+
+  // Codes de sécurité admin (code hebdomadaire global 7j + invitations individuelles)
+  staffAccessCodes: defineTable({
+    hotelId: v.id('hotels'),
+    kind: v.union(v.literal('weekly_global'), v.literal('individual_invite')),
+    codeHash: v.string(), // SHA-256 hex du code normalisé (jamais stocké en clair)
+    codeHint: v.string(), // ex. "LWL-8K4P-••••" pour identification dans Équipe & Accès
+    label: v.optional(v.string()),
+    roleGranted: v.union(v.literal('receptionist'), v.literal('manager')),
+    status: v.union(
+      v.literal('active'),
+      v.literal('used'),
+      v.literal('expired'),
+      v.literal('revoked'),
+    ),
+    expiresAt: v.number(),
+    createdByUserId: v.optional(v.id('users')),
+    usedByUserId: v.optional(v.id('users')),
+    usedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+    revokedByUserId: v.optional(v.id('users')),
+    emailSentTo: v.optional(v.string()),
+    emailSentAt: v.optional(v.number()),
+    emailStatus: v.optional(
+      v.union(v.literal('queued'), v.literal('sent'), v.literal('failed')),
+    ),
+    emailError: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index('by_hotel', ['hotelId', 'createdAt'])
+    .index('by_hotel_kind_status', ['hotelId', 'kind', 'status'])
+    .index('by_hotel_hash', ['hotelId', 'codeHash']),
 
   // 3. CHAMBRES, ÉQUIPEMENTS & PHOTOS
   amenities: defineTable({

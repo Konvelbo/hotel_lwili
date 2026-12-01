@@ -10,6 +10,7 @@
 
 import type * as adminBookings from "../adminBookings.js";
 import type * as bookings from "../bookings.js";
+import type * as crons from "../crons.js";
 import type * as guestPortal from "../guestPortal.js";
 import type * as guests from "../guests.js";
 import type * as lib_audit from "../lib/audit.js";
@@ -30,6 +31,7 @@ import type * as rooms from "../rooms.js";
 import type * as seed from "../seed.js";
 import type * as seedData from "../seedData.js";
 import type * as settings from "../settings.js";
+import type * as team from "../team.js";
 
 import type {
   ApiFromModules,
@@ -40,6 +42,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   adminBookings: typeof adminBookings;
   bookings: typeof bookings;
+  crons: typeof crons;
   guestPortal: typeof guestPortal;
   guests: typeof guests;
   "lib/audit": typeof lib_audit;
@@ -60,6 +63,7 @@ declare const fullApi: ApiFromModules<{
   seed: typeof seed;
   seedData: typeof seedData;
   settings: typeof settings;
+  team: typeof team;
 }>;
 
 /**

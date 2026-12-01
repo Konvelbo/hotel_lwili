@@ -1,6 +1,14 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Check, Copy, KeyRound, RefreshCw, Save, ShieldAlert } from 'lucide-react'
+import {
+  Check,
+  Copy,
+  KeyRound,
+  RefreshCw,
+  Save,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { adminStoreActions, useAdminStore } from '@/lib/admin/admin-store'
 
@@ -12,6 +20,10 @@ function AdminParametresPage() {
   const { portalSlug } = Route.useParams()
   const navigate = useNavigate()
   const store = useAdminStore()
+  const isManager =
+    !store.currentUserRole ||
+    store.currentUserRole === 'manager' ||
+    store.currentUserRole === 'super_admin'
 
   const [hotelName, setHotelName] = useState(store.hotelName)
   const [hotelPhone, setHotelPhone] = useState(store.hotelPhone)
@@ -67,15 +79,45 @@ function AdminParametresPage() {
     })
   }
 
+  if (!isManager) {
+    return (
+      <div className="mx-auto max-w-xl border border-amber-300 bg-white p-8">
+        <div className="flex items-center gap-2 text-[#b45309]">
+          <ShieldAlert className="h-5 w-5" />
+          <span className="text-xs font-medium uppercase tracking-[0.14em]">
+            Accès réservé à la direction
+          </span>
+        </div>
+        <h1 className="mt-2 font-serif text-2xl font-normal text-[#181513]">
+          Paramètres réservés au propriétaire
+        </h1>
+        <p className="mt-2 text-sm text-stone-600">
+          Seul le propriétaire ou un gérant peut modifier la configuration de
+          l’établissement ou régénérer l’adresse secrète du portail.
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-8">
-      <div>
-        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#b45309]">
-          Configuration &amp; Sécurité
-        </span>
-        <h1 className="mt-1 font-serif text-3xl font-normal text-[#181513]">
-          Paramètres de l’établissement
-        </h1>
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div>
+          <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#b45309]">
+            Configuration &amp; Sécurité
+          </span>
+          <h1 className="mt-1 font-serif text-3xl font-normal text-[#181513]">
+            Paramètres de l’établissement
+          </h1>
+        </div>
+        <Link
+          className="inline-flex items-center gap-1.5 border border-[#181513] bg-white px-4 py-2 text-xs font-medium uppercase tracking-[0.1em] text-[#181513] transition-colors hover:bg-[#181513] hover:text-white"
+          params={{ portalSlug }}
+          to="/$portalSlug/admin/equipe"
+        >
+          <ShieldCheck className="h-3.5 w-3.5 text-[#b45309]" />
+          <span>Gérer l’équipe &amp; les codes 7 jours</span>
+        </Link>
       </div>
 
       {/* Bloc Variante B : Accès discret & Régénération en 1 clic */}

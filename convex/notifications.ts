@@ -195,3 +195,152 @@ export const sendBookingConfirmationEmails = internalAction({
     }
   },
 })
+
+/**
+ * Met à jour le statut d'envoi email sur un code de sécurité admin.
+ */
+export const recordAccessCodeEmailStatus = internalMutation({
+  args: {
+    codeId: v.id('staffAccessCodes'),
+    recipient: v.string(),
+    status: v.union(v.literal('queued'), v.literal('sent'), v.literal('failed')),
+    errorText: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.codeId, {
+      emailSentTo: args.recipient,
+      emailStatus: args.status,
+      emailSentAt: args.status === 'sent' ? Date.now() : undefined,
+      emailError: args.errorText,
+    })
+  },
+})
+
+function formatFrDateTime(ts: number): string {
+  try {
+    return new Intl.DateTimeFormat('fr-FR', {
+      timeZone: 'Africa/Ouagadougou',
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(ts))
+  } catch {
+    return new Date(ts).toISOString().slice(0, 16).replace('T', ' ')
+  }
+}
+
+/**
+ * Envoie le code de sécurité hebdomadaire (valide 7 jours) UNIQUEMENT par email
+ * au propriétaire / chef de l'établissement via Resend.
+ */
+export const sendWeeklyAdminCodeEmail = internalAction({
+  args: {
+    hotelId: v.id('hotels'),
+    hotelName: v.string(),
+    portalSlug: v.string(),
+    codeId: v.id('staffAccessCodes'),
+    plainCode: v.string(),
+    recipientEmail: v.string(),
+    expiresAt: v.number(),
+    reason: v.string(), // 'initial_setup' | 'weekly_cron' | 'manual_rotation' | 'owner_resend'
+  },
+  handler: async (ctx, args) => {
+    const apiKey = process.env.RESEND_API_KEY
+    const fromAddress =
+      process.env.RESEND_FROM_EMAIL || `${args.hotelName} <onboarding@resend.dev>`
+    const siteBase = (process.env.PUBLIC_SITE_URL || '').replace(/\/+$/, '')
+    const portalPath = `/${args.portalSlug}/admin`
+    const portalDisplayUrl = siteBase ? `${siteBase}${portalPath}` : portalPath
+    const expiryLabel = formatFrDateTime(args.expiresAt)
+
+    const reasonLabel =
+      args.reason === 'weekly_cron'
+        ? 'Renouvellement automatique hebdomadaire (7 jours)'
+        : args.reason === 'manual_rotation'
+          ? 'Nouveau code généré depuis l’espace Équipe'
+          : args.reason === 'owner_resend'
+            ? 'Nouveau code demandé depuis la porte de connexion'
+            : 'Initialisation de la double sécurité hebdomadaire'
+
+    if (!apiKey) {
+      const err = 'RESEND_API_KEY non configuré sur Convex.'
+      await ctx.runMutation(internal.notifications.recordAccessCodeEmailStatus, {
+        codeId: args.codeId,
+        recipient: args.recipientEmail,
+        status: 'queued',
+        errorText: err,
+      })
+      await ctx.runMutation(internal.notifications.logNotification, {
+        hotelId: args.hotelId,
+        channel: 'email',
+        recipient: args.recipientEmail,
+        eventKey: 'admin_weekly_security_code',
+        status: 'queued',
+        errorText: err,
+      })
+      return
+    }
+
+    const whatsappReadyText = `Bonjour l’équipe ${args.hotelName}, voici le nouveau code d’accès admin pour cette semaine (valide jusqu’au ${expiryLabel}) : ${args.plainCode} — Portail : ${portalDisplayUrl}`
+
+    const res = await sendViaResend({
+      apiKey,
+      from: fromAddress,
+      to: args.recipientEmail,
+      subject: `[Sécurité 7j] Nouveau code d’accès admin — ${args.hotelName}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #181513; max-width: 600px; margin: 0 auto; border: 1px solid #d6d3d1; background: #ffffff;">
+          <div style="background: #141210; color: #ffffff; padding: 24px 28px; border-bottom: 2px solid #b45309;">
+            <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #fbbf24; margin: 0 0 6px;">${args.hotelName} · Double Sécurité Admin</p>
+            <h1 style="font-family: Georgia, serif; font-size: 22px; font-weight: normal; margin: 0;">Votre code d’accès hebdomadaire (7 jours)</h1>
+          </div>
+
+          <div style="padding: 28px;">
+            <p style="font-size: 13px; color: #57534e; margin: 0 0 18px;">
+              <strong>Motif :</strong> ${reasonLabel}.<br />
+              Ce message est envoyé <strong>uniquement à la direction</strong>. Il vous permet de déverrouiller votre accès et de transmettre le code de la semaine à vos employés autorisés (ex. par WhatsApp).
+            </p>
+
+            <div style="background: #faf8f5; border: 1px solid #181513; padding: 20px; text-align: center; margin: 20px 0;">
+              <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #b45309; margin: 0 0 8px;">Code de sécurité actif</p>
+              <p style="font-family: 'Courier New', monospace; font-size: 28px; font-weight: 700; letter-spacing: 3px; color: #181513; margin: 0;">${args.plainCode}</p>
+              <p style="font-size: 12px; color: #57534e; margin: 10px 0 0;">Valide jusqu’au <strong>${expiryLabel}</strong> (heure de Ouagadougou)</p>
+            </div>
+
+            <p style="font-size: 13px; color: #292524; margin: 0 0 8px;">
+              <strong>Portail privé d’administration :</strong><br />
+              <code style="background: #f5f5f4; padding: 4px 8px; display: inline-block; margin-top: 4px; font-size: 13px;">${portalDisplayUrl}</code>
+            </p>
+
+            <div style="background: #f5f5f4; border-left: 3px solid #b45309; padding: 12px 16px; margin: 20px 0;">
+              <p style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #57534e; margin: 0 0 6px;">Message prêt à transférer à votre équipe (WhatsApp)</p>
+              <p style="font-size: 13px; color: #181513; margin: 0;">${whatsappReadyText}</p>
+            </div>
+
+            <p style="font-size: 12px; color: #78716c; margin: 20px 0 0;">
+              Rappel : un ancien employé bloqué dans l’onglet <strong>Équipe</strong> ne peut jamais se reconnecter, même s’il possède ce code hebdomadaire.
+            </p>
+          </div>
+        </div>
+      `,
+    })
+
+    await ctx.runMutation(internal.notifications.recordAccessCodeEmailStatus, {
+      codeId: args.codeId,
+      recipient: args.recipientEmail,
+      status: res.ok ? 'sent' : 'failed',
+      errorText: res.error,
+    })
+
+    await ctx.runMutation(internal.notifications.logNotification, {
+      hotelId: args.hotelId,
+      channel: 'email',
+      recipient: args.recipientEmail,
+      eventKey: 'admin_weekly_security_code',
+      status: res.ok ? 'sent' : 'failed',
+      errorText: res.error,
+    })
+  },
+})

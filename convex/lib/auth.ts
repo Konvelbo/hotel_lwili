@@ -32,14 +32,41 @@ export async function requireAuthenticatedUser(
 }
 
 /**
+ * Retourne le code de sécurité hebdomadaire actuellement actif (non expiré) pour un hôtel,
+ * s'il en existe un.
+ */
+export async function getActiveWeeklyCode(
+  ctx: AuthCtx,
+  hotelId: Id<'hotels'>,
+): Promise<Doc<'staffAccessCodes'> | null> {
+  const now = Date.now()
+  const activeCodes = await ctx.db
+    .query('staffAccessCodes')
+    .withIndex('by_hotel_kind_status', (q) =>
+      q
+        .eq('hotelId', hotelId)
+        .eq('kind', 'weekly_global')
+        .eq('status', 'active'),
+    )
+    .collect()
+
+  const valid = activeCodes
+    .filter((c) => c.expiresAt > now)
+    .sort((a, b) => b.createdAt - a.createdAt)
+
+  return valid[0] ?? null
+}
+
+/**
  * Vérifie que l'utilisateur connecté possède l'un des rôles requis pour CET hôtel précis
- * (isolation SaaS multi-hôtels stricte sur `hotelId`).
+ * (isolation SaaS multi-hôtels stricte sur `hotelId`), que son accès est actif (`isActive`)
+ * ET que sa double sécurité hebdomadaire (code 7 jours) est validée.
  */
 export async function requireHotelRole(
   ctx: AuthCtx,
   hotelId: Id<'hotels'>,
   allowedRoles: readonly AppRole[],
-): Promise<{ user: Doc<'users'>; role: AppRole }> {
+): Promise<{ user: Doc<'users'>; role: AppRole; membership?: Doc<'memberships'> }> {
   const user = await requireAuthenticatedUser(ctx)
 
   if (user.isSuperAdmin) {
@@ -63,7 +90,15 @@ export async function requireHotelRole(
     )
   }
 
-  return { user, role: membership.role }
+  // Double sécurité hebdomadaire (7 jours) : vérifie que le membre a validé le cycle actif
+  const activeWeekly = await getActiveWeeklyCode(ctx, hotelId)
+  if (activeWeekly && membership.verifiedCycleId !== activeWeekly._id) {
+    throw new Error(
+      'Validation du code de sécurité hebdomadaire requise pour accéder à cet établissement.',
+    )
+  }
+
+  return { user, role: membership.role, membership }
 }
 
 /**

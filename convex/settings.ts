@@ -126,7 +126,7 @@ export const ensureFirstHotelManager = mutation({
 export const getAdminPortalSnapshot = query({
   args: { hotelId: v.id('hotels') },
   handler: async (ctx, { hotelId }) => {
-    await requireHotelRole(ctx, hotelId, [
+    const { user, role } = await requireHotelRole(ctx, hotelId, [
       'receptionist',
       'manager',
       'super_admin',
@@ -379,6 +379,10 @@ export const getAdminPortalSnapshot = query({
 
     return {
       hotelId: hotel._id,
+      currentUserRole: role,
+      currentUserName: user.fullName,
+      currentUserEmail: user.email,
+      ownerSecurityEmail: hotel.ownerSecurityEmail ?? hotel.email,
       hotelName: hotel.name,
       hotelPhone: hotel.phone,
       hotelWhatsapp: hotel.whatsappPhone,
