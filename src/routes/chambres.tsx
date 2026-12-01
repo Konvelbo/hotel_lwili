@@ -672,6 +672,22 @@ function ChambresPage() {
                         chambre:
                           liveSelectedItem.reservationRoomId ||
                           'suite-prestige',
+                        ...((availabilitySearch?.checkIn || checkIn)
+                          ? { checkIn: availabilitySearch?.checkIn || checkIn }
+                          : {}),
+                        ...((availabilitySearch?.checkOut || checkOut)
+                          ? { checkOut: availabilitySearch?.checkOut || checkOut }
+                          : {}),
+                        ...((availabilitySearch?.adults ?? adults) !== undefined
+                          ? { adults: availabilitySearch?.adults ?? adults }
+                          : {}),
+                        ...((availabilitySearch?.children ?? children) !==
+                        undefined
+                          ? {
+                              children:
+                                availabilitySearch?.children ?? children,
+                            }
+                          : {}),
                       }}
                       className="inline-flex items-center gap-2"
                     >

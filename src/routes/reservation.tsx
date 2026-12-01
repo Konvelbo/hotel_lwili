@@ -1,16 +1,13 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import { Navbar } from '../components/navigation/Navbar'
 import { Footer } from '#/components/sections/footer'
 import { FunnelStepIndicator } from '@/components/booking/funnel/FunnelStepIndicator'
-import { Step1DatesGuests } from '@/components/booking/funnel/Step1DatesGuests'
-import { Step2RoomExtras } from '@/components/booking/funnel/Step2RoomExtras'
-import { Step3GuestDetails } from '@/components/booking/funnel/Step3GuestDetails'
-import { Step4Summary } from '@/components/booking/funnel/Step4Summary'
-import { Step5PaymentChoice } from '@/components/booking/funnel/Step5PaymentChoice'
-import { Step6Confirmation } from '@/components/booking/funnel/Step6Confirmation'
+import { Step1StayAndRoom } from '@/components/booking/funnel/Step1StayAndRoom'
+import { Step2GuestAndPayment } from '@/components/booking/funnel/Step2GuestAndPayment'
+import { Step3Confirmation } from '@/components/booking/funnel/Step3Confirmation'
 import { BookingRecapSidebar } from '@/components/booking/funnel/BookingRecapSidebar'
 import type {
   BookingFunnelState,
@@ -85,6 +82,8 @@ function resolveInitialRoomSlug(chambre?: string): string {
 function ReservationPage() {
   const search = Route.useSearch()
   const today = getTodayInOuagadougou()
+  const isRoomPreselected = Boolean(search.chambre)
+  const mainRef = useRef<HTMLElement>(null)
   const createPublicBooking = useMutation(api.bookings.createPublicBooking)
   const { statusBySlug } = usePublicRoomStatus()
 
@@ -112,9 +111,29 @@ function ReservationPage() {
     honeypot: '',
   }))
 
-  const updateState = (patch: Partial<BookingFunnelState>) => {
+  const updateState = useCallback((patch: Partial<BookingFunnelState>) => {
     setState((prev) => ({ ...prev, ...patch }))
-  }
+  }, [])
+
+  const goToStep = useCallback((nextStep: FunnelStep) => {
+    setStep(nextStep)
+    setSubmitError(null)
+    if (typeof window !== 'undefined' && mainRef.current) {
+      const win = window as unknown as {
+        __lenis?: {
+          scrollTo: (
+            target: HTMLElement | number,
+            opts?: { offset?: number; duration?: number },
+          ) => void
+        }
+      }
+      if (win.__lenis) {
+        win.__lenis.scrollTo(mainRef.current, { offset: -96, duration: 0.45 })
+      } else {
+        mainRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    }
+  }, [])
 
   const currentRoomType = useMemo(() => {
     const live = statusBySlug.get(state.roomTypeSlug)
@@ -233,7 +252,7 @@ function ReservationPage() {
           holdExpiresAt: serverRes.holdExpiresAt,
           isDemoMode: false,
         })
-        setStep(6)
+        goToStep(3)
         setIsSubmitting(false)
         return
       } catch (err) {
@@ -267,7 +286,7 @@ function ReservationPage() {
 
     if (freeRooms.length === 0) {
       setSubmitError(
-        'Plus aucune chambre de cette catégorie n’est libre sur ces dates. Revenez à l’étape 2 pour choisir une autre catégorie.',
+        'Plus aucune chambre de cette catégorie n’est libre sur ces dates. Revenez à l’étape 1 pour choisir une autre catégorie.',
       )
       setIsSubmitting(false)
       return
@@ -333,14 +352,13 @@ function ReservationPage() {
       holdExpiresAt,
       isDemoMode: true,
     })
-    setStep(6)
+    goToStep(3)
     setIsSubmitting(false)
   }
 
   const handleReset = () => {
     setConfirmed(null)
-    setStep(1)
-    setSubmitError(null)
+    goToStep(1)
   }
 
   return (
@@ -362,11 +380,16 @@ function ReservationPage() {
           className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#141210]/85 via-[#141210]/90 to-[#141210]"
         />
         <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12">
-          <nav aria-label="Fil d'Ariane" className="mb-3 flex items-center gap-2 font-sans text-xs text-stone-300">
-            <Link className="hover:text-white transition-colors" to="/">
+          <nav
+            aria-label="Fil d'Ariane"
+            className="mb-3 flex items-center gap-2 font-sans text-xs text-stone-300"
+          >
+            <Link className="transition-colors hover:text-white" to="/">
               Accueil
             </Link>
-            <span aria-hidden="true" className="text-stone-500">/</span>
+            <span aria-hidden="true" className="text-stone-500">
+              /
+            </span>
             <span className="text-amber-300">Réservation directe</span>
           </nav>
           <h1 className="font-serif text-4xl font-normal tracking-[-0.015em] text-white sm:text-5xl">
@@ -381,61 +404,37 @@ function ReservationPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-12 lg:px-12">
-        <FunnelStepIndicator currentStep={step} onJumpToStep={setStep} />
+      <main
+        className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-12 lg:px-12"
+        ref={mainRef}
+      >
+        <FunnelStepIndicator currentStep={step} onJumpToStep={goToStep} />
 
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
           <div className="border border-stone-200 bg-white p-5 sm:p-8 lg:col-span-8">
             {step === 1 && (
-              <Step1DatesGuests
-                onNext={() => setStep(2)}
+              <Step1StayAndRoom
+                isRoomPreselected={isRoomPreselected}
+                onNext={() => goToStep(2)}
                 onUpdate={updateState}
                 state={state}
               />
             )}
 
-            {step === 2 && (
-              <Step2RoomExtras
-                onBack={() => setStep(1)}
-                onNext={() => setStep(3)}
-                onUpdate={updateState}
-                state={state}
-              />
-            )}
-
-            {step === 3 && (
-              <Step3GuestDetails
-                onBack={() => setStep(2)}
-                onNext={() => setStep(4)}
-                onUpdate={updateState}
-                state={state}
-              />
-            )}
-
-            {step === 4 && quote && (
-              <Step4Summary
-                onBack={() => setStep(3)}
-                onNext={() => setStep(5)}
-                quote={quote}
-                roomType={currentRoomType}
-                state={state}
-              />
-            )}
-
-            {step === 5 && quote && (
-              <Step5PaymentChoice
+            {step === 2 && quote && (
+              <Step2GuestAndPayment
                 isSubmitting={isSubmitting}
-                onBack={() => setStep(4)}
+                onBack={() => goToStep(1)}
                 onConfirm={handleConfirmBooking}
-                onSelectChoice={(choice) => updateState({ paymentChoice: choice })}
+                onUpdate={updateState}
                 quote={quote}
-                selectedChoice={state.paymentChoice}
+                state={state}
                 submitError={submitError}
               />
             )}
 
-            {step === 6 && confirmed && (
-              <Step6Confirmation
+            {step === 3 && confirmed && (
+              <Step3Confirmation
                 onStartNewBooking={handleReset}
                 result={confirmed}
               />
@@ -444,6 +443,7 @@ function ReservationPage() {
 
           <div className="lg:col-span-4">
             <BookingRecapSidebar
+              currentStep={step}
               quote={quote}
               roomType={currentRoomType}
               state={state}

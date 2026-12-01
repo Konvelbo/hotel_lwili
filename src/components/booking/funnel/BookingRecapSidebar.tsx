@@ -1,22 +1,32 @@
-import { Phone, ShieldCheck } from 'lucide-react'
+import { useState } from 'react'
+import { ChevronDown, Phone, ShieldCheck } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { formatXof, type PricingQuote } from '@/lib/booking/pricing'
 import {
   LWILI_HOTEL_CONFIG,
   type LwiliRoomTypeDef,
 } from '@/lib/booking/lwili-catalog'
-import type { BookingFunnelState } from './types'
+import {
+  PAYMENT_CHOICE_LABELS,
+  type BookingFunnelState,
+  type FunnelStep,
+} from './types'
 
 interface BookingRecapSidebarProps {
   state: BookingFunnelState
   roomType: LwiliRoomTypeDef
   quote: PricingQuote | null
+  currentStep?: FunnelStep
 }
 
 export function BookingRecapSidebar({
   state,
   roomType,
   quote,
+  currentStep = 1,
 }: BookingRecapSidebarProps) {
+  const [showNightDetails, setShowNightDetails] = useState(false)
+
   return (
     <aside className="space-y-5 lg:sticky lg:top-28">
       <div className="border border-stone-200 bg-white">
@@ -64,24 +74,107 @@ export function BookingRecapSidebar({
                   {formatXof(quote.roomsSubtotalXof)}
                 </span>
               </div>
-              {quote.extrasSubtotalXof > 0 && (
-                <div className="flex justify-between border-b border-stone-100 pb-2.5 tabular-nums">
-                  <span className="text-stone-500">Options</span>
-                  <span className="font-medium text-[#181513]">
-                    {formatXof(quote.extrasSubtotalXof)}
+
+              {quote.longStayDiscountXof > 0 && (
+                <div className="flex justify-between border-b border-stone-100 pb-2.5 text-emerald-700 tabular-nums">
+                  <span>
+                    Remise long séjour (−{quote.longStayDiscountPctApplied} %)
+                  </span>
+                  <span className="font-medium">
+                    − {formatXof(quote.longStayDiscountXof)}
                   </span>
                 </div>
               )}
+
+              {quote.extrasBreakdown.map((extra) => (
+                <div
+                  className="flex justify-between border-b border-stone-100 pb-2.5 tabular-nums"
+                  key={extra.code}
+                >
+                  <span className="text-stone-500">
+                    {extra.quantity > 1
+                      ? `${extra.label} × ${extra.quantity}`
+                      : extra.label}
+                  </span>
+                  <span className="font-medium text-[#181513]">
+                    {extra.totalXof === 0 ? 'Offert' : formatXof(extra.totalXof)}
+                  </span>
+                </div>
+              ))}
+
+              {quote.taxesXof > 0 && (
+                <div className="flex justify-between border-b border-stone-100 pb-2.5 tabular-nums">
+                  <span className="text-stone-500">
+                    Taxe de séjour ({quote.nights} nuit
+                    {quote.nights > 1 ? 's' : ''})
+                  </span>
+                  <span className="font-medium text-[#181513]">
+                    {formatXof(quote.taxesXof)}
+                  </span>
+                </div>
+              )}
+
+              {/* Détail nuit par nuit dépliable (remplace l'ancienne étape 4 redondante) */}
+              {quote.nightlyBreakdown.length > 0 && (
+                <div className="border-b border-stone-100 pb-2.5">
+                  <button
+                    aria-expanded={showNightDetails}
+                    className="flex w-full cursor-pointer items-center justify-between text-[11px] font-medium uppercase tracking-[0.1em] text-[#b45309] hover:text-[#92400e]"
+                    onClick={() => setShowNightDetails((prev) => !prev)}
+                    type="button"
+                  >
+                    <span>Détail nuit par nuit</span>
+                    <ChevronDown
+                      className={cn(
+                        'h-3.5 w-3.5 transition-transform duration-200',
+                        showNightDetails && 'rotate-180',
+                      )}
+                    />
+                  </button>
+                  {showNightDetails && (
+                    <div className="mt-2 space-y-1.5 border-t border-stone-100 pt-2">
+                      {quote.nightlyBreakdown.map((night) => (
+                        <div
+                          className="flex items-center justify-between text-[11px] text-stone-600 tabular-nums"
+                          key={night.date}
+                        >
+                          <span>
+                            {night.date}
+                            {night.isWeekend && (
+                              <span className="ml-1.5 border border-amber-400/40 bg-amber-50 px-1 py-0.5 text-[10px] text-amber-900">
+                                Week-end
+                              </span>
+                            )}
+                          </span>
+                          <span className="font-medium text-[#181513]">
+                            {formatXof(night.priceXof)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {currentStep >= 2 && (
+                <div className="flex justify-between border-b border-stone-100 pb-2.5">
+                  <span className="text-stone-500">Règlement</span>
+                  <span className="max-w-[60%] text-right font-medium text-[#181513]">
+                    {PAYMENT_CHOICE_LABELS[state.paymentChoice]}
+                  </span>
+                </div>
+              )}
+
               <div className="flex items-baseline justify-between pt-1 tabular-nums">
                 <span className="text-sm font-semibold text-[#181513]">
-                  Total estimé
+                  Total TTC
                 </span>
                 <div className="text-right">
                   <span className="block text-lg font-bold text-[#b45309]">
                     {formatXof(quote.totalXof)}
                   </span>
                   <span className="text-[11px] text-stone-600">
-                    ≈ {Math.round(quote.totalXof / 655.957)} €
+                    ≈ {Math.round(quote.totalXof / 655.957)} € (indicatif)
                   </span>
                 </div>
               </div>

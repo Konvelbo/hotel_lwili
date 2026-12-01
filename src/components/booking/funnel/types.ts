@@ -1,4 +1,4 @@
-export type FunnelStep = 1 | 2 | 3 | 4 | 5 | 6
+export type FunnelStep = 1 | 2 | 3
 
 export type PaymentChoice =
   | 'pay_on_arrival'
@@ -43,6 +43,6 @@ export interface ConfirmedBookingResult {
 
 export const PAYMENT_CHOICE_LABELS: Record<PaymentChoice, string> = {
   pay_on_arrival: "Paiement à l'arrivée",
-  online_deposit: 'Acompte en ligne (30 %)',
-  online_full: 'Paiement intégral en ligne',
+  online_deposit: 'Acompte en ligne (30 %) — Mobile Money / Carte',
+  online_full: 'Paiement intégral en ligne — Mobile Money / Carte',
 }

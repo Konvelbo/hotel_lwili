@@ -19,15 +19,15 @@ import {
   type ConfirmedBookingResult,
 } from './types'
 
-interface Step6ConfirmationProps {
+interface Step3ConfirmationProps {
   result: ConfirmedBookingResult
   onStartNewBooking: () => void
 }
 
-export function Step6Confirmation({
+export function Step3Confirmation({
   result,
   onStartNewBooking,
-}: Step6ConfirmationProps) {
+}: Step3ConfirmationProps) {
   const [copied, setCopied] = useState(false)
 
   const paymentLabel = PAYMENT_CHOICE_LABELS[result.paymentChoice]
@@ -112,7 +112,8 @@ export function Step6Confirmation({
             <Clock className="h-4 w-4 shrink-0 text-[#b45309]" />
             <span>
               Chambre verrouillée pendant <strong>15 minutes</strong> le temps
-              de finaliser votre règlement en ligne ({formatXof(result.depositRequiredXof)}).
+              de finaliser votre règlement en ligne (
+              {formatXof(result.depositRequiredXof)}).
             </span>
           </div>
         )}
@@ -128,15 +129,19 @@ export function Step6Confirmation({
         </div>
         <div className="flex justify-between border-b border-stone-100 pb-2">
           <span className="text-stone-500">Arrivée</span>
-          <strong className="tabular-nums text-[#181513]">{result.checkIn}</strong>
+          <strong className="tabular-nums text-[#181513]">
+            {result.checkIn}
+          </strong>
         </div>
         <div className="flex justify-between border-b border-stone-100 pb-2">
           <span className="text-stone-500">Départ</span>
-          <strong className="tabular-nums text-[#181513]">{result.checkOut}</strong>
+          <strong className="tabular-nums text-[#181513]">
+            {result.checkOut}
+          </strong>
         </div>
-        <div className="flex justify-between border-b border-stone-100 pb-2">
-          <span className="text-stone-500">Règlement choisi</span>
-          <strong className="text-[#181513]">{paymentLabel}</strong>
+        <div className="flex items-start justify-between gap-3 border-b border-stone-100 pb-2">
+          <span className="shrink-0 text-stone-500">Règlement choisi</span>
+          <strong className="text-right text-[#181513]">{paymentLabel}</strong>
         </div>
         <div className="flex justify-between border-b border-stone-100 pb-2">
           <span className="text-stone-500">Montant total TTC</span>

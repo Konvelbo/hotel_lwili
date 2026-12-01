@@ -3,12 +3,9 @@ import { cn } from '@/lib/utils'
 import type { FunnelStep } from './types'
 
 const STEPS: Array<{ step: FunnelStep; label: string; shortLabel: string }> = [
-  { step: 1, label: 'Dates & Hôtes', shortLabel: 'Dates' },
-  { step: 2, label: 'Chambre & Options', shortLabel: 'Chambre' },
-  { step: 3, label: 'Coordonnées', shortLabel: 'Infos' },
-  { step: 4, label: 'Récapitulatif', shortLabel: 'Récap' },
-  { step: 5, label: 'Paiement', shortLabel: 'Paiement' },
-  { step: 6, label: 'Confirmation', shortLabel: 'Confirmé' },
+  { step: 1, label: 'Séjour & Chambre', shortLabel: 'Séjour' },
+  { step: 2, label: 'Coordonnées & Règlement', shortLabel: 'Infos' },
+  { step: 3, label: 'Confirmation', shortLabel: 'Validé' },
 ]
 
 interface FunnelStepIndicatorProps {
@@ -23,17 +20,18 @@ export function FunnelStepIndicator({
   return (
     <nav
       aria-label="Étapes de réservation"
-      className="mb-8 grid grid-cols-3 gap-2 border border-stone-200 bg-white p-2 sm:grid-cols-6"
+      className="mb-8 grid grid-cols-3 gap-2 border border-stone-200 bg-white p-2"
     >
       {STEPS.map((item) => {
         const isDone = item.step < currentStep
         const isActive = item.step === currentStep
-        const canClick = isDone && currentStep < 6
+        const canClick = isDone && currentStep < 3
 
         return (
           <button
+            aria-current={isActive ? 'step' : undefined}
             className={cn(
-              'flex items-center gap-2 rounded-none border px-2.5 py-2 text-left text-xs transition-colors',
+              'flex items-center gap-1.5 rounded-none border px-2 py-2 text-left text-xs transition-colors sm:gap-2.5 sm:px-3 sm:py-2.5',
               isActive
                 ? 'border-[#181513] bg-[#181513] text-white'
                 : isDone
@@ -58,8 +56,8 @@ export function FunnelStepIndicator({
               {isDone ? <Check className="h-3 w-3" /> : item.step}
             </span>
             <span className="truncate font-medium">
-              <span className="hidden xl:inline">{item.label}</span>
-              <span className="xl:hidden">{item.shortLabel}</span>
+              <span className="hidden sm:inline">{item.label}</span>
+              <span className="sm:hidden">{item.shortLabel}</span>
             </span>
           </button>
         )
