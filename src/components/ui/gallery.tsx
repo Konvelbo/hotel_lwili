@@ -12,6 +12,7 @@ const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export interface PhotoGalleryProps {
+  id?: string
   animationDelay?: number;
   kicker?: string;
   title?: string;
@@ -116,6 +117,7 @@ function rubberBand(value: number, min: number, max: number): number {
 }
 
 export const PhotoGallery = ({
+  id,
   animationDelay = 0.15,
   title = "L'Expérience",
   highlightWord = "Lwili",
@@ -179,8 +181,9 @@ export const PhotoGallery = ({
 
   return (
     <section
+      id={id}
       ref={sectionRef}
-      className="py-24 sm:py-32 relative bg-[#faf8f5] text-[#181513] border-t border-stone-200 overflow-hidden select-none [contain:layout_style]"
+      className="py-24 sm:py-32 relative bg-[#faf8f5] text-[#181513] border-t border-stone-200 overflow-hidden select-none scroll-mt-20 [contain:layout_style]"
     >
       {/* Grille de fond subtile */}
       <div

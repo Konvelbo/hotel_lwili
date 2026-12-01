@@ -3,6 +3,8 @@ export type DropdownKey = "hotel" | "chambres" | null
 export interface MenuItem {
   title: string
   href: string
+  hash?: string
+  search?: Record<string, string>
   desc?: string
 }
 
@@ -15,6 +17,7 @@ export interface DropdownSection {
     image: string
     linkText: string
     href: string
+    hash?: string
   }
 }
 
@@ -25,26 +28,31 @@ export const DROPDOWNS: Record<"hotel" | "chambres", DropdownSection> = {
       {
         title: "L'Histoire & L'Héritage",
         href: "/",
-        desc: "Un sanctuaire au cœur d’Ouagadougou",
+        hash: "histoire-heritage",
+        desc: "Le symbole du Lwili Peendé & nos origines",
       },
       {
         title: "Architecture Bioclimatique",
         href: "/",
+        hash: "architecture-bioclimatique",
         desc: "Briques de terre cuite et toits de chaume",
       },
       {
         title: "Jardins & Patios",
         href: "/",
-        desc: "Oasis de verdure et bougainvilliers",
+        hash: "jardins-patios",
+        desc: "Oasis aquatique, verdure et bougainvilliers",
       },
       {
         title: "Restaurant & Bar sous Paillote",
         href: "/services",
+        hash: "services-residence",
         desc: "Gastronomie locale et cocktails",
       },
       {
         title: "Services, FAQ & Accès",
         href: "/services",
+        hash: "faq-acces",
         desc: "Restaurant, navette, conditions & contact",
       },
       {
@@ -59,6 +67,7 @@ export const DROPDOWNS: Record<"hotel" | "chambres", DropdownSection> = {
       image: "/images/hero_slide_01.webp",
       linkText: "Explorer le sanctuaire",
       href: "/",
+      hash: "experience-lwili",
     },
   },
   chambres: {
@@ -67,21 +76,25 @@ export const DROPDOWNS: Record<"hotel" | "chambres", DropdownSection> = {
       {
         title: "Suite Prestige Parentale",
         href: "/chambres",
+        search: { chambre: "suite-prestige-1" },
         desc: "Voilages et tête de lit sculptée",
       },
       {
         title: "Bungalow Confort Authentique",
         href: "/chambres",
+        search: { chambre: "bungalow-rond-chaume" },
         desc: "Fraîcheur des briques apparentes",
       },
       {
         title: "Chambre Charme Faso Dan Fani",
         href: "/chambres",
+        search: { chambre: "chambre-faso-dan-fani" },
         desc: "Textiles traditionnels tissés main",
       },
       {
         title: "Chambre Double Twin",
         href: "/chambres",
+        search: { chambre: "chambre-twin-confort" },
         desc: "Deux lits séparés grand confort",
       },
       {

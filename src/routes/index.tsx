@@ -75,9 +75,15 @@ function HomePage() {
   const heroWrapperRef = useRef<HTMLDivElement>(null)
   const heroInnerRef = useRef<HTMLDivElement>(null)
   const heroOverlayRef = useRef<HTMLDivElement>(null)
-  const [startedWithCurtain] = useState(() => !isIntroCompleted())
+  const [startedWithCurtain] = useState(
+    () =>
+      !isIntroCompleted() &&
+      !(typeof window !== 'undefined' && Boolean(window.location.hash)),
+  )
   const [isCurtainActive, setIsCurtainActive] = useState(
-    () => !isIntroCompleted(),
+    () =>
+      !isIntroCompleted() &&
+      !(typeof window !== 'undefined' && Boolean(window.location.hash)),
   )
   const isCurtainActiveRef = useRef(isCurtainActive)
   isCurtainActiveRef.current = isCurtainActive
@@ -88,7 +94,10 @@ function HomePage() {
 
   // Animation GPU du Hero (scale3d + assombrissement) synchronisée sur la MÊME frame que Lenis + GSAP
   useEffect(() => {
-    window.scrollTo(0, 0)
+    const hasHash = Boolean(window.location.hash)
+    if (!hasHash) {
+      window.scrollTo(0, 0)
+    }
     if (heroInnerRef.current) {
       heroInnerRef.current.style.transform = 'scale3d(1, 1, 1)'
     }
@@ -98,7 +107,9 @@ function HomePage() {
 
     const lenis = getLenisInstance()
     if (lenis) {
-      lenis.scrollTo(0, { immediate: true, force: true })
+      if (!hasHash) {
+        lenis.scrollTo(0, { immediate: true, force: true })
+      }
       if (isCurtainActiveRef.current) {
         lenis.stop()
       }
@@ -289,7 +300,10 @@ function HomePage() {
         </div>
       </section>
 
-      <section className="relative z-20 w-full bg-white text-[#181513] py-24 sm:py-32 px-6 sm:px-12 border-t border-stone-200">
+      <section
+        id="architecture-bioclimatique"
+        className="relative z-20 w-full bg-white text-[#181513] py-24 sm:py-32 px-6 sm:px-12 border-t border-stone-200 scroll-mt-20"
+      >
         <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
           <div className="lg:col-span-6 space-y-6">
             <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#181513]">
@@ -352,7 +366,10 @@ function HomePage() {
       </section>
 
       {/* 3. SECTION IMMERSION ZOOM PARALLAX CINÉMATIQUE */}
-      <section className="relative z-20 w-full bg-stone-950 text-white border-t border-white/10">
+      <section
+        id="jardins-patios"
+        className="relative z-20 w-full bg-stone-950 text-white border-t border-white/10 scroll-mt-20"
+      >
         <div className="pt-24 sm:pt-32 pb-16 px-6 sm:px-12 text-center max-w-4xl mx-auto">
           <h2 className="text-3xl sm:text-5xl md:text-6xl font-serif text-white font-normal tracking-tight">
             Plongez au cœur de notre sanctuaire
@@ -369,6 +386,7 @@ function HomePage() {
 
       {/* 4. SECTION MAÎTRESSE : L'HÔTEL LWILI & LE SYMBOLE DU LWILI PEENDÉ (HERO-04) */}
       <Hero04
+        id="histoire-heritage"
         title="L'Hôtel Lwili"
         titleLine2="& la Noblesse du Lwili Peendé"
         description={
@@ -445,7 +463,7 @@ function HomePage() {
       <ClientReviewsSection />
 
       {/* 6. SECTION L'EXPÉRIENCE LWILI (GALERIE PHOTO INTERACTIVE) */}
-      <PhotoGallery />
+      <PhotoGallery id="experience-lwili" />
 
       {/* FOOTER ÉDITORIAL & RIDEAU GRAVÉ LWILI HOTEL */}
       <Footer />

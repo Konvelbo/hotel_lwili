@@ -64,7 +64,7 @@ function ServicesPage() {
 
       <main className="mx-auto max-w-[1440px] space-y-16 px-4 py-12 sm:px-8 sm:py-16 lg:px-12">
         {/* 1. Grille des services */}
-        <section>
+        <section id="services-residence" className="scroll-mt-24">
           <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <h2 className="font-serif text-3xl font-normal text-[#181513]">
@@ -114,7 +114,7 @@ function ServicesPage() {
         </section>
 
         {/* 2. FAQ + Politique d'annulation */}
-        <section className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <section id="faq-acces" className="grid grid-cols-1 gap-8 scroll-mt-24 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <h2 className="mb-6 font-serif text-3xl font-normal text-[#181513]">
               FAQ Voyageurs

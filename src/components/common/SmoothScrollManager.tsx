@@ -16,7 +16,12 @@ import {
  *   défilables internes (`data-lenis-prevent`).
  */
 export function SmoothScrollManager() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const { pathname, hash } = useRouterState({
+    select: (s) => ({
+      pathname: s.location.pathname,
+      hash: s.location.hash,
+    }),
+  })
   const isAdminRoute = pathname.includes('/admin')
   const lenisRef = useRef<Lenis | null>(null)
   const prevPathRef = useRef(pathname)
@@ -88,36 +93,53 @@ export function SmoothScrollManager() {
     }
   }, [isAdminRoute])
 
-  // Synchronise Lenis lors des changements de page SPA (haut de page net + recalcul hauteur)
+  // Synchronise Lenis lors des changements de page SPA + défilement fluide vers les ancres (#section)
   useEffect(() => {
-    if (prevPathRef.current === pathname) return
-    prevPathRef.current = pathname
-
     const lenis = lenisRef.current
     if (!lenis) return
 
+    const pathChanged = prevPathRef.current !== pathname
+    prevPathRef.current = pathname
+
+    const cleanHash = (hash || window.location.hash || '').replace(/^#/, '')
     const hasCurtain = Boolean(
       document.querySelector('[data-curtain-container="true"]'),
     )
 
-    if (!window.location.hash) {
+    if (hasCurtain) {
+      lenis.stop()
+      return
+    }
+
+    lenis.start()
+
+    if (cleanHash) {
+      let raf2 = 0
+      const raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          lenis.resize()
+          const target = document.getElementById(cleanHash)
+          if (target) {
+            lenis.scrollTo(target, { offset: -72, duration: 0.75 })
+          }
+        })
+      })
+      return () => {
+        cancelAnimationFrame(raf1)
+        cancelAnimationFrame(raf2)
+      }
+    }
+
+    if (pathChanged) {
       lenis.scrollTo(0, { immediate: true, force: true })
       window.scrollTo(0, 0)
       emitSmoothScroll(0, 0)
+      const rafId = requestAnimationFrame(() => {
+        lenis.resize()
+      })
+      return () => cancelAnimationFrame(rafId)
     }
-
-    if (hasCurtain) {
-      lenis.stop()
-    } else {
-      lenis.start()
-    }
-
-    // Recalcule la hauteur réelle du nouveau document après peinture
-    const rafId = requestAnimationFrame(() => {
-      lenis.resize()
-    })
-    return () => cancelAnimationFrame(rafId)
-  }, [pathname])
+  }, [pathname, hash])
 
   return null
 }

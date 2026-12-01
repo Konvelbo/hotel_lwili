@@ -11,8 +11,10 @@ import { Link, useRouterState } from "@tanstack/react-router"
 import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react"
 import {
   getCurrentScrollY,
+  getLenisInstance,
   subscribeSmoothScroll,
 } from "@/lib/smoothScroll"
+import { markIntroCompleted } from "@/lib/introState"
 import {
   DROPDOWNS,
   MOBILE_NAV_LINKS,
@@ -1045,6 +1047,31 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     setIsHeaderHovered(false)
   }
 
+  const handleDropdownLinkClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    href: string,
+    hash?: string,
+  ) => {
+    closeAfterNavigate()
+    if (!hash) return
+
+    markIntroCompleted()
+    if (currentPath === href) {
+      e.preventDefault()
+      window.history.replaceState(null, "", `${href}#${hash}`)
+      const target = document.getElementById(hash)
+      if (target) {
+        const lenis = getLenisInstance()
+        if (lenis) {
+          lenis.resize()
+          lenis.scrollTo(target, { offset: -72, duration: 0.9 })
+        } else {
+          target.scrollIntoView({ behavior: "smooth", block: "start" })
+        }
+      }
+    }
+  }
+
   const dropdownData = DROPDOWNS[displayDropdown]
 
   return (
@@ -1334,7 +1361,11 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
                     key={`${displayDropdown}-${idx}`}
                     data-dropdown-item
                     to={item.href}
-                    onClick={closeAfterNavigate}
+                    hash={item.hash}
+                    search={item.search}
+                    onClick={(e) =>
+                      handleDropdownLinkClick(e, item.href, item.hash)
+                    }
                     onMouseEnter={(e) =>
                       animateDropdownItemHover(e.currentTarget, true)
                     }
@@ -1381,7 +1412,14 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
             >
               <Link
                 to={dropdownData.card.href}
-                onClick={closeAfterNavigate}
+                hash={dropdownData.card.hash}
+                onClick={(e) =>
+                  handleDropdownLinkClick(
+                    e,
+                    dropdownData.card.href,
+                    dropdownData.card.hash,
+                  )
+                }
                 onMouseEnter={(e) =>
                   animateDropdownItemHover(e.currentTarget, true)
                 }

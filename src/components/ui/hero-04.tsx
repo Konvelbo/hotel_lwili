@@ -10,6 +10,7 @@ import { Cta, type CtaProps } from '@/components/ui/hero-04-utils/cta'
 import { ArtCollage } from '@/components/ui/hero-04-utils/art-collage'
 
 export interface Hero04Props {
+  id?: string
   title: string
   washImage?: string
   titleLine2?: string
@@ -43,6 +44,7 @@ const variantStyles = {
 } as const
 
 export function Hero04({
+  id,
   title,
   titleLine2,
   description,
@@ -149,8 +151,9 @@ export function Hero04({
 
   return (
     <section
+      id={id}
       ref={sectionRef}
-      className="bg-[#faf8f5] relative isolate w-full overflow-hidden border-t border-stone-200 [contain:layout_style]"
+      className="bg-[#faf8f5] relative isolate w-full overflow-hidden border-t border-stone-200 scroll-mt-20 [contain:layout_style]"
     >
       {backgroundElement}
 
