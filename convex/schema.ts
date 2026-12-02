@@ -596,4 +596,36 @@ export default defineSchema({
   })
     .index('by_hotel', ['hotelId', 'createdAt'])
     .index('by_hotel_status', ['hotelId', 'status', 'createdAt']),
+
+  // 11. ÉVÉNEMENTS TARIFAIRES & PROMOTIONS (RÉDUCTIONS -% / -FCFA & MAJORATIONS +%)
+  pricingEvents: defineTable({
+    hotelId: v.id('hotels'),
+    name: v.string(),
+    description: v.optional(v.string()),
+    startDate: v.string(), // YYYY-MM-DD inclusif
+    endDate: v.string(), // YYYY-MM-DD inclusif
+    adjustmentKind: v.union(
+      v.literal('discount_percent'),
+      v.literal('discount_fixed_xof'),
+      v.literal('surcharge_percent'),
+    ),
+    adjustmentValue: v.number(),
+    triggerMode: v.union(v.literal('automatic'), v.literal('promo_code')),
+    promoCode: v.optional(v.string()),
+    appliesToAllRooms: v.boolean(),
+    roomTypeSlugs: v.array(v.string()),
+    minNights: v.number(),
+    priority: v.number(),
+    showOnVitrine: v.boolean(),
+    isActive: v.boolean(),
+    maxUses: v.optional(v.number()),
+    currentUses: v.number(),
+    totalDiscountGrantedXof: v.number(),
+    createdByUserId: v.optional(v.id('users')),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_hotel', ['hotelId', 'startDate'])
+    .index('by_hotel_code', ['hotelId', 'promoCode'])
+    .index('by_hotel_active', ['hotelId', 'isActive']),
 })

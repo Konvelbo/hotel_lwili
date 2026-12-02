@@ -12,9 +12,13 @@ import {
 } from '@/components/ui/carousel-cards'
 import {
   applyLiveStatusToExperienceItems,
+  resolveCatalogRoomSlug,
   usePublicRoomStatus,
 } from '@/lib/booking/use-public-room-status'
-import { formatXof } from '@/lib/booking/pricing'
+import { usePublicPricingEvents } from '@/lib/booking/use-public-pricing-events'
+import { countNights, getTodayInOuagadougou } from '@/lib/booking/dates'
+import { evaluateVitrineRoomOffer, formatXof } from '@/lib/booking/pricing'
+import { VitrineEventBanner } from '@/components/common/VitrineEventBanner'
 import { groupAmenitiesForDisplay } from '@/lib/booking/room-amenities'
 import { RoomModalPhotoCarousel } from '@/components/ui/room-auto-photo-carousel'
 import { Badge } from '@/components/ui/badge'
@@ -98,43 +102,10 @@ function ChambresPage() {
   const { chambre, checkIn, checkOut, adults, children } = Route.useSearch()
   const navigate = Route.useNavigate()
   const { statusBySlug } = usePublicRoomStatus()
+  const { events: publicPricingEvents, vitrineEvents } =
+    usePublicPricingEvents()
   const { hotel, cta } = usePublicVitrineConfig()
   const patternParallaxRef = useRef<HTMLDivElement>(null)
-
-  const liveRoomHighlights = useMemo(
-    () =>
-      applyLiveStatusToExperienceItems(
-        defaultRoomHighlights,
-        statusBySlug,
-        'signature',
-      ),
-    [statusBySlug],
-  )
-  const liveHeritageRooms = useMemo(
-    () =>
-      applyLiveStatusToExperienceItems(
-        defaultHeritageRooms,
-        statusBySlug,
-        'patrimoine',
-      ),
-    [statusBySlug],
-  )
-  const liveAllItems = useMemo(
-    () => [
-      ...liveRoomHighlights,
-      ...liveHeritageRooms,
-      ...defaultIncludedSpaces,
-    ],
-    [liveRoomHighlights, liveHeritageRooms],
-  )
-
-  // Pré-décode progressivement les cartes hors écran une par une pour un scroll 60 FPS sans aucun gel
-  useEffect(() => {
-    predecodeImagesIdle(
-      liveAllItems.map((item) => item.image),
-      350,
-    )
-  }, [liveAllItems])
 
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all')
   const [availabilitySearch, setAvailabilitySearch] =
@@ -152,6 +123,87 @@ function ChambresPage() {
   const [selectedItem, setSelectedItem] = useState<ExperienceItem | null>(() =>
     findRoomByParam(chambre),
   )
+
+  const pricingTargetDate =
+    availabilitySearch?.checkIn || checkIn || getTodayInOuagadougou()
+  const pricingTargetNights = useMemo(() => {
+    const start = availabilitySearch?.checkIn || checkIn
+    const end = availabilitySearch?.checkOut || checkOut
+    if (!start || !end) return 1
+    try {
+      return Math.max(1, countNights(start, end))
+    } catch {
+      return 1
+    }
+  }, [availabilitySearch, checkIn, checkOut])
+
+  const applyEventPricingToItems = useMemo(
+    () => (items: ExperienceItem[]) =>
+      items.map((item) => {
+        if (!item.price || item.price <= 0) return item
+        const roomSlug =
+          resolveCatalogRoomSlug(item.id, item.reservationRoomId) ?? undefined
+        const offer = evaluateVitrineRoomOffer({
+          basePriceXof: item.price,
+          roomTypeSlug: roomSlug,
+          targetDateIso: pricingTargetDate,
+          nights: pricingTargetNights,
+          events: publicPricingEvents,
+        })
+        if (!offer.hasDiscount && !offer.hasSurcharge) return item
+        return {
+          ...item,
+          price: offer.finalPriceXof,
+          priceLabel: formatXof(offer.finalPriceXof),
+          priceEur: `≈ ${Math.round(offer.finalPriceXof / 655.957)} €`,
+          originalPrice: offer.hasDiscount ? offer.originalPriceXof : undefined,
+          originalPriceLabel: offer.hasDiscount
+            ? formatXof(offer.originalPriceXof)
+            : undefined,
+          eventBadge: offer.badgeLabel,
+        }
+      }),
+    [publicPricingEvents, pricingTargetDate, pricingTargetNights],
+  )
+
+  const liveRoomHighlights = useMemo(
+    () =>
+      applyEventPricingToItems(
+        applyLiveStatusToExperienceItems(
+          defaultRoomHighlights,
+          statusBySlug,
+          'signature',
+        ),
+      ),
+    [statusBySlug, applyEventPricingToItems],
+  )
+  const liveHeritageRooms = useMemo(
+    () =>
+      applyEventPricingToItems(
+        applyLiveStatusToExperienceItems(
+          defaultHeritageRooms,
+          statusBySlug,
+          'patrimoine',
+        ),
+      ),
+    [statusBySlug, applyEventPricingToItems],
+  )
+  const liveAllItems = useMemo(
+    () => [
+      ...liveRoomHighlights,
+      ...liveHeritageRooms,
+      ...defaultIncludedSpaces,
+    ],
+    [liveRoomHighlights, liveHeritageRooms],
+  )
+
+  // Pré-décode progressivement les cartes hors écran une par une pour un scroll 60 FPS sans aucun gel
+  useEffect(() => {
+    predecodeImagesIdle(
+      liveAllItems.map((item) => item.image),
+      350,
+    )
+  }, [liveAllItems])
 
   const minLivePriceXof = useMemo(() => {
     const prices = [...liveRoomHighlights, ...liveHeritageRooms]
@@ -532,8 +584,14 @@ function ChambresPage() {
         </div>
       </div>
 
-      {/* Contenu principal : Résultats de disponibilité réelle OU Carrousels horizontaux */}
+      {/* Contenu principal : Bandeau événement vitrine, Résultats de disponibilité réelle OU Carrousels horizontaux */}
       <main id="collection-chambres" className="py-10 sm:py-14 space-y-10 scroll-mt-24">
+        {vitrineEvents.length > 0 && (
+          <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
+            <VitrineEventBanner events={vitrineEvents} />
+          </div>
+        )}
+
         {availabilitySearch && (
           <AvailabilityResultsGrid
             onReset={handleResetAvailability}
@@ -783,10 +841,22 @@ function ChambresPage() {
               {/* Barre de conversion fixe en bas (prix grand format très lisible + CTA) */}
               <div className="flex shrink-0 items-center justify-between gap-4 border-t border-stone-200 bg-[#faf8f5] px-5 py-4 sm:px-7 sm:py-5">
                 <div className="min-w-0">
-                  <span className="block font-sans text-xs font-semibold uppercase tracking-[0.1em] text-[#57534e]">
-                    Tarif direct hôtel
-                  </span>
-                  <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-sans text-xs font-semibold uppercase tracking-[0.1em] text-[#57534e]">
+                      Tarif direct hôtel
+                    </span>
+                    {liveSelectedItem.eventBadge && (
+                      <span className="border border-stone-300 bg-[#faf8f5] px-2 py-0.5 text-xs font-medium text-[#181513]">
+                        {liveSelectedItem.eventBadge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                    {liveSelectedItem.originalPriceLabel && (
+                      <span className="whitespace-nowrap font-sans text-base font-normal tabular-nums text-[#78716c] line-through">
+                        {liveSelectedItem.originalPriceLabel}
+                      </span>
+                    )}
                     <span className="whitespace-nowrap font-sans text-2xl font-bold tracking-[-0.02em] tabular-nums text-[#181513] sm:text-3xl">
                       {liveSelectedItem.priceLabel || 'Sur demande'}
                     </span>

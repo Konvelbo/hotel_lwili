@@ -23,6 +23,9 @@ export interface ExperienceItem {
   location: string;
   price?: number;
   priceLabel?: string;
+  originalPrice?: number;
+  originalPriceLabel?: string;
+  eventBadge?: string;
   priceEur?: string;
   currency?: string;
   unit?: string;
@@ -645,15 +648,22 @@ export const ExperienceCard = React.memo(({
               {shortCapacity || "Voir la fiche"}
             </span>
           )}
-          <span className="shrink-0 font-sans text-sm font-semibold tabular-nums text-[#181513]">
-            {formattedPrice}
-            {experience.unit && (
-              <span className="text-xs font-normal text-[#57534e]">
-                {" "}
-                {experience.unit}
+          <div className="shrink-0 text-right font-sans tabular-nums">
+            {experience.originalPriceLabel && (
+              <span className="mr-2 text-xs font-normal text-[#78716c] line-through">
+                {experience.originalPriceLabel}
               </span>
             )}
-          </span>
+            <span className="text-sm font-semibold text-[#181513]">
+              {formattedPrice}
+              {experience.unit && (
+                <span className="text-xs font-normal text-[#57534e]">
+                  {" "}
+                  {experience.unit}
+                </span>
+              )}
+            </span>
+          </div>
         </CardFooter>
       </div>
     </Card>

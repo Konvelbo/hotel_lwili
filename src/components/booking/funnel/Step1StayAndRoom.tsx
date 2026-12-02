@@ -730,10 +730,32 @@ export function Step1StayAndRoom({
                   onChange={(e) =>
                     onUpdate({ promoCode: e.target.value.toUpperCase() })
                   }
-                  placeholder="Ex : LWILI10"
+                  placeholder="Ex : SIAO15"
                   type="text"
                   value={state.promoCode}
                 />
+                {hasPromo && quote && (
+                  <div className="mt-2 max-w-md text-xs">
+                    {quote.promoApplied ? (
+                      <p className="font-medium text-[#047857]">
+                        {quote.appliedEventLabel
+                          ? `${quote.appliedEventLabel} appliqué`
+                          : 'Code promotionnel appliqué'}{' '}
+                        — économie de{' '}
+                        <span className="tabular-nums">
+                          {formatXof(
+                            quote.eventDiscountXof + quote.promoDiscountXof,
+                          )}
+                        </span>
+                        .
+                      </p>
+                    ) : quote.promoReasonRejected ? (
+                      <p className="text-[#9f1239]">
+                        {quote.promoReasonRejected}
+                      </p>
+                    ) : null}
+                  </div>
+                )}
               </div>
             </div>
           )}

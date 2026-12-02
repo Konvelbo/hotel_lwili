@@ -16,6 +16,7 @@ import {
   Settings,
   Shield,
   ShieldCheck,
+  Tag,
   Users,
 } from 'lucide-react'
 import { api } from '../../../convex/_generated/api'
@@ -115,6 +116,12 @@ export function AdminPortalShell({
       switch (routeKey) {
         case 'messages':
           navigate({ to: '/$portalSlug/admin/messages', params: { portalSlug } })
+          break
+        case 'evenements':
+          navigate({
+            to: '/$portalSlug/admin/evenements',
+            params: { portalSlug },
+          })
           break
         case 'paiements':
           navigate({ to: '/$portalSlug/admin/paiements', params: { portalSlug } })
@@ -257,6 +264,13 @@ export function AdminPortalShell({
       to: '/$portalSlug/admin/chambres' as const,
       icon: BedDouble,
       isActive: pathname.startsWith(`${base}/chambres`),
+      managerOnly: false,
+    },
+    {
+      label: 'Événements',
+      to: '/$portalSlug/admin/evenements' as const,
+      icon: Tag,
+      isActive: pathname.startsWith(`${base}/evenements`),
       managerOnly: false,
     },
     {

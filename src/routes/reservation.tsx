@@ -8,6 +8,7 @@ import {
   EditorialHeroBackdrop,
   EditorialTitleWord,
 } from '@/components/common/EditorialHeroBackdrop'
+import { VitrineEventBanner } from '@/components/common/VitrineEventBanner'
 import { FunnelStepIndicator } from '@/components/booking/funnel/FunnelStepIndicator'
 import { Step1StayAndRoom } from '@/components/booking/funnel/Step1StayAndRoom'
 import { Step2GuestAndPayment } from '@/components/booking/funnel/Step2GuestAndPayment'
@@ -45,6 +46,10 @@ import {
   usePublicRoomStatus,
 } from '@/lib/booking/use-public-room-status'
 import {
+  usePublicPricingEvents,
+  usePublicPromoValidation,
+} from '@/lib/booking/use-public-pricing-events'
+import {
   getAllEffectiveDemoLocks,
   saveLocalDemoBooking,
 } from '@/lib/booking/local-demo-store'
@@ -66,11 +71,13 @@ export const Route = createFileRoute('/reservation')({
     checkOut?: string
     adults?: number
     children?: number
+    promo?: string
   } => ({
     chambre: typeof search.chambre === 'string' ? search.chambre : undefined,
     carte: typeof search.carte === 'string' ? search.carte : undefined,
     checkIn: typeof search.checkIn === 'string' ? search.checkIn : undefined,
     checkOut: typeof search.checkOut === 'string' ? search.checkOut : undefined,
+    promo: typeof search.promo === 'string' ? search.promo : undefined,
     adults:
       typeof search.adults === 'number'
         ? search.adults
@@ -122,6 +129,8 @@ function ReservationPage() {
   const mainRef = useRef<HTMLElement>(null)
   const createPublicBooking = useMutation(api.bookings.createPublicBooking)
   const { statusBySlug } = usePublicRoomStatus()
+  const { events: publicPricingEvents, vitrineEvents } =
+    usePublicPricingEvents()
 
   const [step, setStep] = useState<FunnelStep>(1)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -132,12 +141,14 @@ function ReservationPage() {
 
   const [state, setState] = useState<BookingFunnelState>(() => ({
     checkIn: search.checkIn || addDaysIso(today, 1),
-    checkOut: search.checkOut || addDaysIso(today, 3),
+    checkOut:
+      search.checkOut ||
+      addDaysIso(search.checkIn || addDaysIso(today, 1), 2),
     adults: search.adults ?? 2,
     children: search.children ?? 0,
     roomTypeSlug: resolveInitialRoomSlug(search.chambre, search.carte),
     selectedExtras: {},
-    promoCode: '',
+    promoCode: search.promo ? search.promo.trim().toUpperCase() : '',
     guestName: '',
     guestPhone: '',
     guestEmail: '',
@@ -220,6 +231,19 @@ function ReservationPage() {
     return fallback
   }, [state.roomTypeSlug, search.chambre, statusBySlug, selectedShowcaseCard])
 
+  const { result: validatedPromo } = usePublicPromoValidation(state.promoCode)
+
+  const effectivePricingEvents = useMemo(() => {
+    if (
+      validatedPromo &&
+      validatedPromo.source === 'pricing_event' &&
+      !publicPricingEvents.some((ev) => ev.id === validatedPromo.event.id)
+    ) {
+      return [...publicPricingEvents, validatedPromo.event]
+    }
+    return publicPricingEvents
+  }, [publicPricingEvents, validatedPromo])
+
   const quote = useMemo(() => {
     try {
       countNights(state.checkIn, state.checkOut)
@@ -243,13 +267,20 @@ function ReservationPage() {
       adults: state.adults,
       children: state.children,
       basePriceXof: currentRoomType.basePriceXof,
+      roomTypeSlug: currentRoomType.slug,
       rates: getRateRulesForRoomType(currentRoomType),
+      pricingEvents: effectivePricingEvents,
+      enteredPromoCode: state.promoCode,
+      promoCode:
+        validatedPromo?.source === 'legacy_promo'
+          ? validatedPromo.promo
+          : null,
       extras,
       touristTaxPerNightXof: LWILI_HOTEL_CONFIG.touristTaxPerNightXof,
       depositPercent: LWILI_HOTEL_CONFIG.depositPercent,
       todayIso: today,
     })
-  }, [state, currentRoomType, today])
+  }, [state, currentRoomType, today, effectivePricingEvents, validatedPromo])
 
   const handleConfirmBooking = async () => {
     if (!quote) return
@@ -502,6 +533,16 @@ function ReservationPage() {
         className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-12 lg:px-12"
         ref={mainRef}
       >
+        {vitrineEvents.length > 0 && step < 3 && (
+          <VitrineEventBanner
+            className="mb-6"
+            events={vitrineEvents}
+            onApplyPromoCode={(code) =>
+              updateState({ promoCode: code.trim().toUpperCase() })
+            }
+          />
+        )}
+
         <FunnelStepIndicator currentStep={step} onJumpToStep={goToStep} />
 
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">

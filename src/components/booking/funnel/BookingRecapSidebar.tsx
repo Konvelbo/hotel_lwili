@@ -97,10 +97,47 @@ export function BookingRecapSidebar({
                       Hébergement ({quote.nights} nuit
                       {quote.nights > 1 ? 's' : ''})
                     </span>
-                    <span className="font-medium text-[#181513]">
+                    <span className="text-right font-medium text-[#181513]">
+                      {quote.eventDiscountXof > 0 &&
+                        quote.roomsBaseSubtotalXof > quote.roomsSubtotalXof && (
+                          <span className="mr-2 font-normal text-[#78716c] line-through">
+                            {formatXof(quote.roomsBaseSubtotalXof)}
+                          </span>
+                        )}
                       {formatXof(quote.roomsSubtotalXof)}
                     </span>
                   </div>
+
+                  {quote.eventDiscountXof > 0 && (
+                    <div className="flex items-baseline justify-between gap-3 py-3 text-[#047857] tabular-nums">
+                      <span>
+                        {quote.appliedEventLabel ?? 'Offre événementielle'}
+                      </span>
+                      <span className="shrink-0 font-semibold">
+                        − {formatXof(quote.eventDiscountXof)}
+                      </span>
+                    </div>
+                  )}
+
+                  {quote.eventSurchargeXof > 0 && (
+                    <div className="flex items-baseline justify-between gap-3 py-3 text-[#92400e] tabular-nums">
+                      <span>
+                        {quote.appliedEventLabel ?? 'Tarif événement'}
+                      </span>
+                      <span className="shrink-0 font-semibold">
+                        + {formatXof(quote.eventSurchargeXof)}
+                      </span>
+                    </div>
+                  )}
+
+                  {quote.promoDiscountXof > 0 && (
+                    <div className="flex items-baseline justify-between gap-3 py-3 text-[#047857] tabular-nums">
+                      <span>Code promo ({state.promoCode.trim()})</span>
+                      <span className="shrink-0 font-semibold">
+                        − {formatXof(quote.promoDiscountXof)}
+                      </span>
+                    </div>
+                  )}
 
                   {quote.longStayDiscountXof > 0 && (
                     <div className="flex items-baseline justify-between gap-3 py-3 text-[#047857] tabular-nums">
@@ -167,17 +204,28 @@ export function BookingRecapSidebar({
                               className="flex items-center justify-between text-[11px] text-[#57534e] tabular-nums"
                               key={night.date}
                             >
-                              <span>
-                                {formatReadableDate(night.date)}
-                                {night.isWeekend && (
-                                  <span className="ml-1.5 border border-amber-400/50 bg-amber-50 px-1.5 py-0.5 text-[11px] text-[#92400e]">
-                                    Week-end
-                                  </span>
-                                )}
-                              </span>
-                              <span className="font-medium text-[#181513]">
-                                {formatXof(night.priceXof)}
-                              </span>
+                                <span>
+                                  {formatReadableDate(night.date)}
+                                  {night.isWeekend && (
+                                    <span className="ml-1.5 border border-amber-400/50 bg-amber-50 px-1.5 py-0.5 text-[11px] text-[#92400e]">
+                                      Week-end
+                                    </span>
+                                  )}
+                                  {night.eventName && (
+                                    <span className="ml-1.5 border border-stone-200 bg-[#faf8f5] px-1.5 py-0.5 text-[11px] text-[#181513]">
+                                      {night.eventName}
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="font-medium text-[#181513]">
+                                  {night.basePriceXof !== undefined &&
+                                    night.basePriceXof > night.priceXof && (
+                                      <span className="mr-1.5 font-normal text-[#78716c] line-through">
+                                        {formatXof(night.basePriceXof)}
+                                      </span>
+                                    )}
+                                  {formatXof(night.priceXof)}
+                                </span>
                             </div>
                           ))}
                         </div>

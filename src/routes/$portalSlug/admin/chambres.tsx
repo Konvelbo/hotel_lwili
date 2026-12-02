@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import {
   BedDouble,
@@ -47,6 +47,7 @@ type RoomFilterKey =
   | 'hidden'
 
 function AdminRoomsPage() {
+  const { portalSlug } = Route.useParams()
   const store = useAdminStore()
   const todayIso = getTodayInOuagadougou()
   const isManager =
@@ -818,9 +819,28 @@ function AdminRoomsPage() {
         </div>
       )}
 
-      {/* ONGLET 2 : SAISONS TARIFAIRES */}
+      {/* ONGLET 2 : SAISONS TARIFAIRES (redirigé vers la nouvelle section Événements) */}
       {activeTab === 'seasons' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="space-y-6">
+          <div className="flex flex-col justify-between gap-4 border border-stone-200 bg-white p-5 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="font-serif text-lg font-normal text-[#181513]">
+                Nouvelle section dédiée : Événements &amp; offres tarifaires
+              </h2>
+              <p className="mt-1 text-xs text-[#57534e]">
+                Programmez désormais vos réductions (−% ou −FCFA), codes promo,
+                majorations de pics de demande et bandeaux vitrine depuis
+                l’onglet dédié Événements.
+              </p>
+            </div>
+            <Button asChild className="h-10 shrink-0" size="sm" variant="terracotta">
+              <Link params={{ portalSlug }} to="/$portalSlug/admin/evenements">
+                Ouvrir les Événements
+              </Link>
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="space-y-3 lg:col-span-7">
             <div className="border border-stone-200 bg-white">
               <div className="border-b border-stone-200 bg-[#faf8f5] px-5 py-3.5">
@@ -1003,6 +1023,7 @@ function AdminRoomsPage() {
               </form>
             </div>
           )}
+          </div>
         </div>
       )}
 

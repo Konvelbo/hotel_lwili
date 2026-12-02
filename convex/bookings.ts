@@ -124,7 +124,7 @@ export const createPublicBooking = mutation({
     const chosenRoom = freeRooms[0]
 
     // 2) Calcul tarifaire serveur complet en entiers XOF
-    const [seasons, rates, catalogExtras] = await Promise.all([
+    const [seasons, rates, catalogExtras, hotelPricingEvents] = await Promise.all([
       ctx.db
         .query('seasons')
         .withIndex('by_hotel', (q) => q.eq('hotelId', hotel._id))
@@ -137,6 +137,10 @@ export const createPublicBooking = mutation({
         .collect(),
       ctx.db
         .query('extrasCatalog')
+        .withIndex('by_hotel', (q) => q.eq('hotelId', hotel._id))
+        .collect(),
+      ctx.db
+        .query('pricingEvents')
         .withIndex('by_hotel', (q) => q.eq('hotelId', hotel._id))
         .collect(),
     ])
@@ -160,6 +164,7 @@ export const createPublicBooking = mutation({
       .filter((item): item is NonNullable<typeof item> => item !== null)
 
     let promoRule = null
+    let legacyPromoDoc = null
     if (args.promoCode && args.promoCode.trim()) {
       const normalizedCode = args.promoCode.trim().toUpperCase()
       const promoDoc = await ctx.db
@@ -173,6 +178,7 @@ export const createPublicBooking = mutation({
         promoDoc.isActive &&
         (promoDoc.maxUses === undefined || promoDoc.currentUses < promoDoc.maxUses)
       ) {
+        legacyPromoDoc = promoDoc
         promoRule = {
           code: promoDoc.code,
           discountType: promoDoc.discountType,
@@ -191,6 +197,7 @@ export const createPublicBooking = mutation({
       adults: args.adults,
       children: args.children,
       basePriceXof: roomType.basePriceXof,
+      roomTypeSlug: roomType.slug,
       seasons: seasons.map((s) => ({
         id: s._id,
         name: s.name,
@@ -206,6 +213,26 @@ export const createPublicBooking = mutation({
         longStayMinNights: r.longStayMinNights,
         longStayDiscountPct: r.longStayDiscountPct,
       })),
+      pricingEvents: hotelPricingEvents.map((ev) => ({
+        id: ev._id,
+        name: ev.name,
+        description: ev.description,
+        startDate: ev.startDate,
+        endDate: ev.endDate,
+        adjustmentKind: ev.adjustmentKind,
+        adjustmentValue: ev.adjustmentValue,
+        triggerMode: ev.triggerMode,
+        promoCode: ev.promoCode,
+        appliesToAllRooms: ev.appliesToAllRooms,
+        roomTypeSlugs: ev.roomTypeSlugs,
+        minNights: ev.minNights,
+        priority: ev.priority,
+        showOnVitrine: ev.showOnVitrine,
+        isActive: ev.isActive,
+        maxUses: ev.maxUses,
+        currentUses: ev.currentUses,
+      })),
+      enteredPromoCode: args.promoCode,
       extras: selectedExtras,
       promoCode: promoRule,
       touristTaxPerNightXof: hotel.touristTaxPerNightXof,
@@ -295,7 +322,10 @@ export const createPublicBooking = mutation({
             ? quote.depositRequiredXof
             : 0,
       amountPaidXof: 0,
-      promoCodeSnapshot: quote.promoApplied ? promoRule?.code : undefined,
+      promoCodeSnapshot:
+        quote.appliedEventCode ??
+        quote.appliedEventLabel ??
+        (quote.promoApplied ? promoRule?.code : undefined),
       pricingSnapshotJson: JSON.stringify(quote),
       cancellationPolicySnapshotJson: JSON.stringify({
         freeCancelHours: hotel.freeCancelHours,
@@ -339,6 +369,25 @@ export const createPublicBooking = mutation({
       bookingId,
       bookingRoomId,
     })
+
+    // 5b) Incrément atomique des compteurs d'utilisation d'événement / code promo
+    if (quote.appliedEventId) {
+      const appliedEventDoc = hotelPricingEvents.find(
+        (ev) => ev._id === quote.appliedEventId,
+      )
+      if (appliedEventDoc) {
+        await ctx.db.patch(appliedEventDoc._id, {
+          currentUses: appliedEventDoc.currentUses + 1,
+          totalDiscountGrantedXof:
+            appliedEventDoc.totalDiscountGrantedXof + quote.eventDiscountXof,
+          updatedAt: now,
+        })
+      }
+    } else if (quote.promoApplied && quote.promoDiscountXof > 0 && legacyPromoDoc) {
+      await ctx.db.patch(legacyPromoDoc._id, {
+        currentUses: legacyPromoDoc.currentUses + 1,
+      })
+    }
 
     // 6) Expiration automatique du verrou temporaire si paiement en ligne non reçu
     if (requiresOnlinePayment && holdExpiresAt) {

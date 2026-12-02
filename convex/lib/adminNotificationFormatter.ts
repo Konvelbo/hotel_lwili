@@ -1,6 +1,7 @@
 export type AdminNotificationRouteKey =
   | 'reservations'
   | 'messages'
+  | 'evenements'
   | 'paiements'
   | 'planning'
   | 'chambres'
@@ -474,6 +475,56 @@ export function formatAuditLogNotification(
         'Saison supprimée',
         joinParts([name, actor ? `par ${actor}` : '']),
         'chambres',
+      )
+    }
+
+    // ─── ÉVÉNEMENTS TARIFAIRES & PROMOTIONS ──────────────────────────────────
+    case 'create_pricing_event': {
+      const name = readString(after, 'name')
+      const badge = readString(after, 'badge')
+      const startDate = readString(after, 'startDate')
+      const endDate = readString(after, 'endDate')
+      return make(
+        'Événement programmé',
+        joinParts([
+          name,
+          badge,
+          startDate && endDate ? `${startDate} → ${endDate}` : '',
+        ]),
+        'evenements',
+      )
+    }
+
+    case 'update_pricing_event': {
+      const name = readString(after, 'name')
+      const badge = readString(after, 'badge')
+      return make(
+        'Événement mis à jour',
+        joinParts([name, badge, actor ? `par ${actor}` : '']),
+        'evenements',
+      )
+    }
+
+    case 'activate_pricing_event':
+    case 'pause_pricing_event': {
+      const name = readString(after, 'name')
+      const badge = readString(after, 'badge')
+      return make(
+        raw.action === 'activate_pricing_event'
+          ? 'Événement activé'
+          : 'Événement mis en pause',
+        joinParts([name, badge]),
+        'evenements',
+      )
+    }
+
+    case 'delete_pricing_event': {
+      const name = readString(before, 'name')
+      const badge = readString(before, 'badge')
+      return make(
+        'Événement supprimé',
+        joinParts([name, badge, actor ? `par ${actor}` : '']),
+        'evenements',
       )
     }
 

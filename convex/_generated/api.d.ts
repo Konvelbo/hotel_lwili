@@ -12,6 +12,7 @@ import type * as adminBookings from "../adminBookings.js";
 import type * as adminNotifications from "../adminNotifications.js";
 import type * as bookings from "../bookings.js";
 import type * as crons from "../crons.js";
+import type * as events from "../events.js";
 import type * as guestPortal from "../guestPortal.js";
 import type * as guests from "../guests.js";
 import type * as invoices from "../invoices.js";
@@ -52,6 +53,7 @@ declare const fullApi: ApiFromModules<{
   adminNotifications: typeof adminNotifications;
   bookings: typeof bookings;
   crons: typeof crons;
+  events: typeof events;
   guestPortal: typeof guestPortal;
   guests: typeof guests;
   invoices: typeof invoices;
