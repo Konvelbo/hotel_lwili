@@ -346,7 +346,7 @@ const Gallery4 = ({
                             "object-center group-hover:scale-105",
                             isTaken && "grayscale-[35%] brightness-[0.85]",
                           )}
-                          intervalMs={3200}
+                          intervalMs={5200}
                           paused={isDragging}
                           photos={
                             item.photos && item.photos.length > 0
@@ -354,8 +354,8 @@ const Gallery4 = ({
                               : [item.image]
                           }
                           showIndicators={false}
-                          staggerDelayMs={(index % 3) * 400}
-                          transitionMs={650}
+                          staggerDelayMs={(index % 4) * 650}
+                          transitionMs={1100}
                         />
                       </div>
 

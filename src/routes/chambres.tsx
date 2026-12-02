@@ -622,23 +622,24 @@ function ChambresPage() {
                 )}
               </div>
 
-              {/* Barre de conversion fixe en bas (toujours visible sur mobile et desktop) */}
-              <div className="flex shrink-0 items-center justify-between gap-3 border-t border-stone-200 bg-[#faf8f5] px-5 py-3.5 sm:px-7 sm:py-4">
+              {/* Barre de conversion fixe en bas (prix grand format très lisible + CTA) */}
+              <div className="flex shrink-0 items-center justify-between gap-4 border-t border-stone-200 bg-[#faf8f5] px-5 py-4 sm:px-7 sm:py-5">
                 <div className="min-w-0">
-                  <span className="block font-sans text-xs font-medium uppercase tracking-[0.08em] text-[#57534e]">
+                  <span className="block font-sans text-xs font-semibold uppercase tracking-[0.1em] text-[#57534e]">
                     Tarif direct hôtel
                   </span>
-                  <div className="whitespace-nowrap font-sans text-lg font-semibold tabular-nums text-[#181513]">
-                    {liveSelectedItem.priceLabel || 'Sur demande'}
+                  <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="whitespace-nowrap font-sans text-2xl font-bold tracking-[-0.02em] tabular-nums text-[#181513] sm:text-3xl">
+                      {liveSelectedItem.priceLabel || 'Sur demande'}
+                    </span>
                     {liveSelectedItem.unit && (
-                      <span className="text-xs font-normal text-[#57534e]">
-                        {' '}
+                      <span className="text-sm font-medium text-[#57534e]">
                         {liveSelectedItem.unit}
                       </span>
                     )}
                   </div>
                   {liveSelectedItem.priceEur && (
-                    <span className="font-sans text-xs font-medium tabular-nums text-[#57534e]">
+                    <span className="mt-0.5 block font-sans text-sm font-semibold tabular-nums text-[#b45309]">
                       {liveSelectedItem.priceEur}
                     </span>
                   )}

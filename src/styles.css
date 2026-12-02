@@ -333,6 +333,28 @@ body {
   }
 }
 
+@keyframes lwili-photo-dissolve-next {
+  from {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0) scale3d(1.035, 1.035, 1);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes lwili-photo-dissolve-prev {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0) scale3d(1.035, 1.035, 1);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
 /* ==========================================================================
    OSMO PARALLAX SCROLLING COMPONENT STYLES
    ========================================================================== */

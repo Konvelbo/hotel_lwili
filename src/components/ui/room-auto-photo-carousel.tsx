@@ -84,27 +84,12 @@ export function computeProgressSegments(
   }))
 }
 
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false)
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const sync = () => setReduced(mq.matches)
-    sync()
-    mq.addEventListener?.('change', sync)
-    return () => mq.removeEventListener?.('change', sync)
-  }, [])
-
-  return reduced
-}
-
 export interface RoomCardPhotoSlideshowProps {
   photos: readonly string[]
   alt: string
-  /** Durée d'affichage par photo (en ms) — synchronisée 1:1 avec l'animation des rectangles */
+  /** Durée d'affichage par photo (en ms) — synchronisée 1:1 avec l'animation des 3 rectangles */
   intervalMs?: number
-  /** Durée de la glisse GPU horizontale (en ms) — défaut 650 ms */
+  /** Durée du fondu velouté + micro-glisse GPU (en ms) — défaut 1350 ms */
   transitionMs?: number
   /** Léger décalage initial entre cartes voisines (en ms) */
   staggerDelayMs?: number
@@ -117,17 +102,19 @@ export interface RoomCardPhotoSlideshowProps {
 }
 
 /**
- * Diaporama fluide 60 FPS pour les cartes de chambre (/chambres, /, résultats, admin).
- * - Piste horizontale GPU (`translate3d`) sans flash gris ni conflit d'opacité.
- * - Remplace le compteur et la ligne de bordure par 3 petits rectangles architecturaux (0px)
- *   à progression animée GPU (`scaleX(0→1)`), synchronisée à la milliseconde via `onAnimationEnd`.
- * - Pause instantanée au survol, hors écran ou onglet masqué (reprend exactement où elle s'était arrêtée).
+ * Diaporama velouté 60 FPS pour les cartes de chambre (/chambres, /, résultats, admin).
+ * - Fondu cinématographique en 2 couches (l'image précédente reste 100 % opaque dessous,
+ *   la suivante se dissout dessus avec une micro-glisse de 16px + léger zoom retour en 1,35 s) :
+ *   zéro coupure verticale, zéro flash gris, zéro conflit d'opacité.
+ * - 3 petits rectangles architecturaux (0px) à progression animée GPU (`scaleX(0→1)`),
+ *   synchronisés à la milliseconde via `onAnimationEnd`.
+ * - Pause instantanée au survol, hors écran ou onglet masqué (reprend exactement où elle s'est arrêtée).
  */
 export function RoomCardPhotoSlideshow({
   photos,
   alt,
-  intervalMs = 3000,
-  transitionMs = 650,
+  intervalMs = 5400,
+  transitionMs = 1350,
   staggerDelayMs = 0,
   className,
   imageClassName,
@@ -142,6 +129,8 @@ export function RoomCardPhotoSlideshow({
   const photosKey = uniquePhotos.join('|')
   const total = uniquePhotos.length
   const [activeIndex, setActiveIndex] = useState(0)
+  const [previousIndex, setPreviousIndex] = useState<number | null>(null)
+  const [slideDir, setSlideDir] = useState<1 | -1>(1)
   const [cycleId, setCycleId] = useState(0)
   const [isInView, setIsInView] = useState(true)
   const [isHovered, setIsHovered] = useState(false)
@@ -149,15 +138,31 @@ export function RoomCardPhotoSlideshow({
   const [isReady, setIsReady] = useState(staggerDelayMs <= 0)
   const directionRef = useRef<1 | -1>(1)
   const containerRef = useRef<HTMLDivElement>(null)
-  const reducedMotion = usePrefersReducedMotion()
 
   useEffect(() => {
     setActiveIndex(0)
+    setPreviousIndex(null)
+    setSlideDir(1)
     setCycleId((c) => c + 1)
     directionRef.current = 1
   }, [photosKey])
 
-  // Léger décalage initial pour une respiration organique entre cartes voisines
+  // Précharge discrètement la photo suivante pour un fondu instantané sans latence réseau
+  useEffect(() => {
+    if (total <= 1 || typeof Image === 'undefined') return
+    const nextIdx = (activeIndex + 1) % total
+    const prevIdx = (activeIndex - 1 + total) % total
+    for (const idx of [nextIdx, prevIdx]) {
+      const url = uniquePhotos[idx]
+      if (url) {
+        const img = new Image()
+        img.decoding = 'async'
+        img.src = url
+      }
+    }
+  }, [activeIndex, total, uniquePhotos])
+
+  // Léger décalage initial pour une vague douce entre cartes voisines
   useEffect(() => {
     if (staggerDelayMs <= 0) {
       setIsReady(true)
@@ -198,7 +203,6 @@ export function RoomCardPhotoSlideshow({
     !isHovered &&
     isInView &&
     !isTabHidden &&
-    !reducedMotion &&
     intervalMs > 0
 
   const advanceNext = useCallback(() => {
@@ -208,6 +212,8 @@ export function RoomCardPhotoSlideshow({
         directionRef.current,
         total,
       )
+      setPreviousIndex(prev)
+      setSlideDir(nextIndex >= prev ? 1 : -1)
       directionRef.current = nextDirection
       return nextIndex
     })
@@ -222,6 +228,11 @@ export function RoomCardPhotoSlideshow({
   }, [isRunning, showIndicators, intervalMs, advanceNext, activeIndex, cycleId])
 
   const safeIndex = Math.min(activeIndex, total - 1)
+  const safePrevIndex =
+    previousIndex !== null && previousIndex !== safeIndex
+      ? Math.min(previousIndex, total - 1)
+      : null
+
   const segments = useMemo(
     () => computeProgressSegments(safeIndex, total),
     [safeIndex, total],
@@ -233,6 +244,7 @@ export function RoomCardPhotoSlideshow({
   ) => {
     e.preventDefault()
     e.stopPropagation()
+    if (targetIdx === safeIndex) return
     const nextDir: 1 | -1 =
       targetIdx === total - 1
         ? -1
@@ -241,6 +253,8 @@ export function RoomCardPhotoSlideshow({
           : targetIdx >= safeIndex
             ? 1
             : -1
+    setPreviousIndex(safeIndex)
+    setSlideDir(targetIdx >= safeIndex ? 1 : -1)
     directionRef.current = nextDir
     setActiveIndex(targetIdx)
     setCycleId((c) => c + 1)
@@ -252,40 +266,52 @@ export function RoomCardPhotoSlideshow({
         'relative h-full w-full overflow-hidden rounded-none bg-stone-900',
         className,
       )}
+      data-photo-slide-index={safeIndex}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       ref={containerRef}
     >
-      {/* Piste horizontale GPU ultra-fluide (aucun flash gris, aucun conflit d'opacité) */}
-      <div
-        className="flex h-full w-full will-change-transform"
-        data-photo-slide-index={safeIndex}
-        style={{
-          transform: `translate3d(-${safeIndex * 100}%, 0, 0)`,
-          transitionProperty: reducedMotion ? 'none' : 'transform',
-          transitionDuration: `${transitionMs}ms`,
-          transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
-        }}
-      >
-        {uniquePhotos.map((src, idx) => (
-          <div
-            className="relative h-full w-full shrink-0 overflow-hidden"
-            key={`${src}-${idx}`}
-          >
-            <img
-              alt={idx === 0 ? alt : `${alt} — vue ${idx + 1}`}
-              className={cn(
-                'pointer-events-none h-full w-full rounded-none object-cover transition-transform duration-500 ease-out',
-                imageClassName,
-              )}
-              decoding="async"
-              draggable={false}
-              loading={Math.abs(idx - safeIndex) <= 1 ? 'eager' : 'lazy'}
-              src={src}
-            />
-          </div>
-        ))}
-      </div>
+      {/* Couche socle (photo précédente 100 % opaque : zéro flash gris pendant le fondu) */}
+      {safePrevIndex !== null && (
+        <img
+          alt=""
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute inset-0 z-[1] h-full w-full rounded-none object-cover',
+            imageClassName,
+          )}
+          decoding="async"
+          draggable={false}
+          src={uniquePhotos[safePrevIndex]}
+        />
+      )}
+
+      {/* Couche active (dissolution soyeuse + micro-glisse GPU 16px) */}
+      <img
+        alt={safeIndex === 0 ? alt : `${alt} — vue ${safeIndex + 1}`}
+        className={cn(
+          'pointer-events-none absolute inset-0 z-[2] h-full w-full rounded-none object-cover will-change-[opacity,transform]',
+          imageClassName,
+        )}
+        decoding="async"
+        draggable={false}
+        key={`${uniquePhotos[safeIndex]}-${safeIndex}-${cycleId}`}
+        loading="eager"
+        src={uniquePhotos[safeIndex]}
+        style={
+          safePrevIndex !== null
+            ? {
+                animationName:
+                  slideDir === 1
+                    ? 'lwili-photo-dissolve-next'
+                    : 'lwili-photo-dissolve-prev',
+                animationDuration: `${transitionMs}ms`,
+                animationTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                animationFillMode: 'both',
+              }
+            : undefined
+        }
+      />
 
       {/* 3 petits rectangles architecturaux (0px) avec progression animée GPU */}
       {total > 1 && showIndicators && (
@@ -310,7 +336,7 @@ export function RoomCardPhotoSlideshow({
                 >
                   <span
                     className={cn(
-                      'relative block h-[3px] overflow-hidden rounded-none transition-[width,background-color] duration-300 ease-out',
+                      'relative block h-[3px] overflow-hidden rounded-none transition-[width,background-color] duration-500 ease-out',
                       isActive
                         ? 'w-11 bg-white/35'
                         : isCompleted
@@ -318,25 +344,20 @@ export function RoomCardPhotoSlideshow({
                           : 'w-6 bg-white/40 group-hover/seg:bg-white/75',
                     )}
                   >
-                    {isActive &&
-                      (reducedMotion ? (
-                        <span className="absolute inset-0 bg-[#fcd34d]" />
-                      ) : (
-                        <span
-                          className="absolute inset-0 origin-left bg-[#fcd34d] will-change-transform"
-                          key={`${safeIndex}-${cycleId}`}
-                          onAnimationEnd={advanceNext}
-                          style={{
-                            animationName: 'lwili-segment-fill',
-                            animationDuration: `${intervalMs}ms`,
-                            animationTimingFunction: 'linear',
-                            animationFillMode: 'forwards',
-                            animationPlayState: isRunning
-                              ? 'running'
-                              : 'paused',
-                          }}
-                        />
-                      ))}
+                    {isActive && (
+                      <span
+                        className="absolute inset-0 origin-left bg-[#fcd34d] will-change-transform"
+                        key={`${safeIndex}-${cycleId}`}
+                        onAnimationEnd={advanceNext}
+                        style={{
+                          animationName: 'lwili-segment-fill',
+                          animationDuration: `${intervalMs}ms`,
+                          animationTimingFunction: 'linear',
+                          animationFillMode: 'forwards',
+                          animationPlayState: isRunning ? 'running' : 'paused',
+                        }}
+                      />
+                    )}
                   </span>
                 </button>
               )
@@ -351,8 +372,10 @@ export function RoomCardPhotoSlideshow({
 export interface RoomModalPhotoCarouselProps {
   photos: readonly string[]
   title: string
-  /** Intervalle du défilement automatique aller-retour (en ms) — défaut 2800 ms */
+  /** Intervalle du défilement automatique aller-retour (en ms) — défaut 4800 ms */
   intervalMs?: number
+  /** Durée de la dissolution fluide (en ms) — défaut 1200 ms */
+  transitionMs?: number
   /** Image légèrement atténuée si la chambre est actuellement prise */
   dimmed?: boolean
   /** Éléments superposés optionnels (badge statut, bouton favori) */
@@ -361,7 +384,7 @@ export interface RoomModalPhotoCarouselProps {
 
 /**
  * Galerie photos interactive de la modale de détail d'une chambre :
- * - Glisse horizontale GPU 60 FPS en avancée et recul automatique (1 → 2 → … → N → N-1 → … → 1)
+ * - Dissolution veloutée + micro-glisse directionnelle en avancée et recul automatique (1 → 2 → … → N → N-1 → … → 1)
  * - Flèches Précédent / Suivant accessibles + raccourcis clavier ← / →
  * - Compteur discret (2 / N) + indicateur du sens + bande de miniatures illimitée avec centrage auto
  * - Pause automatique au survol de la photo et reprise fluide après clic manuel
@@ -369,7 +392,8 @@ export interface RoomModalPhotoCarouselProps {
 export function RoomModalPhotoCarousel({
   photos,
   title,
-  intervalMs = 2800,
+  intervalMs = 4800,
+  transitionMs = 1200,
   dimmed = false,
   overlay,
 }: RoomModalPhotoCarouselProps) {
@@ -380,31 +404,53 @@ export function RoomModalPhotoCarousel({
 
   const total = uniquePhotos.length
   const [activeIndex, setActiveIndex] = useState(0)
+  const [previousIndex, setPreviousIndex] = useState<number | null>(null)
   const [direction, setDirection] = useState<1 | -1>(1)
+  const [visualDir, setVisualDir] = useState<1 | -1>(1)
+  const [cycleId, setCycleId] = useState(0)
   const [isPaused, setIsPaused] = useState(false)
   const [interactionTick, setInteractionTick] = useState(0)
   const directionRef = useRef<1 | -1>(1)
   const thumbButtonRefs = useRef<Array<HTMLButtonElement | null>>([])
-  const reducedMotion = usePrefersReducedMotion()
 
   const photosKey = uniquePhotos.join('|')
 
   useEffect(() => {
     setActiveIndex(0)
+    setPreviousIndex(null)
     setDirection(1)
+    setVisualDir(1)
     directionRef.current = 1
+    setCycleId((c) => c + 1)
     setIsPaused(false)
   }, [photosKey, title])
+
+  // Précharge les photos voisines dans la modale
+  useEffect(() => {
+    if (total <= 1 || typeof Image === 'undefined') return
+    for (const offset of [-1, 1]) {
+      const idx = (activeIndex + offset + total) % total
+      const url = uniquePhotos[idx]
+      if (url) {
+        const img = new Image()
+        img.decoding = 'async'
+        img.src = url
+      }
+    }
+  }, [activeIndex, total, uniquePhotos])
 
   const handlePrev = useCallback(() => {
     if (total <= 1) return
     setActiveIndex((prev) => {
       const next = prev > 0 ? prev - 1 : total - 1
       const nextDir: 1 | -1 = next === 0 ? 1 : -1
+      setPreviousIndex(prev)
+      setVisualDir(-1)
       directionRef.current = nextDir
       setDirection(nextDir)
       return next
     })
+    setCycleId((c) => c + 1)
     setInteractionTick((t) => t + 1)
   }, [total])
 
@@ -413,30 +459,37 @@ export function RoomModalPhotoCarousel({
     setActiveIndex((prev) => {
       const next = prev < total - 1 ? prev + 1 : 0
       const nextDir: 1 | -1 = next === total - 1 ? -1 : 1
+      setPreviousIndex(prev)
+      setVisualDir(1)
       directionRef.current = nextDir
       setDirection(nextDir)
       return next
     })
+    setCycleId((c) => c + 1)
     setInteractionTick((t) => t + 1)
   }, [total])
 
   const handleSelectThumb = useCallback(
     (idx: number) => {
       setActiveIndex((prev) => {
+        if (idx === prev) return prev
         const nextDir: 1 | -1 =
           idx === total - 1 ? -1 : idx === 0 ? 1 : idx >= prev ? 1 : -1
+        setPreviousIndex(prev)
+        setVisualDir(idx >= prev ? 1 : -1)
         directionRef.current = nextDir
         setDirection(nextDir)
         return idx
       })
+      setCycleId((c) => c + 1)
       setInteractionTick((t) => t + 1)
     },
     [total],
   )
 
-  // Avancée et recul automatique (aller-retour fluide)
+  // Avancée et recul automatique (aller-retour velouté, toujours actif hors survol/onglet masqué)
   useEffect(() => {
-    if (total <= 1 || isPaused || reducedMotion || intervalMs <= 0) return
+    if (total <= 1 || isPaused || intervalMs <= 0) return
 
     const id = window.setInterval(() => {
       if (document.hidden) return
@@ -446,14 +499,17 @@ export function RoomModalPhotoCarousel({
           directionRef.current,
           total,
         )
+        setPreviousIndex(prev)
+        setVisualDir(nextIndex >= prev ? 1 : -1)
         directionRef.current = nextDirection
         setDirection(nextDirection)
         return nextIndex
       })
+      setCycleId((c) => c + 1)
     }, intervalMs)
 
     return () => window.clearInterval(id)
-  }, [total, isPaused, reducedMotion, intervalMs, interactionTick])
+  }, [total, isPaused, intervalMs, interactionTick])
 
   // Raccourcis clavier ← / → quand la modale est ouverte
   useEffect(() => {
@@ -471,56 +527,73 @@ export function RoomModalPhotoCarousel({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [total, handleNext, handlePrev])
 
-  // Centre la miniature active dans la bande scrollable (pratique dès qu'il y a 8, 15 ou 30 photos)
+  // Centre la miniature active dans la bande scrollable
   useEffect(() => {
     const btn = thumbButtonRefs.current[activeIndex]
     btn?.scrollIntoView({
-      behavior: reducedMotion ? 'auto' : 'smooth',
+      behavior: 'smooth',
       inline: 'center',
       block: 'nearest',
     })
-  }, [activeIndex, reducedMotion])
+  }, [activeIndex])
 
   const safeIndex = Math.min(activeIndex, total - 1)
+  const safePrevIndex =
+    previousIndex !== null && previousIndex !== safeIndex
+      ? Math.min(previousIndex, total - 1)
+      : null
 
   return (
     <div className="relative flex h-full flex-col bg-stone-950">
       <div
         className="relative h-[220px] shrink-0 overflow-hidden bg-stone-900 sm:h-[260px] md:h-auto md:min-h-[380px] md:flex-1"
+        data-modal-slide-index={safeIndex}
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
       >
-        <div
-          className="flex h-full w-full will-change-transform"
-          style={{
-            transform: `translate3d(-${safeIndex * 100}%, 0, 0)`,
-            transitionProperty: reducedMotion ? 'none' : 'transform',
-            transitionDuration: '600ms',
-            transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
-          }}
-        >
-          {uniquePhotos.map((src, idx) => (
-            <div
-              className="relative h-full w-full shrink-0 overflow-hidden"
-              key={`${src}-${idx}`}
-            >
-              <img
-                alt={`${title} — photo ${idx + 1}`}
-                className={cn(
-                  'h-full w-full rounded-none object-cover',
-                  dimmed && 'grayscale-[35%] brightness-[0.88]',
-                )}
-                decoding="async"
-                loading={Math.abs(idx - safeIndex) <= 1 ? 'eager' : 'lazy'}
-                src={src}
-              />
-            </div>
-          ))}
-        </div>
+        {/* Couche socle opaque */}
+        {safePrevIndex !== null && (
+          <img
+            alt=""
+            aria-hidden="true"
+            className={cn(
+              'pointer-events-none absolute inset-0 z-[1] h-full w-full rounded-none object-cover',
+              dimmed && 'grayscale-[35%] brightness-[0.88]',
+            )}
+            decoding="async"
+            src={uniquePhotos[safePrevIndex]}
+          />
+        )}
+
+        {/* Couche active en dissolution veloutée directionnelle */}
+        <img
+          alt={`${title} — photo ${safeIndex + 1}`}
+          className={cn(
+            'pointer-events-none absolute inset-0 z-[2] h-full w-full rounded-none object-cover will-change-[opacity,transform]',
+            dimmed && 'grayscale-[35%] brightness-[0.88]',
+          )}
+          decoding="async"
+          key={`${uniquePhotos[safeIndex]}-${safeIndex}-${cycleId}`}
+          loading="eager"
+          src={uniquePhotos[safeIndex]}
+          style={
+            safePrevIndex !== null
+              ? {
+                  animationName:
+                    visualDir === 1
+                      ? 'lwili-photo-dissolve-next'
+                      : 'lwili-photo-dissolve-prev',
+                  animationDuration: `${transitionMs}ms`,
+                  animationTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                  animationFillMode: 'both',
+                }
+              : undefined
+          }
+        />
 
         {overlay}
 
-        {/* Flèches Précédent / Suivant accessibles + compteur discret */}
+        {/* Flèches Précédent / Suivant accessibles + compteur & sens Auto */}
         {total > 1 && (
           <>
             <button
@@ -551,23 +624,21 @@ export function RoomModalPhotoCarousel({
               <span>
                 {safeIndex + 1} / {total}
               </span>
-              {!reducedMotion && (
-                <span className="inline-flex items-center gap-1 border-l border-white/20 pl-2 text-xs uppercase tracking-[0.06em] text-amber-300">
-                  {isPaused ? (
-                    'Pause'
-                  ) : direction === 1 ? (
-                    <>
-                      <span>Auto</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </>
-                  ) : (
-                    <>
-                      <ArrowLeft className="h-3.5 w-3.5" />
-                      <span>Auto</span>
-                    </>
-                  )}
-                </span>
-              )}
+              <span className="inline-flex items-center gap-1 border-l border-white/20 pl-2 text-xs uppercase tracking-[0.06em] text-amber-300">
+                {isPaused ? (
+                  'Pause'
+                ) : direction === 1 ? (
+                  <>
+                    <span>Auto</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </>
+                ) : (
+                  <>
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>Auto</span>
+                  </>
+                )}
+              </span>
             </div>
           </>
         )}
@@ -584,7 +655,7 @@ export function RoomModalPhotoCarousel({
               aria-current={idx === safeIndex ? 'true' : undefined}
               aria-label={`Afficher la photo ${idx + 1} sur ${total}`}
               className={cn(
-                'h-12 w-16 shrink-0 cursor-pointer overflow-hidden rounded-none border transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400',
+                'h-12 w-16 shrink-0 cursor-pointer overflow-hidden rounded-none border transition-all duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400',
                 idx === safeIndex
                   ? 'border-amber-400 opacity-100 ring-1 ring-amber-400'
                   : 'border-white/20 opacity-60 hover:opacity-100',

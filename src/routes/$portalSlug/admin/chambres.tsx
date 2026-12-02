@@ -593,9 +593,10 @@ function AdminRoomsPage() {
                         imageClassName={cn(
                           !card.isPublished && 'grayscale-[40%] brightness-[0.82]',
                         )}
-                        intervalMs={3600}
+                        intervalMs={5500}
                         photos={card.photos}
-                        staggerDelayMs={(idx % 3) * 400}
+                        staggerDelayMs={(idx % 4) * 650}
+                        transitionMs={1100}
                       />
 
                       <span

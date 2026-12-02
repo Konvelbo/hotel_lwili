@@ -553,11 +553,11 @@ export const ExperienceCard = React.memo(({
             "group-hover:scale-105",
             isTaken && "grayscale-[35%] brightness-[0.88]",
           )}
-          intervalMs={3000}
+          intervalMs={5400}
           paused={pausePhotoAuto}
           photos={cardPhotos}
-          staggerDelayMs={(cardIndex % 3) * 350}
-          transitionMs={650}
+          staggerDelayMs={(cardIndex % 4) * 700}
+          transitionMs={1350}
         />
 
         {/* Bouton Favori (cible tactile 40px, 0px border-radius strict) */}
@@ -827,15 +827,10 @@ export const ExperienceSection = ({
       }
       return;
     }
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
 
-    const GLIDE_DURATION_MS = 1200; // glisse fluide de 1,2 seconde
-    const DWELL_BETWEEN_GLIDES_MS = 1400; // courte pause de lecture avant la chambre suivante
+    const GLIDE_DURATION_MS = 1200; // glisse fluide de 1,2 seconde entre deux chambres
+    const INITIAL_DELAY_MS = 1800; // délai initial calme avant le premier glissement
+    const DWELL_BETWEEN_GLIDES_MS = 3200; // temps de lecture posé entre deux glissements
 
     let timeoutId: number | null = null;
     let cancelled = false;
@@ -902,8 +897,11 @@ export const ExperienceSection = ({
           }
 
           const progress = Math.min(1, (now - startedAt) / GLIDE_DURATION_MS);
-          // Courbe sinusoïdale douce (accélération et décélération imperceptibles)
-          const eased = 0.5 - Math.cos(Math.PI * progress) / 2;
+          // Courbe cubique douce (démarrage et arrêt feutrés sans à-coup)
+          const eased =
+            progress < 0.5
+              ? 4 * progress * progress * progress
+              : 1 - Math.pow(-2 * progress + 2, 3) / 2;
           scrollContainer.current.scrollLeft = startLeft + distance * eased;
 
           if (progress < 1) {
@@ -923,7 +921,7 @@ export const ExperienceSection = ({
       }, delayMs);
     };
 
-    scheduleNextGlide(1200);
+    scheduleNextGlide(INITIAL_DELAY_MS);
 
     return () => {
       cancelled = true;
