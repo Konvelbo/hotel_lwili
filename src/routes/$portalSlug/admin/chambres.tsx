@@ -652,7 +652,10 @@ function AdminRoomsPage() {
                             {formatXof(room.basePriceXof)}
                           </span>
                           <span className="block text-[11px] tabular-nums text-[#57534e]">
-                            / nuit · WE {formatXof(room.weekendPriceXof)}
+                            / nuit
+                            {room.weekendPriceXof !== room.basePriceXof
+                              ? ` · WE ${formatXof(room.weekendPriceXof)}`
+                              : ''}
                           </span>
                         </div>
                       </div>

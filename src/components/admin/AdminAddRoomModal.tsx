@@ -6,6 +6,8 @@ import {
   ImagePlus,
   Loader2,
   Plus,
+  SlidersHorizontal,
+  Sparkles,
   Star,
   Trash2,
   Upload,
@@ -36,6 +38,8 @@ interface DraftPhoto {
   isCover: boolean
   uploading?: boolean
 }
+
+type ModalSection = 'info' | 'amenities'
 
 /**
  * Redimensionne et compresse une image locale (max 1600px, WebP) avant envoi
@@ -95,6 +99,7 @@ export function AdminAddRoomModal({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const objectUrlsRef = useRef<string[]>([])
 
+  const [activeSection, setActiveSection] = useState<ModalSection>('info')
   const [nameFr, setNameFr] = useState('')
   const [floor, setFloor] = useState('Jardin')
   const [category, setCategory] = useState<'signature' | 'patrimoine'>('signature')
@@ -104,7 +109,8 @@ export function AdminAddRoomModal({
   const [maxAdults, setMaxAdults] = useState(2)
   const [maxChildren, setMaxChildren] = useState(1)
   const [weekdayPriceXof, setWeekdayPriceXof] = useState(45000)
-  const [weekendPriceXof, setWeekendPriceXof] = useState(50000)
+  const [hasCustomWeekendRate, setHasCustomWeekendRate] = useState(false)
+  const [weekendPriceXof, setWeekendPriceXof] = useState<string>('')
   const [breakfastIncluded, setBreakfastIncluded] = useState(true)
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([
     ...DEFAULT_NEW_ROOM_AMENITIES,
@@ -131,8 +137,19 @@ export function AdminAddRoomModal({
     }
     setError(null)
     setCustomAmenity('')
+    setActiveSection('info')
 
     if (editingRoomType) {
+      const basePrice =
+        editingRoomType.basePriceXof ??
+        editingPhysicalRoom?.basePriceXof ??
+        45000
+      const resolvedWeekend =
+        editingRoomType.weekendPriceXof ??
+        editingPhysicalRoom?.weekendPriceXof ??
+        basePrice
+      const differs = resolvedWeekend !== basePrice
+
       setNameFr(editingRoomType.nameFr)
       setFloor(editingPhysicalRoom?.floor ?? 'Jardin')
       setCategory(
@@ -146,17 +163,9 @@ export function AdminAddRoomModal({
       setAreaSqm(editingRoomType.areaSqm ?? 30)
       setMaxAdults(editingRoomType.maxAdults ?? 2)
       setMaxChildren(editingRoomType.maxChildren ?? 0)
-      setWeekdayPriceXof(
-        editingRoomType.basePriceXof ??
-          editingPhysicalRoom?.basePriceXof ??
-          45000,
-      )
-      setWeekendPriceXof(
-        editingRoomType.weekendPriceXof ??
-          editingPhysicalRoom?.weekendPriceXof ??
-          editingRoomType.basePriceXof ??
-          50000,
-      )
+      setWeekdayPriceXof(basePrice)
+      setHasCustomWeekendRate(differs)
+      setWeekendPriceXof(differs ? String(resolvedWeekend) : '')
       setBreakfastIncluded(editingRoomType.breakfastIncluded ?? true)
       setSelectedAmenities(
         normalizeRoomAmenities(editingRoomType.amenityCodes ?? []),
@@ -182,7 +191,8 @@ export function AdminAddRoomModal({
       setMaxAdults(2)
       setMaxChildren(1)
       setWeekdayPriceXof(45000)
-      setWeekendPriceXof(50000)
+      setHasCustomWeekendRate(false)
+      setWeekendPriceXof('')
       setBreakfastIncluded(true)
       setSelectedAmenities([...DEFAULT_NEW_ROOM_AMENITIES])
       setIsPublished(true)
@@ -367,16 +377,19 @@ export function AdminAddRoomModal({
     setError(null)
 
     if (isUploadingAny) {
+      setActiveSection('info')
       setError(
         `Patientez pendant l’envoi de ${uploadingCount} photo${uploadingCount > 1 ? 's' : ''}…`,
       )
       return
     }
     if (nameFr.trim().length < 2) {
+      setActiveSection('info')
       setError('Saisissez un nom clair pour la chambre (ex. Bungalow n°4).')
       return
     }
     if (descriptionFr.trim().length < 10) {
+      setActiveSection('info')
       setError(
         'Ajoutez une courte description présentée au client (au moins 10 caractères).',
       )
@@ -393,9 +406,20 @@ export function AdminAddRoomModal({
       }))
 
     if (!isEditing && photoPayloads.length === 0) {
+      setActiveSection('info')
       setError('Ajoutez au moins une photo de cette chambre.')
       return
     }
+
+    const resolvedWeekdayPrice = Math.max(5000, Number(weekdayPriceXof) || 40000)
+    const parsedWeekend = Number(weekendPriceXof)
+    const resolvedWeekendPrice =
+      hasCustomWeekendRate &&
+      weekendPriceXof.trim() !== '' &&
+      Number.isFinite(parsedWeekend) &&
+      parsedWeekend >= 5000
+        ? Math.round(parsedWeekend)
+        : resolvedWeekdayPrice
 
     const cleanFloor = floor.trim() || 'Jardin'
     const autoSubtitle = `${category === 'signature' ? 'Pavillon / Suite' : 'Chambre'} · ${cleanFloor}`
@@ -417,8 +441,8 @@ export function AdminAddRoomModal({
           maxAdults: Math.max(1, Number(maxAdults) || 2),
           maxChildren: Math.max(0, Number(maxChildren) || 0),
           maxOccupancy: computedMaxOccupancy,
-          weekdayPriceXof: Math.max(5000, Number(weekdayPriceXof) || 40000),
-          weekendPriceXof: Math.max(5000, Number(weekendPriceXof) || 45000),
+          weekdayPriceXof: resolvedWeekdayPrice,
+          weekendPriceXof: resolvedWeekendPrice,
           breakfastIncluded,
           amenityCodes: selectedAmenities,
           isPublished,
@@ -438,8 +462,8 @@ export function AdminAddRoomModal({
           maxAdults: Math.max(1, Number(maxAdults) || 2),
           maxChildren: Math.max(0, Number(maxChildren) || 0),
           maxOccupancy: computedMaxOccupancy,
-          weekdayPriceXof: Math.max(5000, Number(weekdayPriceXof) || 40000),
-          weekendPriceXof: Math.max(5000, Number(weekendPriceXof) || 45000),
+          weekdayPriceXof: resolvedWeekdayPrice,
+          weekendPriceXof: resolvedWeekendPrice,
           breakfastIncluded,
           amenityCodes: selectedAmenities,
           isPublished,
@@ -475,7 +499,7 @@ export function AdminAddRoomModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* En-tête */}
-        <div className="flex items-start justify-between gap-4 border-b border-stone-200 bg-[#141210] px-6 py-4 text-white">
+        <div className="flex items-start justify-between gap-4 border-b border-white/10 bg-[#141210] px-6 py-4 text-white">
           <div className="min-w-0">
             <h2 className="font-serif text-xl font-normal text-white sm:text-2xl">
               {isEditing
@@ -498,6 +522,50 @@ export function AdminAddRoomModal({
           </button>
         </div>
 
+        {/* Navigation en 2 sections distinctes */}
+        <div
+          className="grid grid-cols-2 border-b border-stone-200 bg-[#faf8f5]"
+          role="tablist"
+        >
+          <button
+            aria-selected={activeSection === 'info'}
+            className={cn(
+              'flex h-12 cursor-pointer items-center justify-center gap-2 border-b-2 px-4 text-xs font-semibold uppercase tracking-[0.09em] transition-colors',
+              activeSection === 'info'
+                ? 'border-[#b45309] bg-white text-[#181513]'
+                : 'border-transparent text-[#57534e] hover:bg-white/60 hover:text-[#181513]',
+            )}
+            onClick={() => setActiveSection('info')}
+            role="tab"
+            type="button"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-[#b45309]" />
+            <span>1. Informations &amp; photos</span>
+            <span className="border border-stone-300 bg-[#faf8f5] px-1.5 py-0.5 text-[10.5px] tabular-nums text-[#181513]">
+              {photos.length}
+            </span>
+          </button>
+
+          <button
+            aria-selected={activeSection === 'amenities'}
+            className={cn(
+              'flex h-12 cursor-pointer items-center justify-center gap-2 border-b-2 border-l border-l-stone-200 px-4 text-xs font-semibold uppercase tracking-[0.09em] transition-colors',
+              activeSection === 'amenities'
+                ? 'border-[#b45309] bg-white text-[#181513]'
+                : 'border-transparent text-[#57534e] hover:bg-white/60 hover:text-[#181513]',
+            )}
+            onClick={() => setActiveSection('amenities')}
+            role="tab"
+            type="button"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#b45309]" />
+            <span>2. Équipements inclus</span>
+            <span className="border border-stone-300 bg-[#faf8f5] px-1.5 py-0.5 text-[10.5px] tabular-nums text-[#181513]">
+              {selectedAmenities.length}
+            </span>
+          </button>
+        </div>
+
         {/* Corps scrollable */}
         <form
           className="flex-1 space-y-6 overflow-y-auto px-6 py-5"
@@ -510,495 +578,550 @@ export function AdminAddRoomModal({
             </div>
           )}
 
-          {/* 1. Nom, Emplacement & Section vitrine */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-            <div className="sm:col-span-7">
-              <label
-                className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
-                htmlFor="room-name"
-              >
-                Nom de la chambre *
-              </label>
-              <input
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
-                id="room-name"
-                onChange={(e) => setNameFr(e.target.value)}
-                placeholder="Ex : Bungalow n°4, Suite n°3, Chambre n°4"
-                required
-                type="text"
-                value={nameFr}
-              />
-            </div>
-
-            <div className="sm:col-span-5">
-              <label
-                className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
-                htmlFor="room-floor"
-              >
-                Emplacement
-              </label>
-              <input
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
-                id="room-floor"
-                onChange={(e) => setFloor(e.target.value)}
-                placeholder="Ex : Jardin, Patio, Piscine, RDC"
-                type="text"
-                value={floor}
-              />
-            </div>
-
-            <div className="sm:col-span-12">
-              <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]">
-                Rangée d’affichage sur la page Chambres
-              </span>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  className={cn(
-                    'h-11 cursor-pointer rounded-none border px-3 text-xs font-semibold uppercase tracking-[0.08em] transition-colors',
-                    category === 'signature'
-                      ? 'border-[#181513] bg-[#181513] text-white'
-                      : 'border-stone-300 bg-[#faf8f5] text-[#57534e] hover:border-[#181513]',
-                  )}
-                  onClick={() => setCategory('signature')}
-                  type="button"
-                >
-                  Bungalows &amp; Suites
-                </button>
-                <button
-                  className={cn(
-                    'h-11 cursor-pointer rounded-none border px-3 text-xs font-semibold uppercase tracking-[0.08em] transition-colors',
-                    category === 'patrimoine'
-                      ? 'border-[#181513] bg-[#181513] text-white'
-                      : 'border-stone-300 bg-[#faf8f5] text-[#57534e] hover:border-[#181513]',
-                  )}
-                  onClick={() => setCategory('patrimoine')}
-                  type="button"
-                >
-                  Chambres
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* 2. Tarifs, Capacité & Literie */}
-          <div className="grid grid-cols-2 gap-4 border-t border-stone-200 pt-5 sm:grid-cols-4">
-            <div>
-              <label
-                className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
-                htmlFor="room-weekday-price"
-              >
-                Prix / nuit (FCFA) *
-              </label>
-              <input
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm font-semibold tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
-                id="room-weekday-price"
-                min={5000}
-                onChange={(e) => setWeekdayPriceXof(Number(e.target.value))}
-                required
-                step={1000}
-                type="number"
-                value={weekdayPriceXof}
-              />
-            </div>
-
-            <div>
-              <label
-                className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
-                htmlFor="room-weekend-price"
-              >
-                Week-end (FCFA) *
-              </label>
-              <input
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm font-semibold tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
-                id="room-weekend-price"
-                min={5000}
-                onChange={(e) => setWeekendPriceXof(Number(e.target.value))}
-                required
-                step={1000}
-                type="number"
-                value={weekendPriceXof}
-              />
-            </div>
-
-            <div>
-              <label
-                className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
-                htmlFor="room-adults"
-              >
-                Adultes max
-              </label>
-              <input
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
-                id="room-adults"
-                max={10}
-                min={1}
-                onChange={(e) =>
-                  setMaxAdults(Math.max(1, Number(e.target.value)))
-                }
-                type="number"
-                value={maxAdults}
-              />
-            </div>
-
-            <div>
-              <label
-                className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
-                htmlFor="room-children"
-              >
-                Enfants max
-              </label>
-              <input
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
-                id="room-children"
-                max={6}
-                min={0}
-                onChange={(e) =>
-                  setMaxChildren(Math.max(0, Number(e.target.value)))
-                }
-                type="number"
-                value={maxChildren}
-              />
-            </div>
-
-            <div className="col-span-2 sm:col-span-3">
-              <label
-                className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
-                htmlFor="room-bed"
-              >
-                Literie
-              </label>
-              <input
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
-                id="room-bed"
-                onChange={(e) => setBedConfigFr(e.target.value)}
-                placeholder="Ex : 1 Lit Queen Size + moustiquaire"
-                type="text"
-                value={bedConfigFr}
-              />
-            </div>
-
-            <div className="col-span-2 sm:col-span-1">
-              <label
-                className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
-                htmlFor="room-area"
-              >
-                Surface (m²)
-              </label>
-              <input
-                className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
-                id="room-area"
-                max={250}
-                min={10}
-                onChange={(e) => setAreaSqm(Number(e.target.value))}
-                type="number"
-                value={areaSqm}
-              />
-            </div>
-          </div>
-
-          {/* 3. Description client */}
-          <div className="border-t border-stone-200 pt-5">
-            <label
-              className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
-              htmlFor="room-description"
-            >
-              Description présentée au client *
-            </label>
-            <textarea
-              className="min-h-[92px] w-full rounded-none border border-stone-300 bg-[#faf8f5] p-3 text-sm leading-relaxed text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
-              id="room-description"
-              onChange={(e) => setDescriptionFr(e.target.value)}
-              placeholder="Décrivez l’ambiance, la vue, le calme, la salle de bain et les points forts de cette chambre…"
-              required
-              value={descriptionFr}
-            />
-          </div>
-
-          {/* 4. Équipements inclus organisés par thèmes */}
-          <div className="space-y-4 border-t border-stone-200 pt-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#181513]">
-                Équipements inclus dans cette chambre
-              </span>
-              <span className="text-xs font-medium tabular-nums text-[#57534e]">
-                {selectedAmenities.length} sélectionné
-                {selectedAmenities.length > 1 ? 's' : ''}
-              </span>
-            </div>
-
-            <div className="space-y-4">
-              {ROOM_AMENITY_GROUPS.map((group) => (
-                <div
-                  className="border border-stone-200 bg-[#faf8f5]/70 p-3.5"
-                  key={group.id}
-                >
-                  <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]">
-                    {group.label}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {group.items.map((label) => {
-                      const active = selectedAmenities.some(
-                        (a) => a.toLowerCase() === label.toLowerCase(),
-                      )
-                      return (
-                        <button
-                          className={cn(
-                            'inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-none border px-3 py-1.5 text-xs transition-colors',
-                            active
-                              ? 'border-[#181513] bg-[#181513] font-medium text-white'
-                              : 'border-stone-300 bg-white text-[#181513] hover:border-[#181513]',
-                          )}
-                          key={label}
-                          onClick={() => toggleAmenity(label)}
-                          type="button"
-                        >
-                          {active && (
-                            <Check className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                          )}
-                          <span>{label}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
+          {/* ============================================================== */}
+          {/* SECTION 1 : INFORMATIONS DE LA CHAMBRE & PHOTOS                */}
+          {/* ============================================================== */}
+          {activeSection === 'info' && (
+            <div className="space-y-6">
+              {/* Identité, Emplacement & Rangée */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+                <div className="sm:col-span-7">
+                  <label
+                    className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
+                    htmlFor="room-name"
+                  >
+                    Nom de la chambre *
+                  </label>
+                  <input
+                    className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                    id="room-name"
+                    onChange={(e) => setNameFr(e.target.value)}
+                    placeholder="Ex : Bungalow n°4, Suite n°3, Chambre n°4"
+                    required
+                    type="text"
+                    value={nameFr}
+                  />
                 </div>
-              ))}
-            </div>
 
-            {customSelectedAmenities.length > 0 && (
-              <div className="border border-stone-200 bg-white p-3.5">
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]">
-                  Équipements personnalisés ajoutés
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {customSelectedAmenities.map((label) => (
+                <div className="sm:col-span-5">
+                  <label
+                    className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
+                    htmlFor="room-floor"
+                  >
+                    Emplacement
+                  </label>
+                  <input
+                    className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                    id="room-floor"
+                    onChange={(e) => setFloor(e.target.value)}
+                    placeholder="Ex : Jardin, Patio, Piscine, RDC"
+                    type="text"
+                    value={floor}
+                  />
+                </div>
+
+                <div className="sm:col-span-12">
+                  <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]">
+                    Rangée d’affichage sur la page Chambres
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
                     <button
-                      className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-none border border-[#181513] bg-[#181513] px-3 py-1.5 text-xs font-medium text-white"
-                      key={label}
-                      onClick={() => toggleAmenity(label)}
-                      title="Cliquer pour retirer"
+                      className={cn(
+                        'h-11 cursor-pointer rounded-none border px-3 text-xs font-semibold uppercase tracking-[0.08em] transition-colors',
+                        category === 'signature'
+                          ? 'border-[#181513] bg-[#181513] text-white'
+                          : 'border-stone-300 bg-[#faf8f5] text-[#57534e] hover:border-[#181513]',
+                      )}
+                      onClick={() => setCategory('signature')}
                       type="button"
                     >
-                      <Check className="h-3.5 w-3.5 text-amber-400" />
-                      <span>{label}</span>
-                      <X className="ml-0.5 h-3 w-3 text-stone-300" />
+                      Bungalows &amp; Suites
                     </button>
-                  ))}
+                    <button
+                      className={cn(
+                        'h-11 cursor-pointer rounded-none border px-3 text-xs font-semibold uppercase tracking-[0.08em] transition-colors',
+                        category === 'patrimoine'
+                          ? 'border-[#181513] bg-[#181513] text-white'
+                          : 'border-stone-300 bg-[#faf8f5] text-[#57534e] hover:border-[#181513]',
+                      )}
+                      onClick={() => setCategory('patrimoine')}
+                      type="button"
+                    >
+                      Chambres
+                    </button>
+                  </div>
                 </div>
               </div>
-            )}
 
-            <div className="flex gap-2">
-              <input
-                className="h-11 flex-1 rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-xs text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
-                onChange={(e) => setCustomAmenity(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    handleAddCustomAmenity()
-                  }
-                }}
-                placeholder="Ajouter un autre équipement (ex : Jacuzzi, Cuisine équipée, Machine Nespresso…)"
-                type="text"
-                value={customAmenity}
-              />
-              <Button
-                className="h-11 shrink-0"
-                onClick={handleAddCustomAmenity}
-                type="button"
-                variant="outline"
-              >
-                <Plus className="mr-1 h-4 w-4" />
-                <span>Ajouter</span>
-              </Button>
-            </div>
-          </div>
+              {/* Tarif & Capacité (tarif week-end facultatif) */}
+              <div className="space-y-4 border-t border-stone-200 pt-5">
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                  <div className="col-span-2 sm:col-span-1">
+                    <label
+                      className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                      htmlFor="room-weekday-price"
+                    >
+                      Prix / nuit (FCFA) *
+                    </label>
+                    <input
+                      className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm font-semibold tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                      id="room-weekday-price"
+                      min={5000}
+                      onChange={(e) => setWeekdayPriceXof(Number(e.target.value))}
+                      required
+                      step={1000}
+                      type="number"
+                      value={weekdayPriceXof}
+                    />
+                  </div>
 
-          {/* 5. Galerie photos ILLIMITÉE propre à cette chambre */}
-          <div className="space-y-3 border-t border-stone-200 pt-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <span className="block text-xs font-semibold uppercase tracking-[0.12em] text-[#181513]">
-                  Photos propres à cette chambre *
-                </span>
-                <p className="mt-0.5 text-xs text-[#57534e]">
-                  Ajoutez autant de photos que vous souhaitez (sans limite) —
-                  elles défileront automatiquement sur le site.
-                </p>
-              </div>
-              <span className="border border-stone-300 bg-[#faf8f5] px-2.5 py-1 text-xs font-semibold tabular-nums text-[#181513]">
-                {photos.length} photo{photos.length > 1 ? 's' : ''}
-              </span>
-            </div>
+                  <div>
+                    <label
+                      className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                      htmlFor="room-adults"
+                    >
+                      Adultes max
+                    </label>
+                    <input
+                      className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                      id="room-adults"
+                      max={10}
+                      min={1}
+                      onChange={(e) =>
+                        setMaxAdults(Math.max(1, Number(e.target.value)))
+                      }
+                      type="number"
+                      value={maxAdults}
+                    />
+                  </div>
 
-            <input
-              accept="image/*"
-              className="hidden"
-              multiple
-              onChange={(e) => {
-                void handleFilesSelected(e.target.files)
-                e.target.value = ''
-              }}
-              ref={fileInputRef}
-              type="file"
-            />
+                  <div>
+                    <label
+                      className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                      htmlFor="room-children"
+                    >
+                      Enfants max
+                    </label>
+                    <input
+                      className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                      id="room-children"
+                      max={6}
+                      min={0}
+                      onChange={(e) =>
+                        setMaxChildren(Math.max(0, Number(e.target.value)))
+                      }
+                      type="number"
+                      value={maxChildren}
+                    />
+                  </div>
+                </div>
 
-            <div
-              className={cn(
-                'flex flex-col items-center justify-center gap-2 border-2 border-dashed px-4 py-6 text-center transition-colors',
-                isDraggingFiles
-                  ? 'border-[#b45309] bg-amber-50/70'
-                  : 'border-stone-300 bg-[#faf8f5] hover:border-stone-500',
-              )}
-              onDragLeave={() => setIsDraggingFiles(false)}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setIsDraggingFiles(true)
-              }}
-              onDrop={(e) => {
-                e.preventDefault()
-                setIsDraggingFiles(false)
-                void handleFilesSelected(e.dataTransfer.files)
-              }}
-            >
-              <Upload className="h-5 w-5 text-[#b45309]" />
-              <p className="text-xs font-medium text-[#181513]">
-                Glissez vos photos ici ou sélectionnez plusieurs fichiers à la
-                suite
-              </p>
-              <p className="text-[11px] text-[#57534e]">
-                JPG, PNG ou WebP · Compression automatique · Nombre de photos
-                illimité
-              </p>
-              <Button
-                className="mt-1 h-10"
-                onClick={() => fileInputRef.current?.click()}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                <ImagePlus className="mr-1.5 h-4 w-4 text-[#b45309]" />
-                <span>
-                  {photos.length > 0
-                    ? 'Ajouter encore des photos'
-                    : 'Choisir des photos'}
-                </span>
-              </Button>
-            </div>
-
-            {photos.length > 0 && (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-                {photos.map((photo, idx) => (
-                  <div
-                    className={cn(
-                      'group relative flex flex-col overflow-hidden border bg-white',
-                      photo.isCover
-                        ? 'border-[#b45309] ring-1 ring-[#b45309]'
-                        : 'border-stone-200',
-                    )}
-                    key={photo.localId}
-                  >
-                    <div className="relative aspect-[4/3] w-full bg-stone-200">
-                      <img
-                        alt={photo.altFr}
-                        className="h-full w-full object-cover"
-                        src={photo.previewUrl}
-                      />
-                      <span className="absolute top-1.5 left-1.5 bg-[#141210]/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
-                        #{idx + 1}
+                {/* Option facultative : tarif week-end différent */}
+                <div className="border border-stone-200 bg-[#faf8f5] p-3.5">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[#181513]">
+                    <input
+                      checked={hasCustomWeekendRate}
+                      className="h-4 w-4 accent-[#b45309]"
+                      onChange={(e) => {
+                        const checked = e.target.checked
+                        setHasCustomWeekendRate(checked)
+                        if (checked && !weekendPriceXof) {
+                          setWeekendPriceXof(String(weekdayPriceXof))
+                        }
+                        if (!checked) {
+                          setWeekendPriceXof('')
+                        }
+                      }}
+                      type="checkbox"
+                    />
+                    <span>
+                      Appliquer un tarif différent le week-end{' '}
+                      <span className="font-normal text-[#57534e]">
+                        (facultatif — nuits du vendredi et samedi)
                       </span>
-                      {photo.isCover && (
-                        <span className="absolute top-1.5 right-1.5 bg-[#b45309] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-white">
-                          Principale
-                        </span>
-                      )}
-                      {photo.uploading && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-white">
-                          <Loader2 className="h-5 w-5 animate-spin" />
-                        </div>
-                      )}
+                    </span>
+                  </label>
+
+                  {hasCustomWeekendRate && (
+                    <div className="mt-3 max-w-xs">
+                      <label
+                        className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                        htmlFor="room-weekend-price"
+                      >
+                        Tarif week-end (FCFA / nuit)
+                      </label>
+                      <input
+                        className="h-10 w-full rounded-none border border-stone-300 bg-white px-3 text-sm font-semibold tabular-nums text-[#181513] focus:border-[#b45309] focus:outline-none"
+                        id="room-weekend-price"
+                        min={5000}
+                        onChange={(e) => setWeekendPriceXof(e.target.value)}
+                        placeholder={String(weekdayPriceXof)}
+                        step={1000}
+                        type="number"
+                        value={weekendPriceXof}
+                      />
                     </div>
+                  )}
+                </div>
 
-                    <div className="flex items-center justify-between gap-1 border-t border-stone-200 bg-[#faf8f5] p-1.5">
-                      <div className="flex items-center gap-1">
-                        <button
-                          aria-label="Déplacer à gauche"
-                          className="flex h-7 w-7 cursor-pointer items-center justify-center border border-stone-300 bg-white text-[#181513] hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-35"
-                          disabled={idx === 0 || photo.uploading}
-                          onClick={() => movePhoto(idx, -1)}
-                          title="Avancer dans le défilement"
-                          type="button"
-                        >
-                          <ArrowLeft className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          aria-label="Déplacer à droite"
-                          className="flex h-7 w-7 cursor-pointer items-center justify-center border border-stone-300 bg-white text-[#181513] hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-35"
-                          disabled={idx === photos.length - 1 || photo.uploading}
-                          onClick={() => movePhoto(idx, 1)}
-                          title="Reculer dans le défilement"
-                          type="button"
-                        >
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </button>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+                  <div className="sm:col-span-3">
+                    <label
+                      className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                      htmlFor="room-bed"
+                    >
+                      Literie
+                    </label>
+                    <input
+                      className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                      id="room-bed"
+                      onChange={(e) => setBedConfigFr(e.target.value)}
+                      placeholder="Ex : 1 Lit Queen Size + moustiquaire"
+                      type="text"
+                      value={bedConfigFr}
+                    />
+                  </div>
+
+                  <div className="sm:col-span-1">
+                    <label
+                      className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                      htmlFor="room-area"
+                    >
+                      Surface (m²)
+                    </label>
+                    <input
+                      className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                      id="room-area"
+                      max={250}
+                      min={10}
+                      onChange={(e) => setAreaSqm(Number(e.target.value))}
+                      type="number"
+                      value={areaSqm}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Description client */}
+              <div className="border-t border-stone-200 pt-5">
+                <label
+                  className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
+                  htmlFor="room-description"
+                >
+                  Description présentée au client *
+                </label>
+                <textarea
+                  className="min-h-[92px] w-full rounded-none border border-stone-300 bg-[#faf8f5] p-3 text-sm leading-relaxed text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                  id="room-description"
+                  onChange={(e) => setDescriptionFr(e.target.value)}
+                  placeholder="Décrivez l’ambiance, la vue, le calme, la salle de bain et les points forts de cette chambre…"
+                  required
+                  value={descriptionFr}
+                />
+              </div>
+
+              {/* Galerie photos ILLIMITÉE propre à cette chambre */}
+              <div className="space-y-3 border-t border-stone-200 pt-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="block text-xs font-semibold uppercase tracking-[0.12em] text-[#181513]">
+                      Photos propres à cette chambre *
+                    </span>
+                    <p className="mt-0.5 text-xs text-[#57534e]">
+                      Ajoutez autant de photos que vous souhaitez (sans limite) —
+                      elles défileront automatiquement sur le site.
+                    </p>
+                  </div>
+                  <span className="border border-stone-300 bg-[#faf8f5] px-2.5 py-1 text-xs font-semibold tabular-nums text-[#181513]">
+                    {photos.length} photo{photos.length > 1 ? 's' : ''}
+                  </span>
+                </div>
+
+                <input
+                  accept="image/*"
+                  className="hidden"
+                  multiple
+                  onChange={(e) => {
+                    void handleFilesSelected(e.target.files)
+                    e.target.value = ''
+                  }}
+                  ref={fileInputRef}
+                  type="file"
+                />
+
+                <div
+                  className={cn(
+                    'flex flex-col items-center justify-center gap-2 border-2 border-dashed px-4 py-6 text-center transition-colors',
+                    isDraggingFiles
+                      ? 'border-[#b45309] bg-amber-50/70'
+                      : 'border-stone-300 bg-[#faf8f5] hover:border-stone-500',
+                  )}
+                  onDragLeave={() => setIsDraggingFiles(false)}
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    setIsDraggingFiles(true)
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    setIsDraggingFiles(false)
+                    void handleFilesSelected(e.dataTransfer.files)
+                  }}
+                >
+                  <Upload className="h-5 w-5 text-[#b45309]" />
+                  <p className="text-xs font-medium text-[#181513]">
+                    Glissez vos photos ici ou sélectionnez plusieurs fichiers à
+                    la suite
+                  </p>
+                  <p className="text-[11px] text-[#57534e]">
+                    JPG, PNG ou WebP · Compression automatique · Nombre de photos
+                    illimité
+                  </p>
+                  <Button
+                    className="mt-1 h-10"
+                    onClick={() => fileInputRef.current?.click()}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    <ImagePlus className="mr-1.5 h-4 w-4 text-[#b45309]" />
+                    <span>
+                      {photos.length > 0
+                        ? 'Ajouter encore des photos'
+                        : 'Choisir des photos'}
+                    </span>
+                  </Button>
+                </div>
+
+                {photos.length > 0 && (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                    {photos.map((photo, idx) => (
+                      <div
+                        className={cn(
+                          'group relative flex flex-col overflow-hidden border bg-white',
+                          photo.isCover
+                            ? 'border-[#b45309] ring-1 ring-[#b45309]'
+                            : 'border-stone-200',
+                        )}
+                        key={photo.localId}
+                      >
+                        <div className="relative aspect-[4/3] w-full bg-stone-200">
+                          <img
+                            alt={photo.altFr}
+                            className="h-full w-full object-cover"
+                            src={photo.previewUrl}
+                          />
+                          <span className="absolute top-1.5 left-1.5 bg-[#141210]/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
+                            #{idx + 1}
+                          </span>
+                          {photo.isCover && (
+                            <span className="absolute top-1.5 right-1.5 bg-[#b45309] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-white">
+                              Principale
+                            </span>
+                          )}
+                          {photo.uploading && (
+                            <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-white">
+                              <Loader2 className="h-5 w-5 animate-spin" />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-1 border-t border-stone-200 bg-[#faf8f5] p-1.5">
+                          <div className="flex items-center gap-1">
+                            <button
+                              aria-label="Déplacer à gauche"
+                              className="flex h-7 w-7 cursor-pointer items-center justify-center border border-stone-300 bg-white text-[#181513] hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-35"
+                              disabled={idx === 0 || photo.uploading}
+                              onClick={() => movePhoto(idx, -1)}
+                              title="Avancer dans le défilement"
+                              type="button"
+                            >
+                              <ArrowLeft className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              aria-label="Déplacer à droite"
+                              className="flex h-7 w-7 cursor-pointer items-center justify-center border border-stone-300 bg-white text-[#181513] hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-35"
+                              disabled={
+                                idx === photos.length - 1 || photo.uploading
+                              }
+                              onClick={() => movePhoto(idx, 1)}
+                              title="Reculer dans le défilement"
+                              type="button"
+                            >
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            {!photo.isCover && (
+                              <button
+                                aria-label="Définir comme photo principale"
+                                className="flex h-7 w-7 cursor-pointer items-center justify-center border border-stone-300 bg-white text-[#57534e] hover:border-[#b45309] hover:text-[#b45309]"
+                                disabled={photo.uploading}
+                                onClick={() => setCoverPhoto(photo.localId)}
+                                title="Définir comme photo principale"
+                                type="button"
+                              >
+                                <Star className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            <button
+                              aria-label="Supprimer cette photo"
+                              className="flex h-7 w-7 cursor-pointer items-center justify-center border border-rose-200 bg-white text-rose-700 hover:bg-rose-700 hover:text-white"
+                              disabled={photo.uploading}
+                              onClick={() => removePhoto(photo.localId)}
+                              title="Supprimer cette photo"
+                              type="button"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
                       </div>
+                    ))}
+                  </div>
+                )}
+              </div>
 
-                      <div className="flex items-center gap-1">
-                        {!photo.isCover && (
+              {/* Visibilité site public */}
+              <div className="border-t border-stone-200 pt-4 text-xs">
+                <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-[#181513]">
+                  <input
+                    checked={isPublished}
+                    className="h-4 w-4 accent-[#b45309]"
+                    onChange={(e) => setIsPublished(e.target.checked)}
+                    type="checkbox"
+                  />
+                  <span>Afficher cette chambre sur le site public</span>
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* SECTION 2 : ÉQUIPEMENTS INCLUS                                 */}
+          {/* ============================================================== */}
+          {activeSection === 'amenities' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
+                <div>
+                  <h3 className="font-serif text-lg font-normal text-[#181513]">
+                    Équipements &amp; atouts de la chambre
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#57534e]">
+                    Cochez tous les équipements présents dans cette chambre pour
+                    informer clairement vos clients.
+                  </p>
+                </div>
+                <span className="border border-stone-300 bg-[#faf8f5] px-2.5 py-1 text-xs font-semibold tabular-nums text-[#181513]">
+                  {selectedAmenities.length} sélectionné
+                  {selectedAmenities.length > 1 ? 's' : ''}
+                </span>
+              </div>
+
+              {/* Petit-déjeuner inclus mis en évidence */}
+              <div className="border border-stone-200 bg-[#faf8f5] px-4 py-3 text-xs">
+                <label className="inline-flex cursor-pointer items-center gap-2.5 font-medium text-[#181513]">
+                  <input
+                    checked={breakfastIncluded}
+                    className="h-4 w-4 accent-[#b45309]"
+                    onChange={(e) => handleToggleBreakfast(e.target.checked)}
+                    type="checkbox"
+                  />
+                  <span>Petit-déjeuner inclus dans le tarif de cette chambre</span>
+                </label>
+              </div>
+
+              <div className="space-y-3.5">
+                {ROOM_AMENITY_GROUPS.map((group) => (
+                  <div
+                    className="border border-stone-200 bg-[#faf8f5]/70 p-3.5"
+                    key={group.id}
+                  >
+                    <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]">
+                      {group.label}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {group.items.map((label) => {
+                        const active = selectedAmenities.some(
+                          (a) => a.toLowerCase() === label.toLowerCase(),
+                        )
+                        return (
                           <button
-                            aria-label="Définir comme photo principale"
-                            className="flex h-7 w-7 cursor-pointer items-center justify-center border border-stone-300 bg-white text-[#57534e] hover:border-[#b45309] hover:text-[#b45309]"
-                            disabled={photo.uploading}
-                            onClick={() => setCoverPhoto(photo.localId)}
-                            title="Définir comme photo principale"
+                            className={cn(
+                              'inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-none border px-3 py-1.5 text-xs transition-colors',
+                              active
+                                ? 'border-[#181513] bg-[#181513] font-medium text-white'
+                                : 'border-stone-300 bg-white text-[#181513] hover:border-[#181513]',
+                            )}
+                            key={label}
+                            onClick={() => toggleAmenity(label)}
                             type="button"
                           >
-                            <Star className="h-3.5 w-3.5" />
+                            {active && (
+                              <Check className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                            )}
+                            <span>{label}</span>
                           </button>
-                        )}
-                        <button
-                          aria-label="Supprimer cette photo"
-                          className="flex h-7 w-7 cursor-pointer items-center justify-center border border-rose-200 bg-white text-rose-700 hover:bg-rose-700 hover:text-white"
-                          disabled={photo.uploading}
-                          onClick={() => removePhoto(photo.localId)}
-                          title="Supprimer cette photo"
-                          type="button"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                        )
+                      })}
                     </div>
                   </div>
                 ))}
               </div>
-            )}
-          </div>
 
-          {/* 6. Options rapides */}
-          <div className="flex flex-wrap gap-6 border-t border-stone-200 pt-4 text-xs">
-            <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-[#181513]">
-              <input
-                checked={breakfastIncluded}
-                className="h-4 w-4 accent-[#b45309]"
-                onChange={(e) => handleToggleBreakfast(e.target.checked)}
-                type="checkbox"
-              />
-              <span>Petit-déjeuner inclus dans le tarif</span>
-            </label>
+              {customSelectedAmenities.length > 0 && (
+                <div className="border border-stone-200 bg-white p-3.5">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]">
+                    Équipements personnalisés ajoutés
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {customSelectedAmenities.map((label) => (
+                      <button
+                        className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-none border border-[#181513] bg-[#181513] px-3 py-1.5 text-xs font-medium text-white"
+                        key={label}
+                        onClick={() => toggleAmenity(label)}
+                        title="Cliquer pour retirer"
+                        type="button"
+                      >
+                        <Check className="h-3.5 w-3.5 text-amber-400" />
+                        <span>{label}</span>
+                        <X className="ml-0.5 h-3 w-3 text-stone-300" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-            <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-[#181513]">
-              <input
-                checked={isPublished}
-                className="h-4 w-4 accent-[#b45309]"
-                onChange={(e) => setIsPublished(e.target.checked)}
-                type="checkbox"
-              />
-              <span>Afficher cette chambre sur le site public</span>
-            </label>
-          </div>
+              <div className="flex gap-2 border-t border-stone-200 pt-4">
+                <input
+                  className="h-11 flex-1 rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-xs text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                  onChange={(e) => setCustomAmenity(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      handleAddCustomAmenity()
+                    }
+                  }}
+                  placeholder="Ajouter un autre équipement (ex : Jacuzzi, Cuisine équipée, Machine Nespresso…)"
+                  type="text"
+                  value={customAmenity}
+                />
+                <Button
+                  className="h-11 shrink-0"
+                  onClick={handleAddCustomAmenity}
+                  type="button"
+                  variant="outline"
+                >
+                  <Plus className="mr-1 h-4 w-4" />
+                  <span>Ajouter</span>
+                </Button>
+              </div>
+            </div>
+          )}
         </form>
 
-        {/* Pied de modal */}
-        <div className="flex items-center justify-between gap-3 border-t border-stone-200 bg-[#faf8f5] px-6 py-4">
+        {/* Pied de modal avec navigation fluide entre les 2 sections */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 bg-[#faf8f5] px-6 py-4">
           <Button
             className="h-11"
             disabled={isSubmitting}
@@ -1008,32 +1131,59 @@ export function AdminAddRoomModal({
           >
             Annuler
           </Button>
-          <Button
-            className="h-11"
-            disabled={isSubmitting || isUploadingAny}
-            form="admin-room-form"
-            type="submit"
-            variant="terracotta"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                <span>Enregistrement…</span>
-              </>
-            ) : isUploadingAny ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                <span>Envoi des photos ({uploadingCount})…</span>
-              </>
-            ) : isEditing ? (
-              <span>Enregistrer la chambre</span>
+
+          <div className="flex items-center gap-2.5">
+            {activeSection === 'info' ? (
+              <Button
+                className="h-11"
+                disabled={isSubmitting}
+                onClick={() => setActiveSection('amenities')}
+                type="button"
+                variant="outline"
+              >
+                <span>Équipements ({selectedAmenities.length})</span>
+                <ArrowRight className="ml-1.5 h-4 w-4" />
+              </Button>
             ) : (
-              <>
-                <Plus className="mr-1.5 h-4 w-4" />
-                <span>Créer la chambre</span>
-              </>
+              <Button
+                className="h-11"
+                disabled={isSubmitting}
+                onClick={() => setActiveSection('info')}
+                type="button"
+                variant="outline"
+              >
+                <ArrowLeft className="mr-1.5 h-4 w-4" />
+                <span>Informations</span>
+              </Button>
             )}
-          </Button>
+
+            <Button
+              className="h-11"
+              disabled={isSubmitting || isUploadingAny}
+              form="admin-room-form"
+              type="submit"
+              variant="terracotta"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <span>Enregistrement…</span>
+                </>
+              ) : isUploadingAny ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <span>Envoi des photos ({uploadingCount})…</span>
+                </>
+              ) : isEditing ? (
+                <span>Enregistrer la chambre</span>
+              ) : (
+                <>
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  <span>Créer la chambre</span>
+                </>
+              )}
+            </Button>
+          </div>
         </div>
       </div>
     </div>
