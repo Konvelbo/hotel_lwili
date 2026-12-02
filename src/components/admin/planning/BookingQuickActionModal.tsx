@@ -72,10 +72,10 @@ export function BookingQuickActionModal({
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()} open={isOpen}>
-      <DialogContent className="rounded-none border-stone-200 bg-white font-sans sm:max-w-[460px]">
+      <DialogContent className="rounded-none border-stone-200 bg-white font-sans sm:max-w-[500px]">
         {block ? (
           <>
-            <DialogHeader>
+            <DialogHeader className="pr-8">
               <DialogTitle className="font-serif text-xl font-normal text-[#181513]">
                 Blocage — Chambre {block.roomNumber}
               </DialogTitle>
@@ -100,45 +100,54 @@ export function BookingQuickActionModal({
           </>
         ) : booking ? (
           <>
-            <DialogHeader>
+            <DialogHeader className="pr-8">
               <DialogTitle className="font-serif text-xl font-normal text-[#181513]">
                 {booking.bookingCode} · {booking.guestName}
               </DialogTitle>
-              <DialogDescription className="text-xs text-stone-500">
+              <DialogDescription className="text-xs text-[#57534e]">
                 Chambre {booking.roomNumber} ({booking.roomTypeName}) ·{' '}
                 {BOOKING_SOURCE_LABELS_FR[booking.source]}
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-2 border border-stone-200 bg-[#faf8f5] p-4 text-xs tabular-nums">
-              <div className="flex justify-between">
-                <span className="text-stone-500">Statut actuel</span>
+            <div className="space-y-2.5 border border-stone-200 bg-[#faf8f5] p-4 text-xs tabular-nums">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-[#57534e]">Statut actuel</span>
                 <strong className="uppercase text-[#181513]">
                   {BOOKING_STATUS_LABELS_FR[booking.status]}
                 </strong>
               </div>
-              <div className="flex justify-between">
-                <span className="text-stone-500">Séjour</span>
-                <strong>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-[#57534e]">Séjour</span>
+                <strong className="text-right text-[#181513]">
                   {booking.checkIn} → {booking.checkOut} ({booking.nights} nuit
                   {booking.nights > 1 ? 's' : ''})
                 </strong>
               </div>
-              <div className="flex justify-between">
-                <span className="text-stone-500">Téléphone</span>
-                <strong>{booking.guestPhone}</strong>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-[#57534e]">Voyageurs</span>
+                <strong className="text-[#181513]">
+                  {booking.adults} adulte{booking.adults > 1 ? 's' : ''}
+                  {booking.children > 0
+                    ? ` · ${booking.children} enfant${booking.children > 1 ? 's' : ''}`
+                    : ''}
+                </strong>
               </div>
-              <div className="flex justify-between border-t border-stone-200 pt-2">
-                <span className="text-stone-500">Total / Encaissé</span>
-                <strong>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-[#57534e]">Téléphone</span>
+                <strong className="text-[#181513]">{booking.guestPhone}</strong>
+              </div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-stone-200 pt-2.5">
+                <span className="text-[#57534e]">Total / Encaissé</span>
+                <strong className="text-right text-[#181513]">
                   {formatXof(booking.totalXof)} ·{' '}
-                  <span className="text-emerald-700">
+                  <span className="text-[#047857]">
                     {formatXof(booking.amountPaidXof)} payé
                   </span>
                 </strong>
               </div>
               {booking.internalNotes && (
-                <p className="border-t border-stone-200 pt-2 italic text-stone-600">
+                <p className="border-t border-stone-200 pt-2 italic text-[#57534e]">
                   Note : {booking.internalNotes}
                 </p>
               )}
@@ -152,14 +161,14 @@ export function BookingQuickActionModal({
 
             {/* Bouton principal de modification complète */}
             <Button
-              className="h-11 w-full"
+              className="h-11 w-full whitespace-normal text-center"
               onClick={() => setEditOpen(true)}
               size="sm"
               type="button"
               variant="outline"
             >
-              <Pencil className="mr-2 h-3.5 w-3.5 text-[#b45309]" />
-              <span>Modifier la réservation (dates, chambre, voyageurs...)</span>
+              <Pencil className="mr-2 h-3.5 w-3.5 shrink-0 text-[#b45309]" />
+              <span>Modifier la réservation</span>
             </Button>
 
             {/* Boutons d'actions terrain en 1 clic */}

@@ -236,15 +236,15 @@ export function BookingEditModal({
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()} open={Boolean(booking)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-none border-stone-200 bg-white p-0 font-sans sm:max-w-[680px]">
-        <div className="border-b border-stone-200 bg-[#141210] px-6 py-5 text-white">
+      <DialogContent className="max-h-[90vh] gap-0 overflow-x-hidden overflow-y-auto rounded-none border-stone-200 bg-white p-0 font-sans sm:max-w-[680px]">
+        <div className="border-b border-stone-200 bg-[#faf8f5] px-6 py-5 pr-12 text-[#181513]">
           <DialogHeader>
-            <DialogTitle className="font-serif text-2xl font-normal text-white">
+            <DialogTitle className="font-serif text-2xl font-normal text-[#181513]">
               Modifier la réservation {booking.bookingCode}
             </DialogTitle>
-            <DialogDescription className="text-xs text-stone-300">
+            <DialogDescription className="text-xs text-[#57534e]">
               Statut actuel :{' '}
-              <strong className="text-[#fcd34d]">
+              <strong className="text-[#b45309]">
                 {BOOKING_STATUS_LABELS_FR[booking.status]}
               </strong>{' '}
               · Toute modification de dates ou de chambre vérifie
