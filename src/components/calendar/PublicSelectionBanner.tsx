@@ -7,7 +7,7 @@ import { ArrowRight, CalendarCheck2, Info, Sparkles } from "lucide-react";
 
 import type { CalendarEvent } from "@/components/event-calendar";
 import { Button } from "@/components/ui/button";
-import { addDaysIso, formatIsoDateUtc } from "@/lib/booking/dates";
+import { addDaysIso } from "@/lib/booking/dates";
 import { formatXof } from "@/lib/booking/pricing";
 import type { HotelRoomCategoryOption } from "./lwili-calendar-data";
 
@@ -31,7 +31,7 @@ export function PublicSelectionBanner({
   onCloseInspectedEvent,
 }: PublicSelectionBannerProps) {
   const pickedCheckInIso = pickedDate
-    ? formatIsoDateUtc(pickedDate)
+    ? format(pickedDate, "yyyy-MM-dd")
     : undefined;
   const pickedCheckOutIso = pickedCheckInIso
     ? addDaysIso(pickedCheckInIso, pickedNights)

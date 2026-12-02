@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import {
@@ -8,22 +8,28 @@ import {
   type EventColor,
   EventCalendar,
 } from "@/components/event-calendar";
-import {
-  addDaysIso,
-  getTodayInOuagadougou,
-  parseIsoDateUtc,
-} from "@/lib/booking/dates";
+import { addDaysIso, getTodayInOuagadougou } from "@/lib/booking/dates";
 import { LWILI_HOTEL_CONFIG } from "@/lib/booking/lwili-catalog";
+import {
+  resolveCatalogRoomSlug,
+  usePublicRoomStatus,
+} from "@/lib/booking/use-public-room-status";
 import { CalendarFilterBar } from "./CalendarFilterBar";
 import { PublicSelectionBanner } from "./PublicSelectionBanner";
 import {
+  buildCalendarCategoriesFromRooms,
+  buildCalendarStayDates,
   buildDefaultLwiliEvents,
-  LWILI_ROOM_CATEGORIES,
+  type HotelRoomCategoryOption,
 } from "./lwili-calendar-data";
 
 export interface HotelCalendarProps {
   mode?: "public" | "admin";
   events?: CalendarEvent[];
+  categories?: HotelRoomCategoryOption[];
+  isLoading?: boolean;
+  readOnly?: boolean;
+  onEventClickCustom?: (event: CalendarEvent) => void;
   onEventAdd?: (event: CalendarEvent) => void;
   onEventUpdate?: (event: CalendarEvent) => void;
   onEventDelete?: (eventId: string) => void;
@@ -33,31 +39,76 @@ export interface HotelCalendarProps {
 export function HotelCalendar({
   mode = "public",
   events: controlledEvents,
+  categories: controlledCategories,
+  isLoading: controlledLoading = false,
+  readOnly: controlledReadOnly,
+  onEventClickCustom,
   onEventAdd,
   onEventUpdate,
   onEventDelete,
   initialRoomSlug = "all",
 }: HotelCalendarProps) {
-  const [internalEvents, setInternalEvents] = useState<CalendarEvent[]>(() =>
-    buildDefaultLwiliEvents(mode),
-  );
-  const [selectedRoomSlug, setSelectedRoomSlug] =
-    useState<string>(initialRoomSlug);
-  const [pickedDate, setPickedDate] = useState<Date | null>(null);
-  const [pickedNights, setPickedNights] = useState<number>(2);
-  const [inspectedPublicEvent, setInspectedPublicEvent] =
-    useState<CalendarEvent | null>(null);
-
   const convexUrl = ((import.meta as any).env?.VITE_CONVEX_URL as string) || "";
   const hasLiveConvex =
     convexUrl.startsWith("https://") &&
     !convexUrl.includes("placeholder") &&
     !convexUrl.includes("lwili.convex.cloud");
 
+  // Fallback local uniquement hors-ligne (jamais affiché quand Convex est actif pour éviter tout flash démo)
+  const [offlineEvents, setOfflineEvents] = useState<CalendarEvent[]>(() =>
+    hasLiveConvex ? [] : buildDefaultLwiliEvents(mode),
+  );
+
+  const { publishedStatuses } = usePublicRoomStatus();
+
+  const resolvedCategories = useMemo<HotelRoomCategoryOption[]>(() => {
+    if (controlledCategories && controlledCategories.length > 0) {
+      return controlledCategories;
+    }
+    if (publishedStatuses.length > 0) {
+      return buildCalendarCategoriesFromRooms(
+        publishedStatuses.map((s) => ({
+          slug: s.slug,
+          nameFr: s.nameFr,
+          category: s.category,
+          priceXof: s.basePriceXof,
+          unitsCount: s.totalRooms,
+        })),
+      );
+    }
+    return buildCalendarCategoriesFromRooms([]);
+  }, [controlledCategories, publishedStatuses]);
+
+  const mapInitialSlugToFilter = (rawSlug: string): string => {
+    if (!rawSlug || rawSlug === "all") return "all";
+    const directCat = resolvedCategories.find((c) => c.slug === rawSlug);
+    if (directCat) return directCat.slug;
+    const normalized = resolveCatalogRoomSlug(rawSlug, rawSlug) ?? rawSlug;
+    const matchedFamily = resolvedCategories.find(
+      (c) => c.slug !== "all" && c.memberSlugs?.includes(normalized),
+    );
+    return matchedFamily ? matchedFamily.slug : "all";
+  };
+
+  const [selectedRoomSlug, setSelectedRoomSlug] = useState<string>(() =>
+    mapInitialSlugToFilter(initialRoomSlug),
+  );
+
+  useEffect(() => {
+    if (initialRoomSlug && initialRoomSlug !== "all") {
+      setSelectedRoomSlug(mapInitialSlugToFilter(initialRoomSlug));
+    }
+  }, [initialRoomSlug, resolvedCategories]);
+
+  const [pickedDate, setPickedDate] = useState<Date | null>(null);
+  const [pickedNights, setPickedNights] = useState<number>(2);
+  const [inspectedPublicEvent, setInspectedPublicEvent] =
+    useState<CalendarEvent | null>(null);
+
   const todayIso = getTodayInOuagadougou();
   const calendarWindow = useMemo(
     () => ({
-      fromDate: addDaysIso(todayIso, -30),
+      fromDate: addDaysIso(todayIso, -45),
       toDate: addDaysIso(todayIso, 365),
     }),
     [todayIso],
@@ -74,53 +125,73 @@ export function HotelCalendar({
       : "skip",
   );
 
+  const isPublicSyncing =
+    mode === "public" &&
+    !controlledEvents &&
+    hasLiveConvex &&
+    convexPublicEvents === undefined;
+
+  const isLoading = controlledLoading || isPublicSyncing;
+
   const mappedConvexPublicEvents = useMemo<CalendarEvent[] | null>(() => {
     if (!convexPublicEvents) return null;
-    return convexPublicEvents.map((ev) => ({
-      id: ev.id,
-      title: ev.title,
-      description:
+    return convexPublicEvents.map((ev) => {
+      const { start, end } = buildCalendarStayDates(ev.startDate, ev.endDate);
+      const description =
         ev.status === "manual_block"
-          ? "Indisponible (entretien planifié)"
-          : "Hébergement réservé — sélectionnez une autre date ou une autre catégorie.",
-      start: parseIsoDateUtc(ev.startDate),
-      end: parseIsoDateUtc(ev.endDate),
-      allDay: true,
-      color: (ev.color as EventColor) || "emerald",
-      location: ev.location,
-      roomTypeSlug: ev.roomTypeSlug,
-      roomNumber: ev.roomNumber,
-      status: ev.status,
-    }));
+          ? `Indisponible (entretien du ${ev.startDate} au ${ev.endDate})`
+          : ev.status === "room_occupied"
+            ? "Hébergement actuellement occupé — vérifiez une autre date ou catégorie."
+            : `Hébergement réservé du ${ev.startDate} au ${ev.endDate} (départ 12h00).`;
+      return {
+        id: ev.id,
+        title: ev.title,
+        description,
+        start,
+        end,
+        allDay: true,
+        color: (ev.color as EventColor) || "emerald",
+        location: ev.location,
+        roomTypeSlug: ev.roomTypeSlug,
+        roomNumber: ev.roomNumber,
+        status: ev.status,
+      };
+    });
   }, [convexPublicEvents]);
 
+  // Jamais de fausses données démo quand Convex est actif : [] pendant la synchro puis données réelles
   const activeEvents =
-    controlledEvents ?? mappedConvexPublicEvents ?? internalEvents;
+    controlledEvents ??
+    (hasLiveConvex ? (mappedConvexPublicEvents ?? []) : offlineEvents);
+
+  const currentRoomCategory =
+    resolvedCategories.find((r) => r.slug === selectedRoomSlug) ??
+    resolvedCategories[0];
 
   const filteredEvents = useMemo(() => {
     if (selectedRoomSlug === "all") return activeEvents;
-    return activeEvents.filter(
-      (ev) => !ev.roomTypeSlug || ev.roomTypeSlug === selectedRoomSlug,
-    );
-  }, [activeEvents, selectedRoomSlug]);
-
-  const currentRoomCategory =
-    LWILI_ROOM_CATEGORIES.find((r) => r.slug === selectedRoomSlug) ??
-    LWILI_ROOM_CATEGORIES[0];
+    const allowedSlugs = currentRoomCategory?.memberSlugs;
+    return activeEvents.filter((ev) => {
+      if (!ev.roomTypeSlug) return true;
+      if (ev.roomTypeSlug === selectedRoomSlug) return true;
+      if (allowedSlugs && allowedSlugs.includes(ev.roomTypeSlug)) return true;
+      return false;
+    });
+  }, [activeEvents, selectedRoomSlug, currentRoomCategory]);
 
   const handleAdd = (event: CalendarEvent) => {
     if (onEventAdd) {
       onEventAdd(event);
-    } else {
-      setInternalEvents((prev) => [...prev, event]);
+    } else if (!hasLiveConvex) {
+      setOfflineEvents((prev) => [...prev, event]);
     }
   };
 
   const handleUpdate = (updated: CalendarEvent) => {
     if (onEventUpdate) {
       onEventUpdate(updated);
-    } else {
-      setInternalEvents((prev) =>
+    } else if (!hasLiveConvex) {
+      setOfflineEvents((prev) =>
         prev.map((ev) => (ev.id === updated.id ? updated : ev)),
       );
     }
@@ -129,19 +200,32 @@ export function HotelCalendar({
   const handleDelete = (eventId: string) => {
     if (onEventDelete) {
       onEventDelete(eventId);
-    } else {
-      setInternalEvents((prev) => prev.filter((ev) => ev.id !== eventId));
+    } else if (!hasLiveConvex) {
+      setOfflineEvents((prev) => prev.filter((ev) => ev.id !== eventId));
     }
   };
+
+  const effectiveReadOnly =
+    controlledReadOnly !== undefined ? controlledReadOnly : mode === "public";
 
   return (
     <div className="space-y-5 font-sans">
       <CalendarFilterBar
-        categories={LWILI_ROOM_CATEGORIES}
+        categories={resolvedCategories}
         mode={mode}
         onSelectRoomSlug={setSelectedRoomSlug}
         selectedRoomSlug={selectedRoomSlug}
       />
+
+      {isLoading && (
+        <div
+          aria-live="polite"
+          className="flex items-center justify-between border border-stone-200 bg-white px-4 py-2.5 text-xs text-[#57534e]"
+        >
+          <span>Synchronisation des disponibilités en temps réel…</span>
+          <span className="h-2 w-2 animate-pulse bg-[#b45309]" />
+        </div>
+      )}
 
       {mode === "public" && (
         <PublicSelectionBanner
@@ -151,12 +235,15 @@ export function HotelCalendar({
           onCloseInspectedEvent={() => setInspectedPublicEvent(null)}
           pickedDate={pickedDate}
           pickedNights={pickedNights}
-          selectedRoomSlug={selectedRoomSlug}
+          selectedRoomSlug={
+            currentRoomCategory?.defaultBookingSlug ??
+            (selectedRoomSlug === "all" ? "bungalow-1" : selectedRoomSlug)
+          }
         />
       )}
 
       <EventCalendar
-        disableDragAndDrop={mode === "public"}
+        disableDragAndDrop={effectiveReadOnly}
         events={filteredEvents}
         initialView="month"
         newEventLabel="Nouvelle réservation"
@@ -166,13 +253,14 @@ export function HotelCalendar({
         }}
         onEventAdd={handleAdd}
         onEventClickCustom={
-          mode === "public"
+          onEventClickCustom ??
+          (mode === "public"
             ? (event) => setInspectedPublicEvent(event)
-            : undefined
+            : undefined)
         }
         onEventDelete={handleDelete}
         onEventUpdate={handleUpdate}
-        readOnly={mode === "public"}
+        readOnly={effectiveReadOnly}
       />
     </div>
   );

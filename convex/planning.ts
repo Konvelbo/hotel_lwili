@@ -1,10 +1,14 @@
 import { v } from 'convex/values'
 import { query } from './_generated/server'
 import { requireHotelRole } from './lib/auth'
+import { addDaysIso, getTodayInOuagadougou } from './lib/booking/dates'
 
 /**
  * Vue calendrier PUBLIQUE anonymisée pour la page `/calendrier` (`comp-542`).
- * Ne retourne JAMAIS le nom, téléphone, email ni les notes internes des clients.
+ * - Inclut en temps réel toutes les réservations actives (`pending`, `confirmed`, `checked_in`),
+ *   tous les blocages manuels (`blocks`) et les chambres publiées marquées manuellement
+ *   occupées ou en maintenance aujourd'hui.
+ * - Ne retourne JAMAIS le nom, téléphone, email ni les notes internes des clients.
  */
 export const getPublicCalendarEvents = query({
   args: {
@@ -19,6 +23,9 @@ export const getPublicCalendarEvents = query({
       .unique()
 
     if (!hotel || !hotel.isActive) return []
+
+    const todayIso = getTodayInOuagadougou()
+    const tomorrowIso = addDaysIso(todayIso, 1)
 
     const [rooms, roomTypes, bookings, blocks] = await Promise.all([
       ctx.db
@@ -41,6 +48,7 @@ export const getPublicCalendarEvents = query({
 
     const roomMap = new Map(rooms.map((r) => [r._id, r]))
     const typeMap = new Map(roomTypes.map((rt) => [rt._id, rt]))
+    const coveredTodayRoomIds = new Set<string>()
 
     const activeBookings = bookings.filter(
       (b) =>
@@ -58,30 +66,38 @@ export const getPublicCalendarEvents = query({
           .withIndex('by_booking', (q) => q.eq('bookingId', b._id))
           .collect()
 
-        return bRooms.map((br) => {
-          const room = roomMap.get(br.roomId)
-          const rt = typeMap.get(br.roomTypeId)
-          const statusLabel =
-            b.status === 'pending' ? 'Option en cours' : 'Occupé'
-          const color =
-            b.status === 'pending'
-              ? 'amber'
-              : b.status === 'checked_in'
-                ? 'sky'
-                : 'emerald'
+        return bRooms
+          .map((br) => {
+            const room = roomMap.get(br.roomId)
+            const rt = typeMap.get(br.roomTypeId)
+            if (!rt || !rt.isPublished) return null
 
-          return {
-            id: `booking-${br._id}`,
-            title: `${rt?.nameFr ?? 'Chambre'} (${room?.roomNumber ?? ''}) — ${statusLabel}`,
-            startDate: b.checkIn,
-            endDate: b.checkOut,
-            color,
-            roomTypeSlug: rt?.slug ?? 'all',
-            roomNumber: room?.roomNumber ?? '',
-            location: `${rt?.nameFr ?? 'Hébergement'} · ${room?.roomNumber ?? ''}`,
-            status: b.status,
-          }
-        })
+            if (b.checkIn <= todayIso && b.checkOut > todayIso) {
+              coveredTodayRoomIds.add(br.roomId)
+            }
+
+            const statusLabel =
+              b.status === 'pending' ? 'Option en cours' : 'Occupé'
+            const color =
+              b.status === 'pending'
+                ? 'amber'
+                : b.status === 'checked_in'
+                  ? 'sky'
+                  : 'emerald'
+
+            return {
+              id: `booking-${br._id}`,
+              title: `${rt.nameFr} (${room?.roomNumber ?? ''}) — ${statusLabel}`,
+              startDate: b.checkIn,
+              endDate: b.checkOut,
+              color,
+              roomTypeSlug: rt.slug,
+              roomNumber: room?.roomNumber ?? '',
+              location: `${rt.nameFr} · ${room?.roomNumber ?? ''}`,
+              status: b.status,
+            }
+          })
+          .filter((item): item is NonNullable<typeof item> => item !== null)
       }),
     )
 
@@ -90,20 +106,60 @@ export const getPublicCalendarEvents = query({
       .map((bl) => {
         const room = roomMap.get(bl.roomId)
         const rt = room ? typeMap.get(room.roomTypeId) : undefined
+        if (!rt || !rt.isPublished) return null
+
+        if (bl.startDate <= todayIso && bl.endDate > todayIso) {
+          coveredTodayRoomIds.add(bl.roomId)
+        }
+
         return {
           id: `block-${bl._id}`,
-          title: `${rt?.nameFr ?? 'Chambre'} (${room?.roomNumber ?? ''}) — Entretien`,
+          title: `${rt.nameFr} (${room?.roomNumber ?? ''}) — Entretien`,
           startDate: bl.startDate,
           endDate: bl.endDate,
           color: 'violet' as const,
-          roomTypeSlug: rt?.slug ?? 'all',
+          roomTypeSlug: rt.slug,
           roomNumber: room?.roomNumber ?? '',
-          location: `${rt?.nameFr ?? 'Hébergement'} · ${room?.roomNumber ?? ''}`,
+          location: `${rt.nameFr} · ${room?.roomNumber ?? ''}`,
           status: 'manual_block',
         }
       })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
 
-    return [...publicBookingItems.flat(), ...publicBlocks]
+    // Chambres publiées marquées manuellement Occupée ou Maintenance depuis Admin → Chambres
+    const manualStatusTodayItems =
+      todayIso < args.toDate && tomorrowIso > args.fromDate
+        ? rooms
+            .filter(
+              (r) =>
+                r.status !== 'active' && !coveredTodayRoomIds.has(r._id),
+            )
+            .map((r) => {
+              const rt = typeMap.get(r.roomTypeId)
+              if (!rt || !rt.isPublished) return null
+              const isOccupied = r.status === 'occupied'
+              return {
+                id: `room-status-${r._id}-${todayIso}`,
+                title: isOccupied
+                  ? `${rt.nameFr} (${r.roomNumber}) — Occupé`
+                  : `${rt.nameFr} (${r.roomNumber}) — Entretien`,
+                startDate: todayIso,
+                endDate: tomorrowIso,
+                color: isOccupied ? ('sky' as const) : ('violet' as const),
+                roomTypeSlug: rt.slug,
+                roomNumber: r.roomNumber,
+                location: `${rt.nameFr} · ${r.roomNumber}`,
+                status: isOccupied ? 'room_occupied' : 'manual_block',
+              }
+            })
+            .filter((item): item is NonNullable<typeof item> => item !== null)
+        : []
+
+    return [
+      ...publicBookingItems.flat(),
+      ...publicBlocks,
+      ...manualStatusTodayItems,
+    ]
   },
 })
 
