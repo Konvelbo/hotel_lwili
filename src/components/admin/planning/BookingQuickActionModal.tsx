@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Pencil } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -19,26 +20,45 @@ import {
   type AdminBlockItem,
   type AdminBookingItem,
 } from '@/lib/admin/types'
+import { BookingEditModal } from './BookingEditModal'
 
 interface BookingQuickActionModalProps {
   booking: AdminBookingItem | null
   block: AdminBlockItem | null
   onClose: () => void
+  onBookingEdited?: (message: string) => void
 }
 
 /**
- * Clic sur une barre du Planning CSS Grid : voir, marquer « confirmé », « arrivé »,
- * « parti », « payé » ou « annulé » en moins de 2 clics.
+ * Clic sur une barre du Planning CSS Grid : voir, modifier intégralement,
+ * ou marquer « confirmé », « arrivé », « parti », « payé » ou « annulé ».
  */
 export function BookingQuickActionModal({
   booking,
   block,
   onClose,
+  onBookingEdited,
 }: BookingQuickActionModalProps) {
   const [error, setError] = useState<string | null>(null)
+  const [editOpen, setEditOpen] = useState(false)
   const isOpen = Boolean(booking || block)
 
   if (!isOpen) return null
+
+  if (booking && editOpen) {
+    return (
+      <BookingEditModal
+        booking={booking}
+        onClose={() => {
+          setEditOpen(false)
+          onClose()
+        }}
+        onSaved={(msg) => {
+          onBookingEdited?.(msg)
+        }}
+      />
+    )
+  }
 
   const runAction = async (fn: () => Promise<unknown> | void) => {
     setError(null)
@@ -129,6 +149,18 @@ export function BookingQuickActionModal({
                 {error}
               </p>
             )}
+
+            {/* Bouton principal de modification complète */}
+            <Button
+              className="h-11 w-full"
+              onClick={() => setEditOpen(true)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              <Pencil className="mr-2 h-3.5 w-3.5 text-[#b45309]" />
+              <span>Modifier la réservation (dates, chambre, voyageurs...)</span>
+            </Button>
 
             {/* Boutons d'actions terrain en 1 clic */}
             <div className="grid grid-cols-2 gap-2">

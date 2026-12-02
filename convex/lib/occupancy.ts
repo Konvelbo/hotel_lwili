@@ -23,6 +23,8 @@ export interface AllocateRoomNightsParams {
   bookingRoomId?: Id<'bookingRooms'>
   blockId?: Id<'blocks'>
   icalEventId?: Id<'icalEvents'>
+  /** Autorise la réallocation sur une chambre déjà marquée `occupied` (ex. prolongation d'un client déjà en séjour). */
+  allowOccupiedRoom?: boolean
 }
 
 /**
@@ -40,7 +42,12 @@ export async function allocateRoomNights(
     throw new Error('Chambre introuvable pour cet établissement.')
   }
 
-  if (params.kind === 'booking' && room.status !== 'active') {
+  const roomBlockedForBooking =
+    params.kind === 'booking' &&
+    room.status !== 'active' &&
+    !(params.allowOccupiedRoom && room.status === 'occupied')
+
+  if (roomBlockedForBooking) {
     throw new Error(
       `La chambre ${room.roomNumber} est actuellement indisponible (${room.status}).`,
     )

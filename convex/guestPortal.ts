@@ -211,6 +211,8 @@ export const lookupGuestBooking = query({
       nights: booking.nights,
       adults: booking.adults,
       children: booking.children,
+      estimatedArrivalTime: booking.estimatedArrivalTime ?? '',
+      specialRequests: booking.specialRequests ?? '',
       guestName: guest.fullName,
       guestPhone: guest.phone,
       guestEmail: guest.email,

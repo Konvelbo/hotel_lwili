@@ -456,3 +456,282 @@ export const sendManualNoShowReminder = mutation({
     return { ok: true, sentTo: guest.email }
   },
 })
+
+/**
+ * Modification complète et atomique (ACID) d'une réservation depuis l'administration :
+ * - Dates d'arrivée / départ (y compris arrivée anticipée ou prolongation)
+ * - Chambre physique assignée (réallocation atomique de `roomNights` avec contrôle anti-conflit)
+ * - Nombre d'adultes / enfants, heure d'arrivée estimée, source
+ * - Coordonnées client (nom complet, téléphone, email)
+ * - Montant total XOF (ajustement tarifaire manuel ou recalculé), demandes spéciales & notes internes
+ * - Envoi optionnel d'un email récapitulatif de mise à jour au client via Resend.
+ */
+export const updateBookingDetails = mutation({
+  args: {
+    hotelId: v.id('hotels'),
+    bookingId: v.id('bookings'),
+    roomId: v.id('rooms'),
+    checkIn: v.string(),
+    checkOut: v.string(),
+    adults: v.number(),
+    children: v.number(),
+    guestFullName: v.string(),
+    guestPhone: v.string(),
+    guestEmail: v.optional(v.string()),
+    estimatedArrivalTime: v.optional(v.string()),
+    specialRequests: v.optional(v.string()),
+    internalNotes: v.optional(v.string()),
+    source: bookingSourceValidator,
+    totalXof: v.number(),
+    notifyGuestByEmail: v.optional(v.boolean()),
+    portalBaseUrl: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireHotelRole(ctx, args.hotelId, [
+      'receptionist',
+      'manager',
+      'super_admin',
+    ])
+
+    const [hotel, booking] = await Promise.all([
+      ctx.db.get(args.hotelId),
+      ctx.db.get(args.bookingId),
+    ])
+
+    if (!hotel || !booking || booking.hotelId !== args.hotelId) {
+      throw new ConvexError('Réservation introuvable pour cet établissement.')
+    }
+
+    const cleanGuestName = args.guestFullName.trim()
+    const cleanPhone = args.guestPhone.replace(/\s+/g, '')
+    const cleanEmail = args.guestEmail?.trim().toLowerCase() || undefined
+    if (cleanGuestName.length < 2) {
+      throw new ConvexError('Le nom complet du client doit contenir au moins 2 caractères.')
+    }
+    if (cleanPhone.replace(/[^\d]/g, '').length < 6) {
+      throw new ConvexError('Veuillez saisir un numéro de téléphone valide.')
+    }
+
+    const safeAdults = Math.max(1, Math.round(args.adults))
+    const safeChildren = Math.max(0, Math.round(args.children))
+    const safeTotalXof = Math.max(0, Math.round(args.totalXof))
+
+    let nights: number
+    try {
+      nights = countNights(args.checkIn, args.checkOut)
+    } catch (err) {
+      throw new ConvexError(
+        err instanceof Error
+          ? err.message
+          : 'La date de départ doit être postérieure à la date d’arrivée.',
+      )
+    }
+
+    const [guest, bookingRooms, targetRoom] = await Promise.all([
+      ctx.db.get(booking.guestId),
+      ctx.db
+        .query('bookingRooms')
+        .withIndex('by_booking', (q) => q.eq('bookingId', booking._id))
+        .collect(),
+      ctx.db.get(args.roomId),
+    ])
+
+    if (!guest) {
+      throw new ConvexError('Fiche client liée introuvable.')
+    }
+    if (!targetRoom || targetRoom.hotelId !== args.hotelId) {
+      throw new ConvexError('Chambre sélectionnée introuvable pour cet établissement.')
+    }
+
+    const targetRoomType = await ctx.db.get(targetRoom.roomTypeId)
+    const primaryBookingRoom = bookingRooms[0]
+    const previousRoomId = primaryBookingRoom?.roomId
+    const previousRoom = previousRoomId ? await ctx.db.get(previousRoomId) : null
+
+    const datesChanged =
+      booking.checkIn !== args.checkIn || booking.checkOut !== args.checkOut
+    const roomChanged = previousRoomId !== targetRoom._id
+    const occupiesRoom = statusOccupiesRoom(booking.status)
+
+    if ((datesChanged || roomChanged) && !occupiesRoom) {
+      throw new ConvexError(
+        'Les dates et la chambre ne peuvent plus être modifiées sur un dossier clôturé ou annulé.',
+      )
+    }
+
+    const now = Date.now()
+
+    // 1) Réallocation ACID atomique des nuits si les dates ou la chambre changent
+    if ((datesChanged || roomChanged) && occupiesRoom) {
+      await releaseBookingRoomNights(ctx, booking._id)
+
+      let activeBookingRoomId = primaryBookingRoom?._id
+      if (activeBookingRoomId) {
+        await ctx.db.patch(activeBookingRoomId, {
+          roomId: targetRoom._id,
+          roomTypeId: targetRoom.roomTypeId,
+          subtotalXof: safeTotalXof,
+        })
+      } else {
+        activeBookingRoomId = await ctx.db.insert('bookingRooms', {
+          hotelId: args.hotelId,
+          bookingId: booking._id,
+          roomTypeId: targetRoom.roomTypeId,
+          roomId: targetRoom._id,
+          nightlyRatesJson: JSON.stringify([]),
+          subtotalXof: safeTotalXof,
+        })
+      }
+
+      try {
+        await allocateRoomNights(ctx, {
+          hotelId: args.hotelId,
+          roomId: targetRoom._id,
+          checkIn: args.checkIn,
+          checkOut: args.checkOut,
+          kind: 'booking',
+          bookingId: booking._id,
+          bookingRoomId: activeBookingRoomId,
+          allowOccupiedRoom:
+            booking.status === 'checked_in' && !roomChanged,
+        })
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message.replace(/^ROOM_CONFLICT:\s*/i, '')
+            : 'Conflit de disponibilité sur ces nouvelles dates.'
+        throw new ConvexError(msg)
+      }
+    } else if (primaryBookingRoom && safeTotalXof !== booking.totalXof) {
+      await ctx.db.patch(primaryBookingRoom._id, {
+        subtotalXof: safeTotalXof,
+      })
+    }
+
+    // 2) Mise à jour des coordonnées client liées
+    await ctx.db.patch(guest._id, {
+      fullName: cleanGuestName,
+      phone: cleanPhone,
+      email: cleanEmail,
+      updatedAt: now,
+    })
+
+    // 3) Construction du résumé lisible des changements (audit + email client)
+    const changeSummary: string[] = []
+    if (booking.checkIn !== args.checkIn || booking.checkOut !== args.checkOut) {
+      changeSummary.push(
+        `Dates : ${booking.checkIn} → ${booking.checkOut} remplacées par ${args.checkIn} → ${args.checkOut} (${nights} nuit${nights > 1 ? 's' : ''})`,
+      )
+    }
+    if (roomChanged) {
+      changeSummary.push(
+        `Chambre : ${previousRoom?.roomNumber ?? '—'} remplacée par ${targetRoom.roomNumber} (${targetRoomType?.nameFr ?? 'Chambre'})`,
+      )
+    }
+    if (booking.adults !== safeAdults || booking.children !== safeChildren) {
+      changeSummary.push(
+        `Voyageurs : ${safeAdults} adulte${safeAdults > 1 ? 's' : ''}${safeChildren > 0 ? `, ${safeChildren} enfant${safeChildren > 1 ? 's' : ''}` : ''}`,
+      )
+    }
+    if ((booking.estimatedArrivalTime ?? '') !== (args.estimatedArrivalTime?.trim() ?? '')) {
+      changeSummary.push(
+        `Heure d’arrivée estimée : ${args.estimatedArrivalTime?.trim() || 'Non précisée'}`,
+      )
+    }
+    if (booking.totalXof !== safeTotalXof) {
+      changeSummary.push(
+        `Montant total ajusté à ${safeTotalXof.toLocaleString('fr-FR')} FCFA`,
+      )
+    }
+    if (guest.fullName !== cleanGuestName || guest.phone !== cleanPhone) {
+      changeSummary.push(`Coordonnées client actualisées (${cleanGuestName} · ${cleanPhone})`)
+    }
+
+    const checkInChanged = booking.checkIn !== args.checkIn
+
+    // 4) Mise à jour de la réservation (réinitialise le suivi No-Show si la date d'arrivée change)
+    await ctx.db.patch(booking._id, {
+      checkIn: args.checkIn,
+      checkOut: args.checkOut,
+      nights,
+      adults: safeAdults,
+      children: safeChildren,
+      source: args.source,
+      estimatedArrivalTime: args.estimatedArrivalTime?.trim() || undefined,
+      specialRequests: args.specialRequests?.trim() || undefined,
+      internalNotes: args.internalNotes?.trim() || undefined,
+      roomsSubtotalXof: safeTotalXof,
+      totalXof: safeTotalXof,
+      ...(checkInChanged
+        ? {
+            noShowReminderSentAt: undefined,
+            noShowReminderError: undefined,
+            lateArrivalConfirmedAt: undefined,
+            lateArrivalNote: undefined,
+            lateArrivalConfirmedBy: undefined,
+          }
+        : {}),
+      updatedAt: now,
+    })
+
+    // 5) Notification email facultative au client
+    let emailQueued = false
+    if (args.notifyGuestByEmail && cleanEmail) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.notifications.sendBookingUpdatedEmail,
+        {
+          hotelId: hotel._id,
+          hotelName: hotel.name,
+          hotelEmail: hotel.email,
+          hotelWhatsapp: hotel.whatsappPhone,
+          bookingId: booking._id,
+          bookingCode: booking.bookingCode,
+          guestName: cleanGuestName,
+          guestPhone: cleanPhone,
+          guestEmail: cleanEmail,
+          roomTypeName: targetRoomType?.nameFr ?? 'Hébergement Hôtel Lwili',
+          roomNumber: targetRoom.roomNumber,
+          checkIn: args.checkIn,
+          checkOut: args.checkOut,
+          nights,
+          adults: safeAdults,
+          children: safeChildren,
+          estimatedArrivalTime: args.estimatedArrivalTime?.trim() || undefined,
+          totalXof: safeTotalXof,
+          amountPaidXof: booking.amountPaidXof,
+          changeSummary,
+          portalBaseUrl: args.portalBaseUrl,
+        },
+      )
+      emailQueued = true
+    }
+
+    await recordAuditLog(ctx, {
+      hotelId: args.hotelId,
+      actorUserId: user._id,
+      entityType: 'booking',
+      entityId: booking._id,
+      action: 'admin_update_booking',
+      before: {
+        roomNumber: previousRoom?.roomNumber,
+        checkIn: booking.checkIn,
+        checkOut: booking.checkOut,
+        adults: booking.adults,
+        children: booking.children,
+        totalXof: booking.totalXof,
+      },
+      after: {
+        roomNumber: targetRoom.roomNumber,
+        checkIn: args.checkIn,
+        checkOut: args.checkOut,
+        adults: safeAdults,
+        children: safeChildren,
+        totalXof: safeTotalXof,
+        changeSummary,
+      },
+    })
+
+    return { ok: true, emailQueued, changeSummary }
+  },
+})

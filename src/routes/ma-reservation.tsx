@@ -1,16 +1,18 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Download,
   FileText,
   Loader2,
   MessageCircle,
   Search,
+  Send,
   XCircle,
 } from 'lucide-react'
 import { api } from '../../convex/_generated/api'
@@ -35,7 +37,10 @@ import {
   findLocalDemoBooking,
 } from '@/lib/booking/local-demo-store'
 import { formatUserError } from '@/lib/format-error'
-import { buildWhatsAppUrl } from '@/lib/whatsapp'
+import {
+  buildBookingModificationWhatsAppMessage,
+  buildWhatsAppUrl,
+} from '@/lib/whatsapp'
 
 export const Route = createFileRoute('/ma-reservation')({
   component: MaReservationPage,
@@ -65,6 +70,10 @@ interface NormalizedGuestBooking {
   checkIn: string
   checkOut: string
   nights: number
+  adults: number
+  children: number
+  estimatedArrivalTime?: string
+  specialRequests?: string
   guestName: string
   guestPhone: string
   guestEmail: string
@@ -110,6 +119,13 @@ function MaReservationPage() {
   const [lateArrivalSuccess, setLateArrivalSuccess] = useState(false)
   const [lateArrivalError, setLateArrivalError] = useState<string | null>(null)
   const [isConfirmingLateArrival, setIsConfirmingLateArrival] = useState(false)
+  const [modPanelOpen, setModPanelOpen] = useState(false)
+  const [modCheckIn, setModCheckIn] = useState('')
+  const [modCheckOut, setModCheckOut] = useState('')
+  const [modAdults, setModAdults] = useState(2)
+  const [modChildren, setModChildren] = useState(0)
+  const [modArrivalTime, setModArrivalTime] = useState('')
+  const [modDetails, setModDetails] = useState('')
   const [localRefreshTick, setLocalRefreshTick] = useState(0)
 
   const convexUrl = ((import.meta as any).env?.VITE_CONVEX_URL as string) || ''
@@ -163,6 +179,10 @@ function MaReservationPage() {
         checkIn: convexBooking.checkIn,
         checkOut: convexBooking.checkOut,
         nights: convexBooking.nights,
+        adults: convexBooking.adults,
+        children: convexBooking.children,
+        estimatedArrivalTime: convexBooking.estimatedArrivalTime ?? '',
+        specialRequests: convexBooking.specialRequests ?? '',
         guestName: convexBooking.guestName,
         guestPhone: convexBooking.guestPhone,
         guestEmail: convexBooking.guestEmail ?? '',
@@ -183,6 +203,10 @@ function MaReservationPage() {
           checkIn: localFallbackBooking.checkIn,
           checkOut: localFallbackBooking.checkOut,
           nights: localFallbackBooking.nights,
+          adults: localFallbackBooking.adults,
+          children: localFallbackBooking.children,
+          estimatedArrivalTime: localFallbackBooking.estimatedArrivalTime ?? '',
+          specialRequests: localFallbackBooking.specialRequests ?? '',
           guestName: localFallbackBooking.guestName,
           guestPhone: localFallbackBooking.guestPhone,
           guestEmail: localFallbackBooking.guestEmail,
@@ -197,6 +221,24 @@ function MaReservationPage() {
           }),
         }
       : null
+
+  useEffect(() => {
+    if (!booking) return
+    setModCheckIn(booking.checkIn)
+    setModCheckOut(booking.checkOut)
+    setModAdults(booking.adults)
+    setModChildren(booking.children)
+    setModArrivalTime(booking.estimatedArrivalTime ?? '')
+    setModDetails('')
+    setModPanelOpen(false)
+  }, [
+    booking?.bookingCode,
+    booking?.checkIn,
+    booking?.checkOut,
+    booking?.adults,
+    booking?.children,
+    booking?.estimatedArrivalTime,
+  ])
 
   const handleLookup = (e: React.FormEvent) => {
     e.preventDefault()
@@ -558,6 +600,16 @@ function MaReservationPage() {
                 <p className="mt-0.5 text-stone-600">
                   Voyageur : {booking.guestName} · {booking.guestPhone}
                 </p>
+                <p className="mt-0.5 text-stone-600">
+                  Occupants : {booking.adults} adulte
+                  {booking.adults > 1 ? 's' : ''}
+                  {booking.children > 0
+                    ? ` · ${booking.children} enfant${booking.children > 1 ? 's' : ''}`
+                    : ''}
+                  {booking.estimatedArrivalTime
+                    ? ` · Arrivée estimée : ${booking.estimatedArrivalTime}`
+                    : ''}
+                </p>
               </div>
 
               <div className="border border-stone-200 bg-[#faf8f5] p-4 tabular-nums">
@@ -651,20 +703,26 @@ function MaReservationPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-5">
               <div className="flex flex-wrap gap-3">
-                <Button asChild size="sm" variant="outline">
-                  <a
-                    href={buildWhatsAppUrl(
-                      `Bonjour Résidence Hôtel Lwili, je souhaite demander une modification de dates pour ma réservation ${booking.bookingCode} (actuellement du ${booking.checkIn} au ${booking.checkOut}).`,
-                    )}
-                    rel="noreferrer"
-                    target="_blank"
+                {(booking.status === 'pending' ||
+                  booking.status === 'confirmed' ||
+                  booking.status === 'checked_in') && (
+                  <Button
+                    aria-expanded={modPanelOpen}
+                    className="h-11"
+                    onClick={() => setModPanelOpen((prev) => !prev)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
                   >
-                    <CalendarClock className="mr-2 h-4 w-4" />
-                    <span>Demander une modification de dates</span>
-                  </a>
-                </Button>
+                    <CalendarClock className="mr-2 h-4 w-4 text-[#b45309]" />
+                    <span>Demander une modification</span>
+                    <ChevronDown
+                      className={`ml-2 h-3.5 w-3.5 transition-transform ${modPanelOpen ? 'rotate-180' : ''}`}
+                    />
+                  </Button>
+                )}
 
-                <Button asChild size="sm" variant="default">
+                <Button asChild className="h-11" size="sm" variant="default">
                   <a
                     href={buildWhatsAppUrl(
                       `Bonjour Résidence Hôtel Lwili, question concernant ma réservation ${booking.bookingCode}.`,
@@ -680,6 +738,7 @@ function MaReservationPage() {
 
               {canCancel && (
                 <Button
+                  className="h-11"
                   disabled={isCancelling}
                   onClick={handleCancel}
                   size="sm"
@@ -692,6 +751,144 @@ function MaReservationPage() {
                 </Button>
               )}
             </div>
+
+            {/* Formulaire structuré de demande de modification envoyé sur WhatsApp */}
+            {modPanelOpen &&
+              (booking.status === 'pending' ||
+                booking.status === 'confirmed' ||
+                booking.status === 'checked_in') && (
+                <div className="space-y-4 border border-stone-300 bg-[#faf8f5] p-5">
+                  <div>
+                    <h3 className="font-serif text-lg font-normal text-[#181513]">
+                      Demander une modification sur WhatsApp
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-[#57534e]">
+                      Ajustez les éléments souhaités (arrivée anticipée,
+                      prolongation, nombre de personnes ou autre détail) : un
+                      message récapitulatif complet s’ouvrira sur WhatsApp pour
+                      que la réception mette à jour votre dossier.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
+                        Nouvelle date d’arrivée
+                      </label>
+                      <input
+                        className="h-11 w-full rounded-none border border-stone-300 bg-white px-3 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:outline-none"
+                        onChange={(e) => setModCheckIn(e.target.value)}
+                        type="date"
+                        value={modCheckIn}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
+                        Nouvelle date de départ
+                      </label>
+                      <input
+                        className="h-11 w-full rounded-none border border-stone-300 bg-white px-3 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:outline-none"
+                        onChange={(e) => setModCheckOut(e.target.value)}
+                        type="date"
+                        value={modCheckOut}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
+                        Adultes
+                      </label>
+                      <input
+                        className="h-11 w-full rounded-none border border-stone-300 bg-white px-3 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:outline-none"
+                        max={10}
+                        min={1}
+                        onChange={(e) =>
+                          setModAdults(Math.max(1, Number(e.target.value)))
+                        }
+                        type="number"
+                        value={modAdults}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
+                        Enfants
+                      </label>
+                      <input
+                        className="h-11 w-full rounded-none border border-stone-300 bg-white px-3 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:outline-none"
+                        max={10}
+                        min={0}
+                        onChange={(e) =>
+                          setModChildren(Math.max(0, Number(e.target.value)))
+                        }
+                        type="number"
+                        value={modChildren}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
+                        Heure d’arrivée souhaitée (facultatif)
+                      </label>
+                      <input
+                        className="h-11 w-full rounded-none border border-stone-300 bg-white px-3 text-sm text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:outline-none"
+                        onChange={(e) => setModArrivalTime(e.target.value)}
+                        placeholder="Ex : J’arrive demain matin vers 10h00"
+                        type="text"
+                        value={modArrivalTime}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
+                        Autres précisions (chambre, lit supplémentaire, coordonnées...)
+                      </label>
+                      <textarea
+                        className="w-full rounded-none border border-stone-300 bg-white p-3 text-sm text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:outline-none"
+                        onChange={(e) => setModDetails(e.target.value)}
+                        placeholder="Ex : Je suis finalement arrivé un jour plus tôt, est-ce possible d'avancer l'entrée au 1er septembre ?"
+                        rows={3}
+                        value={modDetails}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+                    <Button
+                      className="h-11"
+                      onClick={() => setModPanelOpen(false)}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      Fermer
+                    </Button>
+                    <Button asChild className="h-11" size="sm" variant="terracotta">
+                      <a
+                        href={buildWhatsAppUrl(
+                          buildBookingModificationWhatsAppMessage({
+                            bookingCode: booking.bookingCode,
+                            guestName: booking.guestName,
+                            roomName: `${booking.roomTypeName}${booking.roomNumber ? ` (${booking.roomNumber})` : ''}`,
+                            currentCheckIn: booking.checkIn,
+                            currentCheckOut: booking.checkOut,
+                            currentAdults: booking.adults,
+                            currentChildren: booking.children,
+                            currentArrivalTime: booking.estimatedArrivalTime,
+                            requestedCheckIn: modCheckIn,
+                            requestedCheckOut: modCheckOut,
+                            requestedAdults: modAdults,
+                            requestedChildren: modChildren,
+                            requestedArrivalTime: modArrivalTime,
+                            details: modDetails,
+                          }),
+                        )}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        <Send className="mr-2 h-3.5 w-3.5" />
+                        <span>Envoyer ma demande sur WhatsApp</span>
+                      </a>
+                    </Button>
+                  </div>
+                </div>
+              )}
           </section>
         )}
 

@@ -1026,3 +1026,119 @@ export const sendLateArrivalConfirmedAlert = internalAction({
     })
   },
 })
+
+/**
+ * Envoie un email de confirmation récapitulatif au client lorsque la réception / direction
+ * modifie sa réservation (dates, chambre, nombre de personnes, tarif ou coordonnées).
+ */
+export const sendBookingUpdatedEmail = internalAction({
+  args: {
+    hotelId: v.id('hotels'),
+    hotelName: v.string(),
+    hotelEmail: v.string(),
+    hotelWhatsapp: v.string(),
+    bookingId: v.id('bookings'),
+    bookingCode: v.string(),
+    guestName: v.string(),
+    guestPhone: v.string(),
+    guestEmail: v.string(),
+    roomTypeName: v.string(),
+    roomNumber: v.string(),
+    checkIn: v.string(),
+    checkOut: v.string(),
+    nights: v.number(),
+    adults: v.number(),
+    children: v.number(),
+    estimatedArrivalTime: v.optional(v.string()),
+    totalXof: v.number(),
+    amountPaidXof: v.number(),
+    changeSummary: v.array(v.string()),
+    portalBaseUrl: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const apiKey = process.env.RESEND_API_KEY
+    const fromAddress =
+      process.env.RESEND_FROM_EMAIL || `${args.hotelName} <onboarding@resend.dev>`
+    const siteBase = resolveSafeBaseUrl(args.portalBaseUrl) || 'http://localhost:3001'
+    const manageBookingUrl = `${siteBase}/ma-reservation?code=${encodeURIComponent(
+      args.bookingCode,
+    )}&contact=${encodeURIComponent(args.guestEmail || args.guestPhone)}`
+    const waDigits = args.hotelWhatsapp.replace(/[^\d]/g, '')
+    const waLink = `https://wa.me/${waDigits}?text=${encodeURIComponent(
+      `Bonjour ${args.hotelName}, merci pour la mise à jour de ma réservation ${args.bookingCode}.`,
+    )}`
+
+    if (!apiKey) {
+      await ctx.runMutation(internal.notifications.logNotification, {
+        hotelId: args.hotelId,
+        bookingId: args.bookingId,
+        channel: 'email',
+        recipient: args.guestEmail,
+        eventKey: 'booking_updated',
+        status: 'queued',
+        errorText: 'RESEND_API_KEY non configuré (mode local).',
+      })
+      return
+    }
+
+    const balanceRemaining = Math.max(0, args.totalXof - args.amountPaidXof)
+    const changesHtml =
+      args.changeSummary.length > 0
+        ? `<div style="background: #faf8f5; border: 1px solid #d6d3d1; padding: 14px 16px; margin: 16px 0;">
+            <p style="font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #b45309; margin: 0 0 8px; font-weight: 600;">Modifications appliquées</p>
+            <ul style="margin: 0; padding-left: 18px; font-size: 13px; color: #181513; line-height: 1.65;">
+              ${args.changeSummary.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}
+            </ul>
+          </div>`
+        : ''
+
+    const res = await sendViaResend({
+      apiKey,
+      from: fromAddress,
+      to: args.guestEmail,
+      replyTo: args.hotelEmail,
+      subject: `[${args.bookingCode}] Mise à jour de votre réservation — ${args.hotelName}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #181513; max-width: 620px; margin: 0 auto; border: 1px solid #d6d3d1; background: #ffffff;">
+          <div style="background: #141210; color: #ffffff; padding: 24px 28px; border-bottom: 2px solid #b45309;">
+            <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #fcd34d; margin: 0 0 6px;">${escapeHtml(args.hotelName)} · Réservation mise à jour</p>
+            <h1 style="font-family: Georgia, serif; font-size: 22px; font-weight: normal; margin: 0;">Votre dossier ${escapeHtml(args.bookingCode)} a été actualisé</h1>
+          </div>
+
+          <div style="padding: 26px 28px;">
+            <p style="font-size: 14px; line-height: 1.6; margin: 0 0 12px;">
+              Bonjour <strong>${escapeHtml(args.guestName)}</strong>, notre réception a bien mis à jour les détails de votre séjour.
+            </p>
+
+            ${changesHtml}
+
+            <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin: 16px 0;">
+              <tr><td style="padding: 6px 0; color: #57534e;">Hébergement</td><td style="text-align: right;"><strong>${escapeHtml(args.roomTypeName)}</strong> (${escapeHtml(args.roomNumber)})</td></tr>
+              <tr><td style="padding: 6px 0; color: #57534e;">Arrivée / Départ</td><td style="text-align: right;"><strong>${args.checkIn} → ${args.checkOut}</strong> (${args.nights} nuit${args.nights > 1 ? 's' : ''})</td></tr>
+              <tr><td style="padding: 6px 0; color: #57534e;">Voyageurs</td><td style="text-align: right;">${args.adults} adulte${args.adults > 1 ? 's' : ''}${args.children > 0 ? ` · ${args.children} enfant${args.children > 1 ? 's' : ''}` : ''}</td></tr>
+              ${args.estimatedArrivalTime ? `<tr><td style="padding: 6px 0; color: #57534e;">Arrivée estimée</td><td style="text-align: right;">${escapeHtml(args.estimatedArrivalTime)}</td></tr>` : ''}
+              <tr><td style="padding: 10px 0 4px; border-top: 1px solid #e7e5e4;"><strong>Nouveau total</strong></td><td style="padding: 10px 0 4px; border-top: 1px solid #e7e5e4; text-align: right;"><strong>${formatXof(args.totalXof)}</strong></td></tr>
+              <tr><td style="padding: 4px 0; color: #57534e;">Déjà réglé</td><td style="text-align: right; color: #047857;">${formatXof(args.amountPaidXof)}</td></tr>
+              <tr><td style="padding: 4px 0; color: #57534e;">Solde restant</td><td style="text-align: right; color: #b45309;"><strong>${formatXof(balanceRemaining)}</strong></td></tr>
+            </table>
+
+            <div style="margin-top: 20px;">
+              <a href="${manageBookingUrl}" style="display: inline-block; background: #b45309; color: #ffffff; text-decoration: none; padding: 12px 20px; font-size: 12px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; margin-right: 8px; margin-bottom: 8px;">Voir mon dossier en ligne</a>
+              <a href="${waLink}" style="display: inline-block; background: #181513; color: #ffffff; text-decoration: none; padding: 12px 20px; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px;">Contacter la réception</a>
+            </div>
+          </div>
+        </div>
+      `,
+    })
+
+    await ctx.runMutation(internal.notifications.logNotification, {
+      hotelId: args.hotelId,
+      bookingId: args.bookingId,
+      channel: 'email',
+      recipient: args.guestEmail,
+      eventKey: 'booking_updated',
+      status: res.ok ? 'sent' : 'failed',
+      errorText: res.error,
+    })
+  },
+})

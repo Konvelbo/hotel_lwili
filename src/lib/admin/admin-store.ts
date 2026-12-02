@@ -35,6 +35,7 @@ import type {
   HousekeepingStatus,
   RecordManualPaymentInput,
   RoomOperationalStatus,
+  UpdateAdminBookingInput,
   UpdateRoomTypeDetailsInput,
 } from './types'
 
@@ -87,6 +88,9 @@ export interface ConvexAdminHandlers {
     bookingId: string,
     nextStatus: BookingStatus,
   ) => Promise<void>
+  updateBookingDetails: (
+    input: UpdateAdminBookingInput,
+  ) => Promise<{ emailQueued: boolean; changeSummary: string[] }>
   confirmLateArrivalByStaff: (
     bookingId: string,
     note?: string,
@@ -1071,6 +1075,84 @@ export const adminStoreActions = {
     state = { ...state, ...patch }
     appendAudit('Gérant', 'Paramètres hôtel mis à jour', state.hotelName)
     emit()
+  },
+
+  async updateBookingDetails(
+    input: UpdateAdminBookingInput,
+  ): Promise<{ emailQueued: boolean; changeSummary: string[] }> {
+    if (convexHandlers) {
+      return await convexHandlers.updateBookingDetails(input)
+    }
+    const existing = state.bookings.find((b) => b.id === input.bookingId)
+    if (!existing) throw new Error('Réservation introuvable.')
+    const targetRoom = state.rooms.find((r) => r.id === input.roomId)
+    if (!targetRoom) throw new Error('Chambre introuvable.')
+
+    const nights = countNights(input.checkIn, input.checkOut)
+    const datesOrRoomChanged =
+      existing.checkIn !== input.checkIn ||
+      existing.checkOut !== input.checkOut ||
+      existing.roomId !== input.roomId
+
+    if (datesOrRoomChanged && statusOccupiesRoom(existing.status)) {
+      const requestedNights = new Set(
+        enumerateNights(input.checkIn, input.checkOut),
+      )
+      for (const other of state.bookings) {
+        if (other.id === existing.id) continue
+        if (other.roomId !== targetRoom.id || !statusOccupiesRoom(other.status)) {
+          continue
+        }
+        for (const night of enumerateNights(other.checkIn, other.checkOut)) {
+          if (requestedNights.has(night)) {
+            throw new Error(
+              `La chambre ${targetRoom.roomNumber} est déjà occupée pour la nuit du ${night}.`,
+            )
+          }
+        }
+      }
+      for (const blk of state.blocks) {
+        if (blk.roomId !== targetRoom.id) continue
+        for (const night of enumerateNights(blk.startDate, blk.endDate)) {
+          if (requestedNights.has(night)) {
+            throw new Error(
+              `La chambre ${targetRoom.roomNumber} est bloquée pour la nuit du ${night}.`,
+            )
+          }
+        }
+      }
+    }
+
+    state = {
+      ...state,
+      bookings: state.bookings.map((b) =>
+        b.id === existing.id
+          ? {
+              ...b,
+              roomId: targetRoom.id,
+              roomNumber: targetRoom.roomNumber,
+              roomTypeSlug: targetRoom.roomTypeSlug,
+              roomTypeName: targetRoom.roomTypeName,
+              checkIn: input.checkIn,
+              checkOut: input.checkOut,
+              nights,
+              adults: Math.max(1, Math.round(input.adults)),
+              children: Math.max(0, Math.round(input.children)),
+              guestName: input.guestFullName.trim(),
+              guestPhone: input.guestPhone.trim(),
+              guestEmail: input.guestEmail?.trim() ?? '',
+              estimatedArrivalTime: input.estimatedArrivalTime?.trim() ?? '',
+              specialRequests: input.specialRequests?.trim() ?? '',
+              internalNotes: input.internalNotes?.trim() ?? '',
+              source: input.source,
+              totalXof: Math.max(0, Math.round(input.totalXof)),
+            }
+          : b,
+      ),
+    }
+    appendAudit('Réception', 'Réservation modifiée', existing.bookingCode)
+    emit()
+    return { emailQueued: false, changeSummary: [] }
   },
 
   async confirmLateArrivalByStaff(bookingId: string, note?: string) {

@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { Pencil, Plus, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getTodayInOuagadougou } from '@/lib/booking/dates'
 import { formatXof } from '@/lib/booking/pricing'
@@ -17,6 +17,7 @@ import { AdminOverdueArrivalsCard } from '@/components/admin/AdminOverdueArrival
 import { PLANNING_STATUS_STYLES } from '@/components/admin/planning/status-styles'
 import { QuickCreateModal } from '@/components/admin/planning/QuickCreateModal'
 import { BookingQuickActionModal } from '@/components/admin/planning/BookingQuickActionModal'
+import { BookingEditModal } from '@/components/admin/planning/BookingEditModal'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/$portalSlug/admin/reservations')({
@@ -30,6 +31,9 @@ function AdminReservationsPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [selectedBooking, setSelectedBooking] =
     useState<AdminBookingItem | null>(null)
+  const [editingBooking, setEditingBooking] =
+    useState<AdminBookingItem | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const filtered = useMemo(() => {
     const q = queryText.trim().toLowerCase()
@@ -64,6 +68,15 @@ function AdminReservationsPage() {
 
       {/* Alertes arrivées en retard (délai de grâce J+1) */}
       <AdminOverdueArrivalsCard />
+
+      {notice && (
+        <div
+          className="border border-[#047857]/30 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-950"
+          role="status"
+        >
+          {notice}
+        </div>
+      )}
 
       {/* Filtres & recherche */}
       <div className="flex flex-col gap-3 border border-stone-200 bg-white p-4 sm:flex-row sm:items-center">
@@ -168,13 +181,28 @@ function AdminReservationsPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3.5 text-right">
-                    <Button
-                      onClick={() => setSelectedBooking(b)}
-                      size="sm"
-                      variant="outline"
-                    >
-                      Gérer
-                    </Button>
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <Button
+                        onClick={() => {
+                          setNotice(null)
+                          setEditingBooking(b)
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        <Pencil className="mr-1.5 h-3.5 w-3.5 text-[#b45309]" />
+                        <span>Modifier</span>
+                      </Button>
+                      <Button
+                        onClick={() => setSelectedBooking(b)}
+                        size="sm"
+                        type="button"
+                        variant="default"
+                      >
+                        Gérer
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               )
@@ -204,7 +232,14 @@ function AdminReservationsPage() {
       <BookingQuickActionModal
         block={null}
         booking={selectedBooking}
+        onBookingEdited={(msg) => setNotice(msg)}
         onClose={() => setSelectedBooking(null)}
+      />
+
+      <BookingEditModal
+        booking={editingBooking}
+        onClose={() => setEditingBooking(null)}
+        onSaved={(msg) => setNotice(msg)}
       />
     </div>
   )

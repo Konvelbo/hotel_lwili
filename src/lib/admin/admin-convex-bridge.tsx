@@ -55,6 +55,9 @@ export function AdminConvexBridge({
 
   const createManualBookingMut = useMutation(api.adminBookings.createManualBooking)
   const transitionStatusMut = useMutation(api.adminBookings.transitionBookingStatus)
+  const updateBookingDetailsMut = useMutation(
+    api.adminBookings.updateBookingDetails,
+  )
   const confirmLateArrivalByStaffMut = useMutation(
     api.adminBookings.confirmLateArrivalByStaff,
   )
@@ -339,6 +342,32 @@ export function AdminConvexBridge({
           nextStatus,
         })
       },
+      async updateBookingDetails(input) {
+        const res = await updateBookingDetailsMut({
+          hotelId,
+          bookingId: input.bookingId as Id<'bookings'>,
+          roomId: input.roomId as Id<'rooms'>,
+          checkIn: input.checkIn,
+          checkOut: input.checkOut,
+          adults: input.adults,
+          children: input.children,
+          guestFullName: input.guestFullName,
+          guestPhone: input.guestPhone,
+          guestEmail: input.guestEmail || undefined,
+          estimatedArrivalTime: input.estimatedArrivalTime || undefined,
+          specialRequests: input.specialRequests || undefined,
+          internalNotes: input.internalNotes || undefined,
+          source: input.source,
+          totalXof: input.totalXof,
+          notifyGuestByEmail: input.notifyGuestByEmail,
+          portalBaseUrl:
+            typeof window !== 'undefined' ? window.location.origin : undefined,
+        })
+        return {
+          emailQueued: res.emailQueued,
+          changeSummary: res.changeSummary,
+        }
+      },
       async confirmLateArrivalByStaff(bookingId, note) {
         await confirmLateArrivalByStaffMut({
           hotelId,
@@ -597,6 +626,7 @@ export function AdminConvexBridge({
     hotelId,
     createManualBookingMut,
     transitionStatusMut,
+    updateBookingDetailsMut,
     confirmLateArrivalByStaffMut,
     sendManualNoShowReminderMut,
     createBlockMut,

@@ -46,3 +46,79 @@ export function buildBookingWhatsAppMessage(params: {
   ]
   return lines.join('\n')
 }
+
+export function buildBookingModificationWhatsAppMessage(params: {
+  bookingCode: string
+  guestName: string
+  roomName: string
+  currentCheckIn: string
+  currentCheckOut: string
+  currentAdults: number
+  currentChildren: number
+  currentArrivalTime?: string
+  requestedCheckIn?: string
+  requestedCheckOut?: string
+  requestedAdults?: number
+  requestedChildren?: number
+  requestedArrivalTime?: string
+  details?: string
+}): string {
+  const changes: string[] = []
+
+  const nextCheckIn = params.requestedCheckIn?.trim() || params.currentCheckIn
+  const nextCheckOut = params.requestedCheckOut?.trim() || params.currentCheckOut
+
+  if (nextCheckIn !== params.currentCheckIn) {
+    const label =
+      nextCheckIn < params.currentCheckIn
+        ? ' (arrivée anticipée)'
+        : ' (arrivée reportée)'
+    changes.push(
+      `• Date d'arrivée : ${params.currentCheckIn} → ${nextCheckIn}${label}`,
+    )
+  }
+
+  if (nextCheckOut !== params.currentCheckOut) {
+    changes.push(
+      `• Date de départ : ${params.currentCheckOut} → ${nextCheckOut}`,
+    )
+  }
+
+  const nextAdults = params.requestedAdults ?? params.currentAdults
+  const nextChildren = params.requestedChildren ?? params.currentChildren
+  if (
+    nextAdults !== params.currentAdults ||
+    nextChildren !== params.currentChildren
+  ) {
+    changes.push(
+      `• Voyageurs : ${params.currentAdults} ad.${params.currentChildren > 0 ? ` + ${params.currentChildren} enf.` : ''} → ${nextAdults} ad.${nextChildren > 0 ? ` + ${nextChildren} enf.` : ''}`,
+    )
+  }
+
+  const cleanArrival = params.requestedArrivalTime?.trim() ?? ''
+  const currentArrival = params.currentArrivalTime?.trim() ?? ''
+  if (cleanArrival && cleanArrival !== currentArrival) {
+    changes.push(`• Heure d'arrivée souhaitée : ${cleanArrival}`)
+  }
+
+  const cleanDetails = params.details?.trim() ?? ''
+  if (cleanDetails) {
+    changes.push(`• Précisions : ${cleanDetails}`)
+  }
+
+  const lines = [
+    `Bonjour Résidence Hôtel Lwili,`,
+    `Je souhaite demander une modification sur ma réservation :`,
+    ``,
+    `• Dossier : ${params.bookingCode} (${params.guestName})`,
+    `• Séjour actuel : ${params.roomName} · du ${params.currentCheckIn} au ${params.currentCheckOut}`,
+    ``,
+    changes.length > 0
+      ? `Modifications demandées :\n${changes.join('\n')}`
+      : `Je souhaite ajuster certains détails de ma réservation (merci de me recontacter).`,
+    ``,
+    `Merci de me confirmer la disponibilité et la mise à jour du dossier.`,
+  ]
+
+  return lines.join('\n')
+}

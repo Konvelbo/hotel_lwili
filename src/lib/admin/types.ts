@@ -137,6 +137,8 @@ export interface AdminBookingItem {
   guestEmail: string
   totalXof: number
   amountPaidXof: number
+  estimatedArrivalTime?: string
+  specialRequests?: string
   internalNotes: string
   noShowReminderSentAt?: number
   noShowReminderError?: string
@@ -146,6 +148,24 @@ export interface AdminBookingItem {
   noShowMarkedAt?: number
   noShowAutoProcessed?: boolean
   createdAt: number
+}
+
+export interface UpdateAdminBookingInput {
+  bookingId: string
+  roomId: string
+  checkIn: string
+  checkOut: string
+  adults: number
+  children: number
+  guestFullName: string
+  guestPhone: string
+  guestEmail?: string
+  estimatedArrivalTime?: string
+  specialRequests?: string
+  internalNotes?: string
+  source: BookingSource
+  totalXof: number
+  notifyGuestByEmail?: boolean
 }
 
 export interface AdminBlockItem {

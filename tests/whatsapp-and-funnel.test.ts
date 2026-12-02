@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildBookingModificationWhatsAppMessage,
   buildBookingWhatsAppMessage,
   buildWhatsAppUrl,
   normalizeWhatsAppDigits,
@@ -75,5 +76,29 @@ describe('WhatsApp & scénario complet du tunnel Hôtel Lwili', () => {
     expect(quote.extrasSubtotalXof).toBe(10000)
     expect(quote.totalXof).toBe(106000)
     expect(quote.depositRequiredXof).toBe(31800)
+  })
+
+  it('génère un message WhatsApp structuré pour une demande de modification (arrivée anticipée, voyageurs, détails)', () => {
+    const msg = buildBookingModificationWhatsAppMessage({
+      bookingCode: 'LWL-9012',
+      guestName: 'Issa Kaboré',
+      roomName: 'Bungalow Chaume (B01)',
+      currentCheckIn: '2026-09-02',
+      currentCheckOut: '2026-09-05',
+      currentAdults: 2,
+      currentChildren: 0,
+      requestedCheckIn: '2026-09-01',
+      requestedCheckOut: '2026-09-06',
+      requestedAdults: 3,
+      requestedChildren: 1,
+      requestedArrivalTime: '10h30',
+      details: 'Je suis déjà arrivé à Ouagadougou.',
+    })
+    expect(msg).toContain('LWL-9012')
+    expect(msg).toContain('2026-09-02 → 2026-09-01 (arrivée anticipée)')
+    expect(msg).toContain('2026-09-05 → 2026-09-06')
+    expect(msg).toContain('3 ad. + 1 enf.')
+    expect(msg).toContain('10h30')
+    expect(msg).toContain('Je suis déjà arrivé à Ouagadougou.')
   })
 })
