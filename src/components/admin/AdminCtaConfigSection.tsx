@@ -649,8 +649,8 @@ export function AdminCtaConfigSection({
             ))}
             <WhatsAppSlotCard
               idPrefix="cta-floating-whatsapp"
-              title="Bouton WhatsApp flottant"
-              location="En bas à gauche sur l’ensemble des pages publiques"
+              title="Message WhatsApp par défaut (liens & pied de page)"
+              location="Utilisé pour l’icône WhatsApp du pied de page et tout CTA orienté vers WhatsApp"
               hotelWhatsapp={hotelWhatsapp}
               slot={draft.floatingWhatsApp}
               onChange={(next) =>

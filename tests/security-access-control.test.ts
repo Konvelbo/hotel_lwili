@@ -382,6 +382,8 @@ describe('Audit de surface de sécurité Convex (aucune faille de régression)',
       'team.ts:redeemEmployeeInviteCode',
       // Action d'envoi broadcast (délègue immédiatement à internal.team.authorizeTeamBroadcast qui appelle requireHotelRole)
       'notifications.ts:sendTeamBroadcastEmail',
+      // Chat-box publique vitrine (honeypot + rate limit + aucune lecture ni suppression)
+      'messages.ts:sendPublicGuestMessage',
     ])
 
     const convexFiles = fs

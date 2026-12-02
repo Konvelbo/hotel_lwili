@@ -27,6 +27,7 @@ import type * as lib_invoice_fiscalConfig from "../lib/invoice/fiscalConfig.js";
 import type * as lib_invoice_numberToWordsFr from "../lib/invoice/numberToWordsFr.js";
 import type * as lib_occupancy from "../lib/occupancy.js";
 import type * as lib_rateLimit from "../lib/rateLimit.js";
+import type * as messages from "../messages.js";
 import type * as notifications from "../notifications.js";
 import type * as payments from "../payments.js";
 import type * as planning from "../planning.js";
@@ -64,6 +65,7 @@ declare const fullApi: ApiFromModules<{
   "lib/invoice/numberToWordsFr": typeof lib_invoice_numberToWordsFr;
   "lib/occupancy": typeof lib_occupancy;
   "lib/rateLimit": typeof lib_rateLimit;
+  messages: typeof messages;
   notifications: typeof notifications;
   payments: typeof payments;
   planning: typeof planning;

@@ -9,7 +9,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import ConvexProvider from '../integrations/convex/provider'
 import { markIntroCompleted } from '../lib/introState'
 import { Toaster } from '@/components/ui/sonner'
-import { FloatingWhatsAppButton } from '@/components/common/FloatingWhatsAppButton'
+import { FloatingMessageWidget } from '@/components/common/FloatingMessageWidget'
 import { HotelJsonLd } from '@/components/common/HotelJsonLd'
 import { SmoothScrollManager } from '@/components/common/SmoothScrollManager'
 
@@ -121,8 +121,8 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           <RouteIntroTracker />
           <SmoothScrollManager />
           {children}
-          <FloatingWhatsAppButton />
-          <Toaster />
+          <FloatingMessageWidget />
+          <Toaster position="bottom-right" />
           {DevToolsLazy && (
             <Suspense fallback={null}>
               <DevToolsLazy />

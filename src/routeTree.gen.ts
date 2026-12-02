@@ -21,6 +21,7 @@ import { Route as PortalSlugAdminCalendrierRouteImport } from './routes/$portalS
 import { Route as PortalSlugAdminChambresRouteImport } from './routes/$portalSlug/admin/chambres'
 import { Route as PortalSlugAdminClientsRouteImport } from './routes/$portalSlug/admin/clients'
 import { Route as PortalSlugAdminEquipeRouteImport } from './routes/$portalSlug/admin/equipe'
+import { Route as PortalSlugAdminMessagesRouteImport } from './routes/$portalSlug/admin/messages'
 import { Route as PortalSlugAdminPaiementsRouteImport } from './routes/$portalSlug/admin/paiements'
 import { Route as PortalSlugAdminParametresRouteImport } from './routes/$portalSlug/admin/parametres'
 import { Route as PortalSlugAdminPlanningRouteImport } from './routes/$portalSlug/admin/planning'
@@ -87,6 +88,11 @@ const PortalSlugAdminEquipeRoute = PortalSlugAdminEquipeRouteImport.update({
   path: '/equipe',
   getParentRoute: () => PortalSlugAdminRouteRoute,
 } as any)
+const PortalSlugAdminMessagesRoute = PortalSlugAdminMessagesRouteImport.update({
+  id: '/messages',
+  path: '/messages',
+  getParentRoute: () => PortalSlugAdminRouteRoute,
+} as any)
 const PortalSlugAdminPaiementsRoute =
   PortalSlugAdminPaiementsRouteImport.update({
     id: '/paiements',
@@ -123,6 +129,7 @@ export interface FileRoutesByFullPath {
   '/$portalSlug/admin/chambres': typeof PortalSlugAdminChambresRoute
   '/$portalSlug/admin/clients': typeof PortalSlugAdminClientsRoute
   '/$portalSlug/admin/equipe': typeof PortalSlugAdminEquipeRoute
+  '/$portalSlug/admin/messages': typeof PortalSlugAdminMessagesRoute
   '/$portalSlug/admin/paiements': typeof PortalSlugAdminPaiementsRoute
   '/$portalSlug/admin/parametres': typeof PortalSlugAdminParametresRoute
   '/$portalSlug/admin/planning': typeof PortalSlugAdminPlanningRoute
@@ -140,6 +147,7 @@ export interface FileRoutesByTo {
   '/$portalSlug/admin/chambres': typeof PortalSlugAdminChambresRoute
   '/$portalSlug/admin/clients': typeof PortalSlugAdminClientsRoute
   '/$portalSlug/admin/equipe': typeof PortalSlugAdminEquipeRoute
+  '/$portalSlug/admin/messages': typeof PortalSlugAdminMessagesRoute
   '/$portalSlug/admin/paiements': typeof PortalSlugAdminPaiementsRoute
   '/$portalSlug/admin/parametres': typeof PortalSlugAdminParametresRoute
   '/$portalSlug/admin/planning': typeof PortalSlugAdminPlanningRoute
@@ -159,6 +167,7 @@ export interface FileRoutesById {
   '/$portalSlug/admin/chambres': typeof PortalSlugAdminChambresRoute
   '/$portalSlug/admin/clients': typeof PortalSlugAdminClientsRoute
   '/$portalSlug/admin/equipe': typeof PortalSlugAdminEquipeRoute
+  '/$portalSlug/admin/messages': typeof PortalSlugAdminMessagesRoute
   '/$portalSlug/admin/paiements': typeof PortalSlugAdminPaiementsRoute
   '/$portalSlug/admin/parametres': typeof PortalSlugAdminParametresRoute
   '/$portalSlug/admin/planning': typeof PortalSlugAdminPlanningRoute
@@ -179,6 +188,7 @@ export interface FileRouteTypes {
     | '/$portalSlug/admin/chambres'
     | '/$portalSlug/admin/clients'
     | '/$portalSlug/admin/equipe'
+    | '/$portalSlug/admin/messages'
     | '/$portalSlug/admin/paiements'
     | '/$portalSlug/admin/parametres'
     | '/$portalSlug/admin/planning'
@@ -196,6 +206,7 @@ export interface FileRouteTypes {
     | '/$portalSlug/admin/chambres'
     | '/$portalSlug/admin/clients'
     | '/$portalSlug/admin/equipe'
+    | '/$portalSlug/admin/messages'
     | '/$portalSlug/admin/paiements'
     | '/$portalSlug/admin/parametres'
     | '/$portalSlug/admin/planning'
@@ -214,6 +225,7 @@ export interface FileRouteTypes {
     | '/$portalSlug/admin/chambres'
     | '/$portalSlug/admin/clients'
     | '/$portalSlug/admin/equipe'
+    | '/$portalSlug/admin/messages'
     | '/$portalSlug/admin/paiements'
     | '/$portalSlug/admin/parametres'
     | '/$portalSlug/admin/planning'
@@ -317,6 +329,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortalSlugAdminEquipeRouteImport
       parentRoute: typeof PortalSlugAdminRouteRoute
     }
+    '/$portalSlug/admin/messages': {
+      id: '/$portalSlug/admin/messages'
+      path: '/messages'
+      fullPath: '/$portalSlug/admin/messages'
+      preLoaderRoute: typeof PortalSlugAdminMessagesRouteImport
+      parentRoute: typeof PortalSlugAdminRouteRoute
+    }
     '/$portalSlug/admin/paiements': {
       id: '/$portalSlug/admin/paiements'
       path: '/paiements'
@@ -353,6 +372,7 @@ interface PortalSlugAdminRouteRouteChildren {
   PortalSlugAdminChambresRoute: typeof PortalSlugAdminChambresRoute
   PortalSlugAdminClientsRoute: typeof PortalSlugAdminClientsRoute
   PortalSlugAdminEquipeRoute: typeof PortalSlugAdminEquipeRoute
+  PortalSlugAdminMessagesRoute: typeof PortalSlugAdminMessagesRoute
   PortalSlugAdminPaiementsRoute: typeof PortalSlugAdminPaiementsRoute
   PortalSlugAdminParametresRoute: typeof PortalSlugAdminParametresRoute
   PortalSlugAdminPlanningRoute: typeof PortalSlugAdminPlanningRoute
@@ -365,6 +385,7 @@ const PortalSlugAdminRouteRouteChildren: PortalSlugAdminRouteRouteChildren = {
   PortalSlugAdminChambresRoute: PortalSlugAdminChambresRoute,
   PortalSlugAdminClientsRoute: PortalSlugAdminClientsRoute,
   PortalSlugAdminEquipeRoute: PortalSlugAdminEquipeRoute,
+  PortalSlugAdminMessagesRoute: PortalSlugAdminMessagesRoute,
   PortalSlugAdminPaiementsRoute: PortalSlugAdminPaiementsRoute,
   PortalSlugAdminParametresRoute: PortalSlugAdminParametresRoute,
   PortalSlugAdminPlanningRoute: PortalSlugAdminPlanningRoute,

@@ -1,6 +1,9 @@
+import { useEffect, useRef } from 'react'
 import type * as React from 'react'
-import { Link, useRouterState } from '@tanstack/react-router'
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { UserButton } from '@clerk/tanstack-react-start'
+import { useQuery } from 'convex/react'
+import { toast } from 'sonner'
 import {
   BedDouble,
   CalendarDays,
@@ -10,13 +13,20 @@ import {
   ExternalLink,
   Grid2X2,
   LayoutDashboard,
+  MessageSquare,
   Settings,
   Shield,
   ShieldCheck,
   Users,
 } from 'lucide-react'
+import { api } from '../../../convex/_generated/api'
+import type { Id } from '../../../convex/_generated/dataModel'
 import { cn } from '@/lib/utils'
 import { useAdminStore } from '@/lib/admin/admin-store'
+import {
+  installAdminAudioUnlock,
+  playMessageNotificationSound,
+} from '@/lib/admin/notification-sound'
 
 interface AdminPortalShellProps {
   portalSlug: string
@@ -36,12 +46,68 @@ export function AdminPortalShell({
   children,
 }: AdminPortalShellProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const navigate = useNavigate()
   const store = useAdminStore()
   const isConvexConnected = store.isConvexConnected
+  const hotelId = store.hotelId as Id<'hotels'> | undefined
   const isManagerOrSuper =
     !store.currentUserRole ||
     store.currentUserRole === 'manager' ||
     store.currentUserRole === 'super_admin'
+
+  // Abonnement temps réel aux messages visiteurs pour le badge et le toast + son en bas à droite
+  const liveMessages = useQuery(
+    api.messages.listHotelMessages,
+    hotelId && isConvexConnected ? { hotelId } : 'skip',
+  )
+  const unreadMessagesCount = liveMessages?.unreadCount ?? 0
+  const seenMessageIdsRef = useRef<Set<string> | null>(null)
+
+  useEffect(() => {
+    return installAdminAudioUnlock()
+  }, [])
+
+  useEffect(() => {
+    if (!liveMessages) return
+    const items = liveMessages.messages
+
+    // Premier chargement : mémorise l'historique existant sans déclencher de toast/son
+    if (seenMessageIdsRef.current === null) {
+      seenMessageIdsRef.current = new Set(items.map((m) => m.id))
+      return
+    }
+
+    const newlyArrived = items.filter((m) => !seenMessageIdsRef.current!.has(m.id))
+    for (const m of items) {
+      seenMessageIdsRef.current.add(m.id)
+    }
+
+    if (newlyArrived.length === 0) return
+
+    void playMessageNotificationSound()
+
+    for (const msg of newlyArrived.slice(0, 3)) {
+      const preview =
+        msg.message.length > 90
+          ? `${msg.message.slice(0, 90).trim()}…`
+          : msg.message
+      toast(`Nouveau message · ${msg.fullName}`, {
+        position: 'bottom-right',
+        duration: 9000,
+        description: `${msg.subject} — ${preview}`,
+        className: 'border-l-4! border-l-[#b45309]!',
+        action: {
+          label: 'Lire',
+          onClick: () => {
+            navigate({
+              to: '/$portalSlug/admin/messages',
+              params: { portalSlug },
+            })
+          },
+        },
+      })
+    }
+  }, [liveMessages, navigate, portalSlug])
 
   const base = `/${portalSlug}/admin`
 
@@ -87,6 +153,15 @@ export function AdminPortalShell({
       icon: Users,
       isActive: pathname.startsWith(`${base}/clients`),
       managerOnly: false,
+      badgeCount: 0,
+    },
+    {
+      label: 'Messages',
+      to: '/$portalSlug/admin/messages' as const,
+      icon: MessageSquare,
+      isActive: pathname.startsWith(`${base}/messages`),
+      managerOnly: false,
+      badgeCount: unreadMessagesCount,
     },
     {
       label: 'Paiements',
@@ -94,6 +169,7 @@ export function AdminPortalShell({
       icon: CreditCard,
       isActive: pathname.startsWith(`${base}/paiements`),
       managerOnly: false,
+      badgeCount: 0,
     },
     {
       label: 'Équipe',
@@ -167,6 +243,10 @@ export function AdminPortalShell({
           >
             {navItems.map((item) => {
               const Icon = item.icon
+              const badge =
+                'badgeCount' in item && typeof item.badgeCount === 'number'
+                  ? item.badgeCount
+                  : 0
               return (
                 <Link
                   className={cn(
@@ -181,6 +261,11 @@ export function AdminPortalShell({
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{item.label}</span>
+                  {badge > 0 && (
+                    <span className="inline-flex min-w-[20px] items-center justify-center bg-[#b45309] px-1.5 py-0.5 text-xs font-semibold leading-none tabular-nums text-white">
+                      {badge > 99 ? '99+' : badge}
+                    </span>
+                  )}
                   {item.isActive && (
                     <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#b45309]" />
                   )}

@@ -579,4 +579,21 @@ export default defineSchema({
     windowStart: v.number(),
     count: v.number(),
   }).index('by_key', ['key']),
+
+  // 10. MESSAGES DIRECTS DES VISITEURS (CHAT-BOX VITRINE → BOÎTE DE RÉCEPTION ADMIN)
+  guestMessages: defineTable({
+    hotelId: v.id('hotels'),
+    fullName: v.string(),
+    email: v.string(),
+    phone: v.optional(v.string()),
+    subject: v.string(),
+    message: v.string(),
+    sourcePath: v.optional(v.string()),
+    status: v.union(v.literal('unread'), v.literal('read')),
+    readAt: v.optional(v.number()),
+    readByUserId: v.optional(v.id('users')),
+    createdAt: v.number(),
+  })
+    .index('by_hotel', ['hotelId', 'createdAt'])
+    .index('by_hotel_status', ['hotelId', 'status', 'createdAt']),
 })

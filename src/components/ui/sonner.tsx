@@ -3,10 +3,15 @@
 import type * as React from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
-const Toaster = ({ theme = "light", ...props }: ToasterProps) => {
+const Toaster = ({
+  theme = "light",
+  position = "bottom-right",
+  ...props
+}: ToasterProps) => {
   return (
     <Sonner
       className="toaster group font-sans"
+      position={position}
       style={
         {
           "--border-radius": "0px",
