@@ -587,15 +587,15 @@ function AdminRoomsPage() {
                     key={room.id}
                   >
                     {/* Bandeau photo propre à cette chambre */}
-                    <div className="relative aspect-[16/10] w-full bg-stone-200">
+                    <div className="relative aspect-[16/10] w-full bg-stone-900">
                       <RoomCardPhotoSlideshow
                         alt={card.displayName}
                         imageClassName={cn(
-                          !card.isPublished && 'opacity-70 grayscale-[35%]',
+                          !card.isPublished && 'grayscale-[40%] brightness-[0.82]',
                         )}
-                        intervalMs={4200}
+                        intervalMs={3600}
                         photos={card.photos}
-                        staggerDelayMs={(idx % 5) * 650}
+                        staggerDelayMs={(idx % 3) * 400}
                       />
 
                       <span

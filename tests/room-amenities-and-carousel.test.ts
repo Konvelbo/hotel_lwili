@@ -5,7 +5,10 @@ import {
   groupAmenitiesForDisplay,
   normalizeRoomAmenities,
 } from '../src/lib/booking/room-amenities'
-import { computePingPongStep } from '../src/components/ui/room-auto-photo-carousel'
+import {
+  computePingPongStep,
+  computeProgressSegments,
+} from '../src/components/ui/room-auto-photo-carousel'
 import {
   applyLiveStatusToExperienceItems,
   type PublicRoomTypeStatus,
@@ -170,5 +173,42 @@ describe('Synchronisation vitrine 1 chambre = 1 fiche et photos illimitées', ()
     expect(items.map((i) => i.id)).toEqual(['bungalow-1', 'bungalow-2'])
     expect(items[1].photos).toHaveLength(12)
     expect(items[0].availabilityStatus).toBe('taken')
+  })
+})
+
+describe('Indicateurs rectangulaires animés (max 3 rectangles)', () => {
+  it('retourne 0 segment pour 1 photo, 2 pour 2 photos et 3 pour 3 photos', () => {
+    expect(computeProgressSegments(0, 1)).toEqual([])
+    expect(computeProgressSegments(1, 2).map((s) => s.state)).toEqual([
+      'completed',
+      'active',
+    ])
+    expect(computeProgressSegments(1, 3).map((s) => s.state)).toEqual([
+      'completed',
+      'active',
+      'upcoming',
+    ])
+  })
+
+  it('conserve exactement 3 rectangles en fenêtre glissante pour 10+ photos', () => {
+    const start = computeProgressSegments(0, 12)
+    expect(start).toHaveLength(3)
+    expect(start.map((s) => s.state)).toEqual(['active', 'upcoming', 'upcoming'])
+
+    const middle = computeProgressSegments(5, 12)
+    expect(middle).toHaveLength(3)
+    expect(middle.map((s) => s.state)).toEqual([
+      'completed',
+      'active',
+      'upcoming',
+    ])
+
+    const end = computeProgressSegments(11, 12)
+    expect(end).toHaveLength(3)
+    expect(end.map((s) => s.state)).toEqual([
+      'completed',
+      'completed',
+      'active',
+    ])
   })
 })

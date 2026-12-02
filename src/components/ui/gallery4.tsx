@@ -344,18 +344,18 @@ const Gallery4 = ({
                           alt={item.title}
                           imageClassName={cn(
                             "object-center group-hover:scale-105",
-                            isTaken && "grayscale-[45%] opacity-75",
+                            isTaken && "grayscale-[35%] brightness-[0.85]",
                           )}
-                          intervalMs={3800}
+                          intervalMs={3200}
                           paused={isDragging}
                           photos={
                             item.photos && item.photos.length > 0
                               ? item.photos
                               : [item.image]
                           }
-                          showCountBadge={false}
-                          staggerDelayMs={(index % 5) * 600}
-                          transitionMs={950}
+                          showIndicators={false}
+                          staggerDelayMs={(index % 3) * 400}
+                          transitionMs={650}
                         />
                       </div>
 

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
-  Camera,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react'
@@ -33,6 +32,58 @@ export function computePingPongStep(
   return { nextIndex: candidate, nextDirection }
 }
 
+export interface ProgressSegment {
+  slotIndex: number
+  state: 'completed' | 'active' | 'upcoming'
+  targetPhotoIndex: number
+}
+
+/**
+ * Mappe n'importe quel nombre de photos (2, 3 ou 20+) sur 2 ou 3 petits rectangles
+ * architecturaux (max 3 rectangles) afin que la carte reste toujours épurée.
+ */
+export function computeProgressSegments(
+  activeIndex: number,
+  total: number,
+): ProgressSegment[] {
+  if (total <= 1) return []
+  const safeIndex = Math.max(0, Math.min(total - 1, activeIndex))
+
+  if (total <= 3) {
+    return Array.from({ length: total }, (_, slotIndex) => ({
+      slotIndex,
+      state:
+        slotIndex < safeIndex
+          ? 'completed'
+          : slotIndex === safeIndex
+            ? 'active'
+            : 'upcoming',
+      targetPhotoIndex: slotIndex,
+    }))
+  }
+
+  // Fenêtre glissante de 3 rectangles pour 4+ photos illimitées
+  const activeSlot =
+    safeIndex === 0 ? 0 : safeIndex === total - 1 ? 2 : 1
+  const targets: [number, number, number] =
+    activeSlot === 0
+      ? [0, 1, total - 1]
+      : activeSlot === 2
+        ? [0, Math.max(1, total - 2), total - 1]
+        : [safeIndex - 1, safeIndex, safeIndex + 1]
+
+  return [0, 1, 2].map((slotIndex) => ({
+    slotIndex,
+    state:
+      slotIndex < activeSlot
+        ? 'completed'
+        : slotIndex === activeSlot
+          ? 'active'
+          : 'upcoming',
+    targetPhotoIndex: targets[slotIndex],
+  }))
+}
+
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false)
 
@@ -51,34 +102,36 @@ function usePrefersReducedMotion(): boolean {
 export interface RoomCardPhotoSlideshowProps {
   photos: readonly string[]
   alt: string
-  /** Durée entre deux photos (en ms) — défaut 3400 ms */
+  /** Durée d'affichage par photo (en ms) — synchronisée 1:1 avec l'animation des rectangles */
   intervalMs?: number
-  /** Durée de la transition fluide (en ms) — défaut 900 ms */
+  /** Durée de la glisse GPU horizontale (en ms) — défaut 650 ms */
   transitionMs?: number
-  /** Décalage initial pour éviter que toutes les cartes changent à la même milliseconde */
+  /** Léger décalage initial entre cartes voisines (en ms) */
   staggerDelayMs?: number
   className?: string
   imageClassName?: string
-  /** Affiche un discret badge compteur en bas à droite si plusieurs photos */
-  showCountBadge?: boolean
-  /** Met en pause le défilement (ex. modale ouverte ou glissement en cours) */
+  /** Affiche les 3 petits rectangles avec progression animée */
+  showIndicators?: boolean
+  /** Met en pause le défilement (ex. modale ouverte ou glissement manuel en cours) */
   paused?: boolean
 }
 
 /**
- * Diaporama épuré pour les cartes de chambre (/chambres, /, résultats de disponibilité).
- * Aucune flèche superposée pour garder la carte 100 % propre et cliquable en entier.
- * Défilement fluide en aller-retour automatique, mis en pause hors écran ou au survol.
+ * Diaporama fluide 60 FPS pour les cartes de chambre (/chambres, /, résultats, admin).
+ * - Piste horizontale GPU (`translate3d`) sans flash gris ni conflit d'opacité.
+ * - Remplace le compteur et la ligne de bordure par 3 petits rectangles architecturaux (0px)
+ *   à progression animée GPU (`scaleX(0→1)`), synchronisée à la milliseconde via `onAnimationEnd`.
+ * - Pause instantanée au survol, hors écran ou onglet masqué (reprend exactement où elle s'était arrêtée).
  */
 export function RoomCardPhotoSlideshow({
   photos,
   alt,
-  intervalMs = 3400,
-  transitionMs = 900,
+  intervalMs = 3000,
+  transitionMs = 650,
   staggerDelayMs = 0,
   className,
   imageClassName,
-  showCountBadge = true,
+  showIndicators = true,
   paused = false,
 }: RoomCardPhotoSlideshowProps) {
   const uniquePhotos = useMemo(() => {
@@ -86,18 +139,43 @@ export function RoomCardPhotoSlideshow({
     return cleaned.length > 0 ? cleaned : ['/images/hero_slide_01.webp']
   }, [photos])
 
+  const photosKey = uniquePhotos.join('|')
   const total = uniquePhotos.length
   const [activeIndex, setActiveIndex] = useState(0)
+  const [cycleId, setCycleId] = useState(0)
+  const [isInView, setIsInView] = useState(true)
+  const [isHovered, setIsHovered] = useState(false)
+  const [isTabHidden, setIsTabHidden] = useState(false)
+  const [isReady, setIsReady] = useState(staggerDelayMs <= 0)
   const directionRef = useRef<1 | -1>(1)
   const containerRef = useRef<HTMLDivElement>(null)
-  const isInViewRef = useRef(true)
-  const isHoveredRef = useRef(false)
   const reducedMotion = usePrefersReducedMotion()
 
   useEffect(() => {
     setActiveIndex(0)
+    setCycleId((c) => c + 1)
     directionRef.current = 1
-  }, [uniquePhotos.join('|')])
+  }, [photosKey])
+
+  // Léger décalage initial pour une respiration organique entre cartes voisines
+  useEffect(() => {
+    if (staggerDelayMs <= 0) {
+      setIsReady(true)
+      return
+    }
+    setIsReady(false)
+    const id = window.setTimeout(() => setIsReady(true), staggerDelayMs)
+    return () => window.clearTimeout(id)
+  }, [staggerDelayMs, photosKey])
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const syncVisibility = () => setIsTabHidden(document.hidden)
+    syncVisibility()
+    document.addEventListener('visibilitychange', syncVisibility)
+    return () =>
+      document.removeEventListener('visibilitychange', syncVisibility)
+  }, [])
 
   useEffect(() => {
     if (total <= 1 || typeof IntersectionObserver === 'undefined') return
@@ -105,105 +183,166 @@ export function RoomCardPhotoSlideshow({
     if (!el) return
     const observer = new IntersectionObserver(
       (entries) => {
-        isInViewRef.current = entries.some((entry) => entry.isIntersecting)
+        setIsInView(entries.some((entry) => entry.isIntersecting))
       },
-      { threshold: 0.15 },
+      { threshold: 0.05 },
     )
     observer.observe(el)
     return () => observer.disconnect()
   }, [total])
 
+  const isRunning =
+    total > 1 &&
+    isReady &&
+    !paused &&
+    !isHovered &&
+    isInView &&
+    !isTabHidden &&
+    !reducedMotion &&
+    intervalMs > 0
+
+  const advanceNext = useCallback(() => {
+    setActiveIndex((prev) => {
+      const { nextIndex, nextDirection } = computePingPongStep(
+        prev,
+        directionRef.current,
+        total,
+      )
+      directionRef.current = nextDirection
+      return nextIndex
+    })
+    setCycleId((c) => c + 1)
+  }, [total])
+
+  // Repli sécurité si les indicateurs sont masqués (ex. cartes pleine hauteur sur /)
   useEffect(() => {
-    if (total <= 1 || paused || reducedMotion || intervalMs <= 0) return
-
-    let intervalId: number | null = null
-    const startTimerId = window.setTimeout(() => {
-      intervalId = window.setInterval(() => {
-        if (document.hidden || !isInViewRef.current || isHoveredRef.current) {
-          return
-        }
-        setActiveIndex((prev) => {
-          const { nextIndex, nextDirection } = computePingPongStep(
-            prev,
-            directionRef.current,
-            total,
-          )
-          directionRef.current = nextDirection
-          return nextIndex
-        })
-      }, intervalMs)
-    }, Math.max(0, staggerDelayMs))
-
-    return () => {
-      window.clearTimeout(startTimerId)
-      if (intervalId !== null) window.clearInterval(intervalId)
-    }
-  }, [total, paused, reducedMotion, intervalMs, staggerDelayMs])
+    if (!isRunning || showIndicators) return
+    const id = window.setTimeout(advanceNext, intervalMs)
+    return () => window.clearTimeout(id)
+  }, [isRunning, showIndicators, intervalMs, advanceNext, activeIndex, cycleId])
 
   const safeIndex = Math.min(activeIndex, total - 1)
-  // Ne monte dans le DOM que la photo active + sa voisine immédiate (supporte 50+ photos sans alourdir le DOM)
-  const renderedIndices = useMemo(() => {
-    if (total <= 3) return uniquePhotos.map((_, idx) => idx)
-    const set = new Set<number>([safeIndex])
-    if (safeIndex > 0) set.add(safeIndex - 1)
-    if (safeIndex < total - 1) set.add(safeIndex + 1)
-    return Array.from(set).sort((a, b) => a - b)
-  }, [safeIndex, total, uniquePhotos])
+  const segments = useMemo(
+    () => computeProgressSegments(safeIndex, total),
+    [safeIndex, total],
+  )
+
+  const handleSelectSegment = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    targetIdx: number,
+  ) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const nextDir: 1 | -1 =
+      targetIdx === total - 1
+        ? -1
+        : targetIdx === 0
+          ? 1
+          : targetIdx >= safeIndex
+            ? 1
+            : -1
+    directionRef.current = nextDir
+    setActiveIndex(targetIdx)
+    setCycleId((c) => c + 1)
+  }
 
   return (
     <div
-      className={cn('relative h-full w-full overflow-hidden rounded-none', className)}
-      onMouseEnter={() => {
-        isHoveredRef.current = true
-      }}
-      onMouseLeave={() => {
-        isHoveredRef.current = false
-      }}
+      className={cn(
+        'relative h-full w-full overflow-hidden rounded-none bg-stone-900',
+        className,
+      )}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       ref={containerRef}
     >
-      {renderedIndices.map((idx) => {
-        const isCurrent = idx === safeIndex
-        return (
-          <img
-            alt={idx === 0 ? alt : `${alt} — vue ${idx + 1}`}
-            className={cn(
-              'pointer-events-none absolute inset-0 h-full w-full rounded-none object-cover will-change-[opacity]',
-              isCurrent ? 'z-[1] opacity-100' : 'z-0 opacity-0',
-              imageClassName,
-            )}
-            decoding="async"
-            draggable={false}
-            key={`${uniquePhotos[idx]}-${idx}`}
-            loading={idx === 0 ? 'lazy' : 'eager'}
-            src={uniquePhotos[idx]}
-            style={{
-              transitionProperty: 'opacity, transform',
-              transitionDuration: `${transitionMs}ms`,
-              transitionTimingFunction: 'ease-in-out',
-            }}
-          />
-        )
-      })}
-
-      {/* Discret compteur de photos + barre de progression fine (plancher 12px DESIGN.md) */}
-      {total > 1 && showCountBadge && (
-        <>
-          <div className="pointer-events-none absolute right-2.5 bottom-2.5 z-10 inline-flex items-center gap-1.5 rounded-none border border-white/25 bg-[#141210]/85 px-2.5 py-1 font-sans text-xs font-medium tabular-nums text-white">
-            <Camera className="h-3.5 w-3.5 text-amber-300" />
-            <span>
-              {safeIndex + 1} / {total}
-            </span>
-          </div>
+      {/* Piste horizontale GPU ultra-fluide (aucun flash gris, aucun conflit d'opacité) */}
+      <div
+        className="flex h-full w-full will-change-transform"
+        data-photo-slide-index={safeIndex}
+        style={{
+          transform: `translate3d(-${safeIndex * 100}%, 0, 0)`,
+          transitionProperty: reducedMotion ? 'none' : 'transform',
+          transitionDuration: `${transitionMs}ms`,
+          transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+      >
+        {uniquePhotos.map((src, idx) => (
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[2px] bg-black/30"
+            className="relative h-full w-full shrink-0 overflow-hidden"
+            key={`${src}-${idx}`}
           >
-            <div
-              className="h-full bg-amber-400 transition-all duration-500 ease-out"
-              style={{ width: `${((safeIndex + 1) / total) * 100}%` }}
+            <img
+              alt={idx === 0 ? alt : `${alt} — vue ${idx + 1}`}
+              className={cn(
+                'pointer-events-none h-full w-full rounded-none object-cover transition-transform duration-500 ease-out',
+                imageClassName,
+              )}
+              decoding="async"
+              draggable={false}
+              loading={Math.abs(idx - safeIndex) <= 1 ? 'eager' : 'lazy'}
+              src={src}
             />
           </div>
-        </>
+        ))}
+      </div>
+
+      {/* 3 petits rectangles architecturaux (0px) avec progression animée GPU */}
+      {total > 1 && showIndicators && (
+        <div
+          aria-label="Progression des photos de la chambre"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-center bg-gradient-to-t from-[#141210]/70 via-[#141210]/20 to-transparent px-4 pt-8 pb-3"
+          data-photo-segments="true"
+        >
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            {segments.map((seg) => {
+              const isActive = seg.state === 'active'
+              const isCompleted = seg.state === 'completed'
+              return (
+                <button
+                  aria-current={isActive ? 'true' : undefined}
+                  aria-label={`Afficher la photo ${seg.targetPhotoIndex + 1} sur ${total}`}
+                  className="group/seg flex h-6 cursor-pointer items-center px-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+                  key={seg.slotIndex}
+                  onClick={(e) => handleSelectSegment(e, seg.targetPhotoIndex)}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  type="button"
+                >
+                  <span
+                    className={cn(
+                      'relative block h-[3px] overflow-hidden rounded-none transition-[width,background-color] duration-300 ease-out',
+                      isActive
+                        ? 'w-11 bg-white/35'
+                        : isCompleted
+                          ? 'w-6 bg-white/85 group-hover/seg:bg-white'
+                          : 'w-6 bg-white/40 group-hover/seg:bg-white/75',
+                    )}
+                  >
+                    {isActive &&
+                      (reducedMotion ? (
+                        <span className="absolute inset-0 bg-[#fcd34d]" />
+                      ) : (
+                        <span
+                          className="absolute inset-0 origin-left bg-[#fcd34d] will-change-transform"
+                          key={`${safeIndex}-${cycleId}`}
+                          onAnimationEnd={advanceNext}
+                          style={{
+                            animationName: 'lwili-segment-fill',
+                            animationDuration: `${intervalMs}ms`,
+                            animationTimingFunction: 'linear',
+                            animationFillMode: 'forwards',
+                            animationPlayState: isRunning
+                              ? 'running'
+                              : 'paused',
+                          }}
+                        />
+                      ))}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
       )}
     </div>
   )
@@ -214,7 +353,7 @@ export interface RoomModalPhotoCarouselProps {
   title: string
   /** Intervalle du défilement automatique aller-retour (en ms) — défaut 2800 ms */
   intervalMs?: number
-  /** Image légèrement désaturée si la chambre est actuellement prise */
+  /** Image légèrement atténuée si la chambre est actuellement prise */
   dimmed?: boolean
   /** Éléments superposés optionnels (badge statut, bouton favori) */
   overlay?: React.ReactNode
@@ -222,9 +361,9 @@ export interface RoomModalPhotoCarouselProps {
 
 /**
  * Galerie photos interactive de la modale de détail d'une chambre :
- * - Défilement automatique en avancée et recul (aller-retour : 1 → 2 → … → N → N-1 → … → 1)
+ * - Glisse horizontale GPU 60 FPS en avancée et recul automatique (1 → 2 → … → N → N-1 → … → 1)
  * - Flèches Précédent / Suivant accessibles + raccourcis clavier ← / →
- * - Compteur discret (2 / N) + bande de miniatures illimitée avec centrage auto
+ * - Compteur discret (2 / N) + indicateur du sens + bande de miniatures illimitée avec centrage auto
  * - Pause automatique au survol de la photo et reprise fluide après clic manuel
  */
 export function RoomModalPhotoCarousel({
@@ -343,13 +482,6 @@ export function RoomModalPhotoCarousel({
   }, [activeIndex, reducedMotion])
 
   const safeIndex = Math.min(activeIndex, total - 1)
-  const renderedIndices = useMemo(() => {
-    if (total <= 4) return uniquePhotos.map((_, idx) => idx)
-    const set = new Set<number>([safeIndex])
-    if (safeIndex > 0) set.add(safeIndex - 1)
-    if (safeIndex < total - 1) set.add(safeIndex + 1)
-    return Array.from(set).sort((a, b) => a - b)
-  }, [safeIndex, total, uniquePhotos])
 
   return (
     <div className="relative flex h-full flex-col bg-stone-950">
@@ -358,22 +490,33 @@ export function RoomModalPhotoCarousel({
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
       >
-        {renderedIndices.map((idx) => {
-          const isCurrent = idx === safeIndex
-          return (
-            <img
-              alt={`${title} — photo ${idx + 1}`}
-              className={cn(
-                'absolute inset-0 h-full w-full rounded-none object-cover transition-opacity duration-700 ease-in-out',
-                isCurrent ? 'z-[1] opacity-100' : 'z-0 opacity-0',
-                dimmed && 'grayscale-[40%] opacity-85',
-              )}
-              decoding="async"
-              key={`${uniquePhotos[idx]}-${idx}`}
-              src={uniquePhotos[idx]}
-            />
-          )
-        })}
+        <div
+          className="flex h-full w-full will-change-transform"
+          style={{
+            transform: `translate3d(-${safeIndex * 100}%, 0, 0)`,
+            transitionProperty: reducedMotion ? 'none' : 'transform',
+            transitionDuration: '600ms',
+            transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+        >
+          {uniquePhotos.map((src, idx) => (
+            <div
+              className="relative h-full w-full shrink-0 overflow-hidden"
+              key={`${src}-${idx}`}
+            >
+              <img
+                alt={`${title} — photo ${idx + 1}`}
+                className={cn(
+                  'h-full w-full rounded-none object-cover',
+                  dimmed && 'grayscale-[35%] brightness-[0.88]',
+                )}
+                decoding="async"
+                loading={Math.abs(idx - safeIndex) <= 1 ? 'eager' : 'lazy'}
+                src={src}
+              />
+            </div>
+          ))}
+        </div>
 
         {overlay}
 
@@ -425,17 +568,6 @@ export function RoomModalPhotoCarousel({
                   )}
                 </span>
               )}
-            </div>
-
-            {/* Barre de progression 2px */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[2px] bg-white/15"
-            >
-              <div
-                className="h-full bg-amber-400 transition-all duration-500 ease-out"
-                style={{ width: `${((safeIndex + 1) / total) * 100}%` }}
-              />
             </div>
           </>
         )}

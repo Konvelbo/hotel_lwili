@@ -324,6 +324,15 @@ body {
   animation: lwili-scroll-cue 1.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
+@keyframes lwili-segment-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
 /* ==========================================================================
    OSMO PARALLAX SCROLLING COMPONENT STYLES
    ========================================================================== */

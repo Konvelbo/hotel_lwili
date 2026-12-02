@@ -545,19 +545,19 @@ export const ExperienceCard = React.memo(({
           : "border-stone-200 hover:border-[#181513]/45",
       )}
     >
-      {/* Image généreuse avec strict 0px border-radius et diaporama fluide sans flèches */}
-      <div className="relative h-[260px] w-full shrink-0 overflow-hidden rounded-none bg-stone-200 sm:h-[290px]">
+      {/* Image généreuse avec strict 0px border-radius, glisse GPU fluide et 3 rectangles animés */}
+      <div className="relative h-[260px] w-full shrink-0 overflow-hidden rounded-none bg-stone-900 sm:h-[290px]">
         <RoomCardPhotoSlideshow
           alt={experience.title}
           imageClassName={cn(
             "group-hover:scale-105",
-            isTaken && "grayscale-[45%] opacity-80",
+            isTaken && "grayscale-[35%] brightness-[0.88]",
           )}
-          intervalMs={3600}
+          intervalMs={3000}
           paused={pausePhotoAuto}
           photos={cardPhotos}
-          staggerDelayMs={(cardIndex % 5) * 550}
-          transitionMs={950}
+          staggerDelayMs={(cardIndex % 3) * 350}
+          transitionMs={650}
         />
 
         {/* Bouton Favori (cible tactile 40px, 0px border-radius strict) */}
