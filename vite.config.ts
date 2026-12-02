@@ -9,6 +9,19 @@ import { nitro } from 'nitro/vite'
 
 const config = defineConfig({
   resolve: { tsconfigPaths: true },
+  optimizeDeps: {
+    include: [
+      'embla-carousel-react',
+      'gsap',
+      'lenis',
+      'lucide-react',
+      'date-fns',
+      'framer-motion',
+      'motion/react',
+      'react-day-picker',
+      'convex/react',
+    ],
+  },
   plugins: [devtools(), nitro(), tailwindcss(), tanstackStart(), viteReact()],
 })
 
