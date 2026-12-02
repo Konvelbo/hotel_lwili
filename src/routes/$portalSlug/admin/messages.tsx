@@ -13,14 +13,12 @@ import {
   Phone,
   Search,
   Trash2,
-  Volume2,
 } from 'lucide-react'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { showAdminNotificationToast } from '@/components/admin/AdminNotificationToast'
 import { Button } from '@/components/ui/button'
 import { useAdminStore } from '@/lib/admin/admin-store'
-import { playMessageNotificationSound } from '@/lib/admin/notification-sound'
 import { formatUserError } from '@/lib/format-error'
 import { buildWhatsAppUrl } from '@/lib/whatsapp'
 import { cn } from '@/lib/utils'
@@ -194,17 +192,6 @@ function AdminMessagesPage() {
     }
   }
 
-  const handleTestSound = async () => {
-    const played = await playMessageNotificationSound({ force: true })
-    showAdminNotificationToast({
-      title: 'Notification sonore testée',
-      description: played
-        ? 'Le signal sonore est actif pour chaque événement important (réservations, annulations, messages).'
-        : 'Vérifiez que le volume du navigateur n’est pas coupé.',
-      duration: 6000,
-    })
-  }
-
   return (
     <div className="space-y-6">
       {/* En-tête de section */}
@@ -233,18 +220,8 @@ function AdminMessagesPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            className="h-10"
-            onClick={handleTestSound}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <Volume2 className="mr-2 h-4 w-4 text-[#b45309]" />
-            <span>Tester le son</span>
-          </Button>
-          {unreadCount > 0 && (
+        {unreadCount > 0 && (
+          <div className="flex flex-wrap items-center gap-2.5">
             <Button
               className="h-10"
               disabled={markingAll}
@@ -258,8 +235,8 @@ function AdminMessagesPage() {
                 {markingAll ? 'Mise à jour…' : 'Tout marquer comme lu'}
               </span>
             </Button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Bandeau indicateurs en grille hairline 0px */}
