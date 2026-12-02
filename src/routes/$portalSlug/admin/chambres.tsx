@@ -343,7 +343,7 @@ function AdminRoomsPage() {
           >
             <BedDouble className="h-4 w-4" />
             <span>Mes chambres</span>
-            <span className="border border-stone-300 bg-[#faf8f5] px-1.5 py-0.5 text-[11px] tabular-nums text-[#181513]">
+            <span className="border border-stone-300 bg-[#faf8f5] px-1.5 py-0.5 text-xs tabular-nums text-[#181513]">
               {counts.total}
             </span>
           </button>
@@ -351,7 +351,7 @@ function AdminRoomsPage() {
           <button
             aria-selected={activeTab === 'seasons'}
             className={cn(
-              'inline-flex h-11 cursor-pointer items-center gap-2 border-b-2 px-4 text-xs font-semibold uppercase tracking-[0.1em] transition-colors',
+              'inline-flex h-11 cursor-pointer items-center gap-2 border-b-2 px-4 text-xs font-semibold uppercase tracking-[0.1em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#b45309]',
               activeTab === 'seasons'
                 ? 'border-[#b45309] text-[#181513]'
                 : 'border-transparent text-[#57534e] hover:text-[#181513]',
@@ -362,7 +362,7 @@ function AdminRoomsPage() {
           >
             <CalendarRange className="h-4 w-4" />
             <span>Saisons tarifaires</span>
-            <span className="border border-stone-300 bg-[#faf8f5] px-1.5 py-0.5 text-[11px] tabular-nums text-[#181513]">
+            <span className="border border-stone-300 bg-[#faf8f5] px-1.5 py-0.5 text-xs tabular-nums text-[#181513]">
               {store.seasons.length}
             </span>
           </button>
@@ -377,7 +377,7 @@ function AdminRoomsPage() {
             <span>{feedback}</span>
           </div>
           <button
-            className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-900 underline"
+            className="cursor-pointer text-xs font-semibold uppercase tracking-[0.08em] text-emerald-900 underline"
             onClick={() => setFeedback(null)}
             type="button"
           >
@@ -390,7 +390,7 @@ function AdminRoomsPage() {
         <div className="flex items-center justify-between gap-3 border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-950">
           <span>{errorFeedback}</span>
           <button
-            className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.08em] text-rose-900 underline"
+            className="cursor-pointer text-xs font-semibold uppercase tracking-[0.08em] text-rose-900 underline"
             onClick={() => setErrorFeedback(null)}
             type="button"
           >
@@ -402,135 +402,134 @@ function AdminRoomsPage() {
       {/* ONGLET 1 : MES CHAMBRES (1 chambre = 1 carte individuelle) */}
       {activeTab === 'rooms' && (
         <div className="space-y-5">
-          {/* 4 compteurs cliquables */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <button
-              className={cn(
-                'cursor-pointer border bg-white p-4 text-left transition-colors',
-                filterKey === 'all'
-                  ? 'border-[#181513] ring-1 ring-[#181513]'
-                  : 'border-stone-200 hover:border-stone-400',
-              )}
-              onClick={() => setFilterKey('all')}
-              type="button"
-            >
-              <span className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]">
-                Total chambres
-              </span>
-              <span className="mt-1.5 block font-sans text-2xl font-semibold tabular-nums text-[#181513]">
-                {counts.total}
-              </span>
-              <span className="mt-1 block text-xs text-[#57534e]">
-                {counts.total - counts.hidden} publiée
-                {counts.total - counts.hidden > 1 ? 's' : ''} sur le site
-              </span>
-            </button>
-
-            <button
-              className={cn(
-                'cursor-pointer border bg-white p-4 text-left transition-colors',
-                filterKey === 'free'
-                  ? 'border-emerald-700 ring-1 ring-emerald-700'
-                  : 'border-stone-200 hover:border-emerald-400',
-              )}
-              onClick={() => setFilterKey('free')}
-              type="button"
-            >
-              <span className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-emerald-800">
-                Libres aujourd’hui
-              </span>
-              <span className="mt-1.5 block font-sans text-2xl font-semibold tabular-nums text-emerald-900">
-                {counts.free}
-              </span>
-              <span className="mt-1 block text-xs text-[#57534e]">
-                Prêtes à la réservation
-              </span>
-            </button>
-
-            <button
-              className={cn(
-                'cursor-pointer border bg-white p-4 text-left transition-colors',
-                filterKey === 'occupied'
-                  ? 'border-sky-700 ring-1 ring-sky-700'
-                  : 'border-stone-200 hover:border-sky-400',
-              )}
-              onClick={() => setFilterKey('occupied')}
-              type="button"
-            >
-              <span className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-sky-900">
-                Occupées
-              </span>
-              <span className="mt-1.5 block font-sans text-2xl font-semibold tabular-nums text-sky-950">
-                {counts.occupied}
-              </span>
-              <span className="mt-1 block text-xs text-[#57534e]">
-                Client en séjour ou bloquée
-              </span>
-            </button>
-
-            <button
-              className={cn(
-                'cursor-pointer border bg-white p-4 text-left transition-colors',
-                filterKey === 'dirty' || filterKey === 'maintenance'
-                  ? 'border-[#b45309] ring-1 ring-[#b45309]'
-                  : 'border-stone-200 hover:border-amber-400',
-              )}
-              onClick={() =>
-                setFilterKey(counts.dirty > 0 ? 'dirty' : 'maintenance')
-              }
-              type="button"
-            >
-              <span className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#b45309]">
-                À nettoyer / Maintenance
-              </span>
-              <span className="mt-1.5 block font-sans text-2xl font-semibold tabular-nums text-[#181513]">
-                {counts.needsAction}
-              </span>
-              <span className="mt-1 block text-xs text-[#57534e] tabular-nums">
-                {counts.dirty} ménage · {counts.maintenance} maintenance
-              </span>
-            </button>
-          </div>
-
-          {/* Barre de filtres + recherche */}
-          <div className="flex flex-col gap-3 border border-stone-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap gap-1.5">
+          {/* Barre synthétique unifiée à filets 1px (remplace 4 cartes + 6 boutons redondants) */}
+          <div className="border border-stone-200 bg-white">
+            <div className="grid grid-cols-2 divide-y divide-stone-200 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
               {(
                 [
-                  ['all', `Toutes (${counts.total})`],
-                  ['free', `Libres (${counts.free})`],
-                  ['occupied', `Occupées (${counts.occupied})`],
-                  ['dirty', `À nettoyer (${counts.dirty})`],
-                  ['maintenance', `Maintenance (${counts.maintenance})`],
-                  ['hidden', `Masquées (${counts.hidden})`],
-                ] as Array<[RoomFilterKey, string]>
-              ).map(([key, label]) => (
-                <button
-                  className={cn(
-                    'h-9 cursor-pointer border px-3 text-xs font-medium tabular-nums transition-colors',
-                    filterKey === key
-                      ? 'border-[#181513] bg-[#181513] text-white'
-                      : 'border-stone-200 bg-[#faf8f5] text-[#57534e] hover:border-stone-400 hover:text-[#181513]',
-                  )}
-                  key={key}
-                  onClick={() => setFilterKey(key)}
-                  type="button"
-                >
-                  {label}
-                </button>
-              ))}
+                  {
+                    key: 'all' as RoomFilterKey,
+                    label: 'Total chambres',
+                    value: counts.total,
+                    sub: `${counts.total - counts.hidden} publiée${counts.total - counts.hidden > 1 ? 's' : ''}`,
+                    accent: 'text-[#181513]',
+                  },
+                  {
+                    key: 'free' as RoomFilterKey,
+                    label: 'Libres aujourd’hui',
+                    value: counts.free,
+                    sub: 'Prêtes à réserver',
+                    accent: 'text-emerald-800',
+                  },
+                  {
+                    key: 'occupied' as RoomFilterKey,
+                    label: 'Occupées',
+                    value: counts.occupied,
+                    sub: 'En séjour ou bloquées',
+                    accent: 'text-sky-900',
+                  },
+                  {
+                    key: (counts.dirty > 0 ? 'dirty' : 'maintenance') as RoomFilterKey,
+                    label: 'Ménage & Entretien',
+                    value: counts.needsAction,
+                    sub: `${counts.dirty} ménage · ${counts.maintenance} maint.`,
+                    accent: 'text-[#b45309]',
+                  },
+                ] as const
+              ).map((cell) => {
+                const isSelected =
+                  filterKey === cell.key ||
+                  (cell.label === 'Ménage & Entretien' &&
+                    (filterKey === 'dirty' || filterKey === 'maintenance'))
+                return (
+                  <button
+                    className={cn(
+                      'relative cursor-pointer px-4 py-3.5 text-left transition-colors hover:bg-[#faf8f5] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#b45309]',
+                      isSelected && 'bg-[#faf8f5]',
+                    )}
+                    key={cell.label}
+                    onClick={() => setFilterKey(cell.key)}
+                    type="button"
+                  >
+                    <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]">
+                      {cell.label}
+                    </span>
+                    <div className="mt-1 flex items-baseline justify-between gap-2">
+                      <span
+                        className={cn(
+                          'font-sans text-2xl font-semibold tabular-nums',
+                          cell.accent,
+                        )}
+                      >
+                        {cell.value}
+                      </span>
+                      <span className="truncate text-xs tabular-nums text-[#57534e]">
+                        {cell.sub}
+                      </span>
+                    </div>
+                    {isSelected && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-[2px] bg-[#b45309]"
+                      />
+                    )}
+                  </button>
+                )
+              })}
             </div>
 
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#57534e]" />
-              <input
-                aria-label="Rechercher une chambre"
-                className="h-10 w-full rounded-none border border-stone-300 bg-[#faf8f5] pr-3 pl-9 text-xs text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Chercher Bungalow, Jardin, Baignoire…"
-                type="search"
-                value={searchQuery}
-              />
+            {/* Barre secondaire épurée : recherche + filtres ponctuels */}
+            <div className="flex flex-col gap-2.5 border-t border-stone-200 bg-[#faf8f5] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative w-full sm:max-w-sm">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#57534e]" />
+                <input
+                  aria-label="Rechercher une chambre"
+                  className="h-10 w-full rounded-none border border-stone-300 bg-white pr-3 pl-9 text-xs text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:outline-none"
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Chercher Bungalow, Jardin, Baignoire…"
+                  type="search"
+                  value={searchQuery}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    ['dirty', `À nettoyer (${counts.dirty})`],
+                    ['maintenance', `Maintenance (${counts.maintenance})`],
+                    ['hidden', `Masquées (${counts.hidden})`],
+                  ] as Array<[RoomFilterKey, string]>
+                ).map(([key, label]) => {
+                  const active = filterKey === key
+                  return (
+                    <button
+                      className={cn(
+                        'h-9 cursor-pointer border px-3 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]',
+                        active
+                          ? 'border-[#181513] bg-[#181513] text-white'
+                          : 'border-stone-300 bg-white text-[#57534e] hover:border-[#181513] hover:text-[#181513]',
+                      )}
+                      key={key}
+                      onClick={() => setFilterKey(active ? 'all' : key)}
+                      type="button"
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+                {(filterKey !== 'all' || searchQuery.trim().length > 0) && (
+                  <button
+                    className="h-9 cursor-pointer px-2 text-xs font-medium text-[#b45309] underline underline-offset-4 hover:text-[#92400e]"
+                    onClick={() => {
+                      setFilterKey('all')
+                      setSearchQuery('')
+                    }}
+                    type="button"
+                  >
+                    Réinitialiser
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -601,7 +600,7 @@ function AdminRoomsPage() {
 
                       <span
                         className={cn(
-                          'absolute top-2.5 left-2.5 z-10 border px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.09em]',
+                          'absolute top-2.5 left-2.5 z-10 border px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.08em]',
                           statusBadge.className,
                         )}
                       >
@@ -609,14 +608,14 @@ function AdminRoomsPage() {
                       </span>
 
                       {!card.isPublished && (
-                        <span className="absolute top-2.5 right-2.5 z-10 border border-white/20 bg-[#141210]/90 px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-amber-300">
+                        <span className="absolute top-2.5 right-2.5 z-10 border border-white/25 bg-[#141210]/90 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-amber-300">
                           Masquée du site
                         </span>
                       )}
 
                       {room.housekeepingStatus === 'dirty' && (
-                        <span className="absolute bottom-2.5 left-2.5 z-10 inline-flex items-center gap-1 border border-amber-900/20 bg-amber-100/95 px-2 py-0.5 text-[10.5px] font-semibold text-amber-950">
-                          <Sparkles className="h-3 w-3 text-[#b45309]" />
+                        <span className="absolute bottom-2.5 left-2.5 z-10 inline-flex items-center gap-1 border border-amber-900/20 bg-amber-100/95 px-2.5 py-1 text-xs font-semibold text-amber-950">
+                          <Sparkles className="h-3.5 w-3.5 text-[#b45309]" />
                           <span>À nettoyer</span>
                         </span>
                       )}
@@ -651,7 +650,7 @@ function AdminRoomsPage() {
                           <span className="block font-sans text-base font-semibold tabular-nums text-[#181513]">
                             {formatXof(room.basePriceXof)}
                           </span>
-                          <span className="block text-[11px] tabular-nums text-[#57534e]">
+                          <span className="block text-xs tabular-nums text-[#57534e]">
                             / nuit
                             {room.weekendPriceXof !== room.basePriceXof
                               ? ` · WE ${formatXof(room.weekendPriceXof)}`
@@ -668,7 +667,7 @@ function AdminRoomsPage() {
                             <span className="block truncate font-semibold">
                               {activeGuest.guestName}
                             </span>
-                            <span className="block text-[11px] tabular-nums text-sky-800">
+                            <span className="block text-xs tabular-nums text-sky-900">
                               {activeGuest.bookingCode} · Départ le{' '}
                               {activeGuest.checkOut}
                             </span>
@@ -679,27 +678,27 @@ function AdminRoomsPage() {
                       {/* Aperçu des équipements */}
                       {card.amenities.length > 0 && (
                         <div className="mt-3 flex flex-wrap gap-1.5">
-                          {card.amenities.slice(0, 4).map((am) => (
+                          {card.amenities.slice(0, 3).map((am) => (
                             <span
-                              className="border border-stone-200 bg-[#faf8f5] px-2 py-0.5 text-[11px] text-[#57534e]"
+                              className="border border-stone-200 bg-[#faf8f5] px-2 py-0.5 text-xs text-[#57534e]"
                               key={am}
                             >
                               {am}
                             </span>
                           ))}
-                          {card.amenities.length > 4 && (
-                            <span className="border border-stone-200 bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#57534e]">
-                              +{card.amenities.length - 4} autres
+                          {card.amenities.length > 3 && (
+                            <span className="border border-stone-200 bg-white px-2 py-0.5 text-xs font-medium tabular-nums text-[#57534e]">
+                              +{card.amenities.length - 3} autres
                             </span>
                           )}
                         </div>
                       )}
 
                       {/* Contrôles opérationnels directs (État + Ménage) */}
-                      <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-stone-100 pt-3.5">
+                      <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-stone-200/80 pt-3.5">
                         <div>
                           <label
-                            className="mb-1 block text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                            className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                             htmlFor={`status-${room.id}`}
                           >
                             État
@@ -726,7 +725,7 @@ function AdminRoomsPage() {
 
                         <div>
                           <label
-                            className="mb-1 block text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                            className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                             htmlFor={`hk-${room.id}`}
                           >
                             Ménage
@@ -757,7 +756,7 @@ function AdminRoomsPage() {
                       {isManager ? (
                         <button
                           className={cn(
-                            'inline-flex h-9 cursor-pointer items-center gap-1.5 border px-2.5 text-xs font-medium transition-colors disabled:opacity-50',
+                            'inline-flex h-10 cursor-pointer items-center gap-1.5 border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309] disabled:opacity-50',
                             card.isPublished
                               ? 'border-stone-300 bg-white text-[#181513] hover:border-[#181513]'
                               : 'border-amber-400 bg-amber-50 text-amber-950 hover:bg-amber-100',
@@ -793,7 +792,7 @@ function AdminRoomsPage() {
 
                       {isManager && roomType && (
                         <Button
-                          className="h-9"
+                          className="h-10"
                           onClick={() => {
                             setEditingPair({
                               roomType,
@@ -899,7 +898,7 @@ function AdminRoomsPage() {
 
                 <div>
                   <label
-                    className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
+                    className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                     htmlFor="season-name"
                   >
                     Nom de l’événement / saison *
@@ -918,7 +917,7 @@ function AdminRoomsPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label
-                      className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
+                      className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                       htmlFor="season-start"
                     >
                       Début
@@ -935,7 +934,7 @@ function AdminRoomsPage() {
 
                   <div>
                     <label
-                      className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
+                      className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                       htmlFor="season-end"
                     >
                       Fin
@@ -954,7 +953,7 @@ function AdminRoomsPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label
-                      className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
+                      className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                       htmlFor="season-delta"
                     >
                       Majoration (%)
@@ -972,7 +971,7 @@ function AdminRoomsPage() {
 
                   <div>
                     <label
-                      className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
+                      className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                       htmlFor="season-min"
                     >
                       Séjour min (nuits)

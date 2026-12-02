@@ -185,11 +185,11 @@ export function RoomCardPhotoSlideshow({
         )
       })}
 
-      {/* Discret compteur de photos + barre de progression fine (zéro encombrement sur la carte) */}
+      {/* Discret compteur de photos + barre de progression fine (plancher 12px DESIGN.md) */}
       {total > 1 && showCountBadge && (
         <>
-          <div className="pointer-events-none absolute right-2.5 bottom-2.5 z-10 inline-flex items-center gap-1 rounded-none border border-white/20 bg-[#141210]/80 px-2 py-0.5 font-sans text-[10.5px] font-medium tabular-nums text-white">
-            <Camera className="h-3 w-3 text-amber-300" />
+          <div className="pointer-events-none absolute right-2.5 bottom-2.5 z-10 inline-flex items-center gap-1.5 rounded-none border border-white/25 bg-[#141210]/85 px-2.5 py-1 font-sans text-xs font-medium tabular-nums text-white">
+            <Camera className="h-3.5 w-3.5 text-amber-300" />
             <span>
               {safeIndex + 1} / {total}
             </span>
@@ -354,7 +354,7 @@ export function RoomModalPhotoCarousel({
   return (
     <div className="relative flex h-full flex-col bg-stone-950">
       <div
-        className="relative min-h-[280px] flex-1 overflow-hidden bg-stone-900 sm:min-h-[340px]"
+        className="relative h-[220px] shrink-0 overflow-hidden bg-stone-900 sm:h-[260px] md:h-auto md:min-h-[380px] md:flex-1"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
       >
@@ -404,22 +404,22 @@ export function RoomModalPhotoCarousel({
               <ChevronRight className="h-5 w-5" />
             </button>
 
-            <div className="pointer-events-none absolute right-3 bottom-3 z-20 inline-flex items-center gap-2 rounded-none border border-white/20 bg-[#141210]/85 px-2.5 py-1 font-sans text-[11px] font-medium tabular-nums text-white">
+            <div className="pointer-events-none absolute right-3 bottom-3 z-20 inline-flex items-center gap-2 rounded-none border border-white/25 bg-[#141210]/85 px-2.5 py-1 font-sans text-xs font-medium tabular-nums text-white">
               <span>
                 {safeIndex + 1} / {total}
               </span>
               {!reducedMotion && (
-                <span className="inline-flex items-center gap-1 border-l border-white/20 pl-2 text-[10px] uppercase tracking-[0.08em] text-amber-300">
+                <span className="inline-flex items-center gap-1 border-l border-white/20 pl-2 text-xs uppercase tracking-[0.06em] text-amber-300">
                   {isPaused ? (
                     'Pause'
                   ) : direction === 1 ? (
                     <>
                       <span>Auto</span>
-                      <ArrowRight className="h-3 w-3" />
+                      <ArrowRight className="h-3.5 w-3.5" />
                     </>
                   ) : (
                     <>
-                      <ArrowLeft className="h-3 w-3" />
+                      <ArrowLeft className="h-3.5 w-3.5" />
                       <span>Auto</span>
                     </>
                   )}
@@ -445,17 +445,17 @@ export function RoomModalPhotoCarousel({
       {total > 1 && (
         <div
           aria-label="Galerie de miniatures"
-          className="flex gap-1.5 overflow-x-auto border-t border-white/15 bg-[#141210] p-2.5"
+          className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-white/15 bg-[#141210] p-2.5"
         >
           {uniquePhotos.map((url, idx) => (
             <button
               aria-current={idx === safeIndex ? 'true' : undefined}
               aria-label={`Afficher la photo ${idx + 1} sur ${total}`}
               className={cn(
-                'h-12 w-16 shrink-0 cursor-pointer overflow-hidden rounded-none border transition-all',
+                'h-12 w-16 shrink-0 cursor-pointer overflow-hidden rounded-none border transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400',
                 idx === safeIndex
                   ? 'border-amber-400 opacity-100 ring-1 ring-amber-400'
-                  : 'border-white/15 opacity-55 hover:opacity-100',
+                  : 'border-white/20 opacity-60 hover:opacity-100',
               )}
               key={`${url}-${idx}`}
               onClick={() => handleSelectThumb(idx)}
@@ -467,7 +467,7 @@ export function RoomModalPhotoCarousel({
               <img
                 alt={`${title} miniature ${idx + 1}`}
                 className="h-full w-full object-cover"
-                loading="lazy"
+                loading={idx < 6 ? 'eager' : 'lazy'}
                 src={url}
               />
             </button>

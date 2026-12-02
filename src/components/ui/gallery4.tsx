@@ -250,10 +250,10 @@ const Gallery4 = ({
       <div className="mx-auto max-w-7xl px-6 sm:px-12">
         <div className="mb-10 flex flex-col gap-6 md:mb-14 md:flex-row md:items-end md:justify-between">
           <div className="flex flex-col gap-3">
-            <h2 className="font-serif text-3xl font-normal tracking-[-0.015em] text-[#181513] sm:text-4xl lg:text-5xl">
+            <h2 className="font-serif text-3xl font-normal tracking-[-0.015em] text-[#181513] text-balance sm:text-4xl lg:text-5xl">
               {title}
             </h2>
-            <p className="max-w-lg font-sans text-sm font-normal leading-relaxed text-stone-600 sm:text-base">
+            <p className="max-w-[60ch] font-sans text-sm font-normal leading-relaxed text-[#57534e] sm:text-base">
               {description}
             </p>
           </div>
@@ -266,7 +266,7 @@ const Gallery4 = ({
               onClick={() => carouselApi?.scrollPrev()}
               disabled={!canScrollPrev}
               aria-label="Chambre précédente"
-              className="h-10 w-10 rounded-none border-stone-300 bg-white text-[#181513] hover:border-[#181513] hover:bg-[#181513] hover:text-white disabled:pointer-events-auto"
+              className="h-11 w-11 rounded-none border-stone-300 bg-white text-[#181513] hover:border-[#181513] hover:bg-[#181513] hover:text-white disabled:pointer-events-auto"
             >
               <ArrowLeft className="size-4" />
             </Button>
@@ -277,7 +277,7 @@ const Gallery4 = ({
               onClick={() => carouselApi?.scrollNext()}
               disabled={!canScrollNext}
               aria-label="Chambre suivante"
-              className="h-10 w-10 rounded-none border-stone-300 bg-white text-[#181513] hover:border-[#181513] hover:bg-[#181513] hover:text-white disabled:pointer-events-auto"
+              className="h-11 w-11 rounded-none border-stone-300 bg-white text-[#181513] hover:border-[#181513] hover:bg-[#181513] hover:text-white disabled:pointer-events-auto"
             >
               <ArrowRight className="size-4" />
             </Button>
@@ -367,10 +367,10 @@ const Gallery4 = ({
                         {item.badge ? (
                           <span
                             className={cn(
-                              "inline-block rounded-none border px-3 py-1 font-sans text-[11px] font-semibold uppercase tracking-[0.12em]",
+                              "inline-block rounded-none border px-3 py-1 font-sans text-xs font-semibold uppercase tracking-[0.1em]",
                               isTaken
                                 ? "border-rose-950 bg-rose-900 text-white"
-                                : "border-white/20 bg-[#141210]/92 text-amber-300",
+                                : "border-white/25 bg-[#141210]/90 text-amber-300",
                             )}
                           >
                             {item.badge}

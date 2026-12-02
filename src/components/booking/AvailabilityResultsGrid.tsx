@@ -143,22 +143,19 @@ export function AvailabilityResultsGrid({
     <section className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
       <div className="mb-6 flex flex-col justify-between gap-3 border-b border-stone-200 pb-4 sm:flex-row sm:items-end">
         <div>
-          <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#b45309]">
-            Disponibilité vérifiée en temps réel
-          </span>
-          <h2 className="mt-1 font-serif text-2xl font-normal text-[#181513] sm:text-3xl">
+          <h2 className="font-serif text-2xl font-normal text-[#181513] text-balance sm:text-3xl">
             {matchingTypes.length} chambre{matchingTypes.length > 1 ? 's' : ''}{' '}
             disponible{matchingTypes.length > 1 ? 's' : ''} du{' '}
             <span className="tabular-nums">{search.checkIn}</span> au{' '}
             <span className="tabular-nums">{search.checkOut}</span>
           </h2>
-          <p className="mt-1 text-xs text-stone-500">
-            Pour {search.adults} adulte{search.adults > 1 ? 's' : ''}
+          <p className="mt-1 text-xs text-[#57534e]">
+            Disponibilité vérifiée en temps réel · {search.adults} adulte
+            {search.adults > 1 ? 's' : ''}
             {search.children > 0
               ? ` et ${search.children} enfant${search.children > 1 ? 's' : ''}`
-              : ''}{' '}
-            · Seules les chambres réellement libres sur toute la période sont
-            affichées.
+              : ''}
+            .
           </p>
         </div>
 
@@ -172,7 +169,7 @@ export function AvailabilityResultsGrid({
           <p className="font-serif text-xl text-[#181513]">
             Aucun hébergement unique ne correspond exactement à ces critères.
           </p>
-          <p className="mt-2 text-sm text-stone-600">
+          <p className="mt-2 text-sm text-[#57534e]">
             Essayez d’autres dates, répartissez votre groupe sur deux chambres ou
             contactez notre réception sur WhatsApp pour une proposition sur
             mesure.
@@ -200,8 +197,8 @@ export function AvailabilityResultsGrid({
                   photos={photos}
                   staggerDelayMs={(idx % 4) * 500}
                 />
-                <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 border border-emerald-700/20 bg-white/95 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-800 tabular-nums">
-                  <CheckCircle2 className="h-3 w-3" />
+                <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 border border-emerald-700/25 bg-white/95 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-emerald-800 tabular-nums">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
                   {freeCount === 1
                     ? 'Disponible'
                     : `${freeCount} libres`}
@@ -213,12 +210,12 @@ export function AvailabilityResultsGrid({
                   <h3 className="font-serif text-xl font-normal text-[#181513]">
                     {roomType.nameFr}
                   </h3>
-                  <p className="mt-1 text-xs text-stone-500">
+                  <p className="mt-1 text-xs text-[#57534e]">
                     {roomType.subtitle} · {roomType.areaSqm} m²
                   </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-stone-600">
+                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#57534e]">
                     <span className="inline-flex items-center gap-1 border border-stone-200 bg-[#faf8f5] px-2 py-0.5 tabular-nums">
-                      <Users className="h-3 w-3 text-[#b45309]" />
+                      <Users className="h-3.5 w-3.5 text-[#b45309]" />
                       Max {roomType.maxOccupancy} pers.
                     </span>
                     {roomType.amenities.slice(0, 3).map((am) => (
@@ -232,16 +229,16 @@ export function AvailabilityResultsGrid({
                   </div>
                 </div>
 
-                <div className="mt-5 flex items-end justify-between border-t border-stone-100 pt-4">
+                <div className="mt-5 flex items-end justify-between border-t border-stone-200 pt-4">
                   <div>
-                    <span className="block text-[10px] uppercase tracking-[0.12em] text-stone-400 tabular-nums">
+                    <span className="block text-xs uppercase tracking-[0.08em] text-[#57534e] tabular-nums">
                       Total pour {quote.nights} nuit{quote.nights > 1 ? 's' : ''}
                     </span>
                     <span className="font-sans text-lg font-semibold tabular-nums text-[#181513]">
                       {formatXof(quote.totalXof)}
                     </span>
                     {quote.longStayDiscountXof > 0 && (
-                      <span className="ml-2 text-[11px] font-medium text-emerald-700">
+                      <span className="ml-2 text-xs font-medium text-emerald-700">
                         (-{quote.longStayDiscountPctApplied} % long séjour)
                       </span>
                     )}

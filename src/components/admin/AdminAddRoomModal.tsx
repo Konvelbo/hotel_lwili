@@ -495,25 +495,25 @@ export function AdminAddRoomModal({
       role="dialog"
     >
       <div
-        className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-none border border-stone-300 bg-white shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-none border border-stone-300 bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* En-tête */}
-        <div className="flex items-start justify-between gap-4 border-b border-white/10 bg-[#141210] px-6 py-4 text-white">
+        <div className="flex items-start justify-between gap-4 border-b border-white/10 bg-[#141210] px-5 py-4 text-white sm:px-6">
           <div className="min-w-0">
-            <h2 className="font-serif text-xl font-normal text-white sm:text-2xl">
+            <h2 className="font-serif text-xl font-normal text-white text-balance sm:text-2xl">
               {isEditing
                 ? `Modifier « ${editingRoomType?.nameFr} »`
                 : 'Ajouter une chambre'}
             </h2>
             <p className="mt-1 text-xs text-stone-300">
-              1 chambre = 1 fiche autonome (ses propres photos, sa description,
-              son tarif et ses équipements).
+              Chaque chambre possède ses propres photos, sa description, son
+              tarif et ses équipements.
             </p>
           </div>
           <button
             aria-label="Fermer la fenêtre"
-            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-none border border-white/25 bg-white/10 text-white transition-colors hover:bg-white hover:text-[#141210]"
+            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-none border border-white/25 bg-white/10 text-white transition-colors hover:bg-white hover:text-[#141210] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
             disabled={isSubmitting}
             onClick={onClose}
             type="button"
@@ -522,7 +522,7 @@ export function AdminAddRoomModal({
           </button>
         </div>
 
-        {/* Navigation en 2 sections distinctes */}
+        {/* Navigation en 2 sections paires (sans numérotation artificielle) */}
         <div
           className="grid grid-cols-2 border-b border-stone-200 bg-[#faf8f5]"
           role="tablist"
@@ -530,7 +530,7 @@ export function AdminAddRoomModal({
           <button
             aria-selected={activeSection === 'info'}
             className={cn(
-              'flex h-12 cursor-pointer items-center justify-center gap-2 border-b-2 px-4 text-xs font-semibold uppercase tracking-[0.09em] transition-colors',
+              'flex h-12 cursor-pointer items-center justify-center gap-2 border-b-2 px-4 text-xs font-semibold uppercase tracking-[0.08em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#b45309]',
               activeSection === 'info'
                 ? 'border-[#b45309] bg-white text-[#181513]'
                 : 'border-transparent text-[#57534e] hover:bg-white/60 hover:text-[#181513]',
@@ -540,8 +540,8 @@ export function AdminAddRoomModal({
             type="button"
           >
             <SlidersHorizontal className="h-3.5 w-3.5 text-[#b45309]" />
-            <span>1. Informations &amp; photos</span>
-            <span className="border border-stone-300 bg-[#faf8f5] px-1.5 py-0.5 text-[10.5px] tabular-nums text-[#181513]">
+            <span>Informations &amp; photos</span>
+            <span className="border border-stone-300 bg-[#faf8f5] px-1.5 py-0.5 text-xs tabular-nums text-[#181513]">
               {photos.length}
             </span>
           </button>
@@ -549,7 +549,7 @@ export function AdminAddRoomModal({
           <button
             aria-selected={activeSection === 'amenities'}
             className={cn(
-              'flex h-12 cursor-pointer items-center justify-center gap-2 border-b-2 border-l border-l-stone-200 px-4 text-xs font-semibold uppercase tracking-[0.09em] transition-colors',
+              'flex h-12 cursor-pointer items-center justify-center gap-2 border-b-2 border-l border-l-stone-200 px-4 text-xs font-semibold uppercase tracking-[0.08em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#b45309]',
               activeSection === 'amenities'
                 ? 'border-[#b45309] bg-white text-[#181513]'
                 : 'border-transparent text-[#57534e] hover:bg-white/60 hover:text-[#181513]',
@@ -559,8 +559,8 @@ export function AdminAddRoomModal({
             type="button"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#b45309]" />
-            <span>2. Équipements inclus</span>
-            <span className="border border-stone-300 bg-[#faf8f5] px-1.5 py-0.5 text-[10.5px] tabular-nums text-[#181513]">
+            <span>Équipements inclus</span>
+            <span className="border border-stone-300 bg-[#faf8f5] px-1.5 py-0.5 text-xs tabular-nums text-[#181513]">
               {selectedAmenities.length}
             </span>
           </button>
@@ -568,8 +568,9 @@ export function AdminAddRoomModal({
 
         {/* Corps scrollable */}
         <form
-          className="flex-1 space-y-6 overflow-y-auto px-6 py-5"
+          className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6"
           id="admin-room-form"
+          noValidate
           onSubmit={handleSubmit}
         >
           {error && (
@@ -587,13 +588,13 @@ export function AdminAddRoomModal({
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
                 <div className="sm:col-span-7">
                   <label
-                    className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
+                    className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                     htmlFor="room-name"
                   >
                     Nom de la chambre *
                   </label>
                   <input
-                    className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                    className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
                     id="room-name"
                     onChange={(e) => setNameFr(e.target.value)}
                     placeholder="Ex : Bungalow n°4, Suite n°3, Chambre n°4"
@@ -605,13 +606,13 @@ export function AdminAddRoomModal({
 
                 <div className="sm:col-span-5">
                   <label
-                    className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
+                    className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                     htmlFor="room-floor"
                   >
                     Emplacement
                   </label>
                   <input
-                    className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                    className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
                     id="room-floor"
                     onChange={(e) => setFloor(e.target.value)}
                     placeholder="Ex : Jardin, Patio, Piscine, RDC"
@@ -621,16 +622,16 @@ export function AdminAddRoomModal({
                 </div>
 
                 <div className="sm:col-span-12">
-                  <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]">
+                  <span className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]">
                     Rangée d’affichage sur la page Chambres
                   </span>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-1 border border-stone-200 bg-[#faf8f5] p-1">
                     <button
                       className={cn(
-                        'h-11 cursor-pointer rounded-none border px-3 text-xs font-semibold uppercase tracking-[0.08em] transition-colors',
+                        'h-10 cursor-pointer rounded-none border px-3 text-xs font-semibold uppercase tracking-[0.08em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]',
                         category === 'signature'
-                          ? 'border-[#181513] bg-[#181513] text-white'
-                          : 'border-stone-300 bg-[#faf8f5] text-[#57534e] hover:border-[#181513]',
+                          ? 'border-[#181513] bg-white text-[#181513]'
+                          : 'border-transparent bg-transparent text-[#57534e] hover:text-[#181513]',
                       )}
                       onClick={() => setCategory('signature')}
                       type="button"
@@ -639,10 +640,10 @@ export function AdminAddRoomModal({
                     </button>
                     <button
                       className={cn(
-                        'h-11 cursor-pointer rounded-none border px-3 text-xs font-semibold uppercase tracking-[0.08em] transition-colors',
+                        'h-10 cursor-pointer rounded-none border px-3 text-xs font-semibold uppercase tracking-[0.08em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]',
                         category === 'patrimoine'
-                          ? 'border-[#181513] bg-[#181513] text-white'
-                          : 'border-stone-300 bg-[#faf8f5] text-[#57534e] hover:border-[#181513]',
+                          ? 'border-[#181513] bg-white text-[#181513]'
+                          : 'border-transparent bg-transparent text-[#57534e] hover:text-[#181513]',
                       )}
                       onClick={() => setCategory('patrimoine')}
                       type="button"
@@ -658,7 +659,7 @@ export function AdminAddRoomModal({
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                   <div className="col-span-2 sm:col-span-1">
                     <label
-                      className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                      className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                       htmlFor="room-weekday-price"
                     >
                       Prix / nuit (FCFA) *
@@ -677,7 +678,7 @@ export function AdminAddRoomModal({
 
                   <div>
                     <label
-                      className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                      className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                       htmlFor="room-adults"
                     >
                       Adultes max
@@ -697,7 +698,7 @@ export function AdminAddRoomModal({
 
                   <div>
                     <label
-                      className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                      className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                       htmlFor="room-children"
                     >
                       Enfants max
@@ -715,6 +716,14 @@ export function AdminAddRoomModal({
                     />
                   </div>
                 </div>
+
+                <p className="text-xs tabular-nums text-[#57534e]">
+                  Capacité totale affichée au client :{' '}
+                  <strong className="font-semibold text-[#181513]">
+                    {computedMaxOccupancy} voyageur
+                    {computedMaxOccupancy > 1 ? 's' : ''}
+                  </strong>
+                </p>
 
                 {/* Option facultative : tarif week-end différent */}
                 <div className="border border-stone-200 bg-[#faf8f5] p-3.5">
@@ -745,13 +754,13 @@ export function AdminAddRoomModal({
                   {hasCustomWeekendRate && (
                     <div className="mt-3 max-w-xs">
                       <label
-                        className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                        className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                         htmlFor="room-weekend-price"
                       >
                         Tarif week-end (FCFA / nuit)
                       </label>
                       <input
-                        className="h-10 w-full rounded-none border border-stone-300 bg-white px-3 text-sm font-semibold tabular-nums text-[#181513] focus:border-[#b45309] focus:outline-none"
+                        className="h-11 w-full rounded-none border border-stone-300 bg-white px-3 text-sm font-semibold tabular-nums text-[#181513] focus:border-[#b45309] focus:outline-none"
                         id="room-weekend-price"
                         min={5000}
                         onChange={(e) => setWeekendPriceXof(e.target.value)}
@@ -767,13 +776,13 @@ export function AdminAddRoomModal({
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
                   <div className="sm:col-span-3">
                     <label
-                      className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                      className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                       htmlFor="room-bed"
                     >
                       Literie
                     </label>
                     <input
-                      className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                      className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-sm text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
                       id="room-bed"
                       onChange={(e) => setBedConfigFr(e.target.value)}
                       placeholder="Ex : 1 Lit Queen Size + moustiquaire"
@@ -784,7 +793,7 @@ export function AdminAddRoomModal({
 
                   <div className="sm:col-span-1">
                     <label
-                      className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#57534e]"
+                      className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                       htmlFor="room-area"
                     >
                       Surface (m²)
@@ -805,13 +814,13 @@ export function AdminAddRoomModal({
               {/* Description client */}
               <div className="border-t border-stone-200 pt-5">
                 <label
-                  className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]"
+                  className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
                   htmlFor="room-description"
                 >
                   Description présentée au client *
                 </label>
                 <textarea
-                  className="min-h-[92px] w-full rounded-none border border-stone-300 bg-[#faf8f5] p-3 text-sm leading-relaxed text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                  className="min-h-[96px] w-full rounded-none border border-stone-300 bg-[#faf8f5] p-3 text-sm leading-relaxed text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:bg-white focus:outline-none"
                   id="room-description"
                   onChange={(e) => setDescriptionFr(e.target.value)}
                   placeholder="Décrivez l’ambiance, la vue, le calme, la salle de bain et les points forts de cette chambre…"
@@ -872,7 +881,7 @@ export function AdminAddRoomModal({
                     Glissez vos photos ici ou sélectionnez plusieurs fichiers à
                     la suite
                   </p>
-                  <p className="text-[11px] text-[#57534e]">
+                  <p className="text-xs text-[#57534e]">
                     JPG, PNG ou WebP · Compression automatique · Nombre de photos
                     illimité
                   </p>
@@ -910,11 +919,11 @@ export function AdminAddRoomModal({
                             className="h-full w-full object-cover"
                             src={photo.previewUrl}
                           />
-                          <span className="absolute top-1.5 left-1.5 bg-[#141210]/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
+                          <span className="absolute top-1.5 left-1.5 bg-[#141210]/85 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-white">
                             #{idx + 1}
                           </span>
                           {photo.isCover && (
-                            <span className="absolute top-1.5 right-1.5 bg-[#b45309] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-white">
+                            <span className="absolute top-1.5 right-1.5 bg-[#b45309] px-1.5 py-0.5 text-xs font-semibold uppercase tracking-[0.06em] text-white">
                               Principale
                             </span>
                           )}
@@ -1037,7 +1046,7 @@ export function AdminAddRoomModal({
                     className="border border-stone-200 bg-[#faf8f5]/70 p-3.5"
                     key={group.id}
                   >
-                    <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]">
+                    <p className="mb-2.5 text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]">
                       {group.label}
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -1048,7 +1057,7 @@ export function AdminAddRoomModal({
                         return (
                           <button
                             className={cn(
-                              'inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-none border px-3 py-1.5 text-xs transition-colors',
+                              'inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-none border px-3 py-1.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]',
                               active
                                 ? 'border-[#181513] bg-[#181513] font-medium text-white'
                                 : 'border-stone-300 bg-white text-[#181513] hover:border-[#181513]',
@@ -1071,13 +1080,13 @@ export function AdminAddRoomModal({
 
               {customSelectedAmenities.length > 0 && (
                 <div className="border border-stone-200 bg-white p-3.5">
-                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#57534e]">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]">
                     Équipements personnalisés ajoutés
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {customSelectedAmenities.map((label) => (
                       <button
-                        className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-none border border-[#181513] bg-[#181513] px-3 py-1.5 text-xs font-medium text-white"
+                        className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-none border border-[#181513] bg-[#181513] px-3 py-1.5 text-xs font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]"
                         key={label}
                         onClick={() => toggleAmenity(label)}
                         title="Cliquer pour retirer"

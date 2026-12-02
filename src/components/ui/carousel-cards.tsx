@@ -522,14 +522,27 @@ export const ExperienceCard = React.memo(({
       ? experience.photos
       : [experience.image];
 
+  const shortCapacity = experience.capacity
+    ? experience.capacity.split(/[·•]/).slice(0, 2).join(" · ").trim()
+    : undefined;
+
   return (
     <Card
+      aria-label={`Voir la fiche de ${experience.title}`}
       onClick={() => onSelect?.(experience)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect?.(experience);
+        }
+      }}
+      role="button"
+      tabIndex={0}
       className={cn(
-        "group relative flex h-[435px] w-full select-none flex-col overflow-hidden rounded-none border bg-white text-[#181513] shadow-sm transition-colors duration-300 [contain:layout_style] sm:h-[465px]",
+        "group relative flex h-[435px] w-full cursor-pointer select-none flex-col overflow-hidden rounded-none border bg-white text-[#181513] shadow-sm transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309] [contain:layout_style] sm:h-[465px]",
         isTaken
           ? "border-rose-300/80 hover:border-rose-700/50"
-          : "border-stone-200/90 hover:border-[#181513]/35",
+          : "border-stone-200 hover:border-[#181513]/45",
       )}
     >
       {/* Image généreuse avec strict 0px border-radius et diaporama fluide sans flèches */}
@@ -547,13 +560,13 @@ export const ExperienceCard = React.memo(({
           transitionMs={950}
         />
 
-        {/* Bouton Favori (0px border-radius strict) */}
+        {/* Bouton Favori (cible tactile 40px, 0px border-radius strict) */}
         <Button
           aria-label={
             isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"
           }
           className={cn(
-            "absolute top-3 right-3 z-10 h-9 w-9 rounded-none border border-black/10 bg-white/95 text-neutral-700 transition-colors hover:bg-white hover:text-black",
+            "absolute top-3 right-3 z-10 h-10 w-10 rounded-none border border-black/15 bg-white/95 text-[#181513] transition-colors hover:bg-white hover:text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]",
             isFavorite &&
               "border-[#b45309] bg-[#b45309] text-white hover:bg-[#92400e] hover:text-white",
           )}
@@ -573,16 +586,16 @@ export const ExperienceCard = React.memo(({
           <span className="sr-only">Ajouter aux favoris</span>
         </Button>
 
-        {/* Badge statut réel / emplacement (0px border-radius strict) */}
+        {/* Badge statut réel / emplacement (12px DESIGN.md) */}
         {(isTaken || experience.badge) && (
           <Badge
             className={cn(
-              "absolute top-3 left-3 z-10 rounded-none border px-3 py-1 font-sans text-[11px] font-semibold uppercase tracking-[0.09em]",
+              "absolute top-3 left-3 z-10 rounded-none border px-2.5 py-1 font-sans text-xs font-semibold uppercase tracking-[0.08em]",
               isTaken
                 ? "border-rose-950 bg-rose-900 text-white hover:bg-rose-900"
                 : isLimited
-                  ? "border-amber-700 bg-amber-600 text-white hover:bg-amber-600"
-                  : "border-black/10 bg-white/95 text-[#181513] hover:bg-white",
+                  ? "border-amber-800 bg-[#b45309] text-white hover:bg-[#b45309]"
+                  : "border-white/25 bg-[#141210]/85 text-white hover:bg-[#141210]/90",
             )}
           >
             {isTaken ? "Déjà prise" : experience.badge}
@@ -592,44 +605,50 @@ export const ExperienceCard = React.memo(({
 
       {/* Corps de la carte */}
       <div className="flex flex-1 flex-col justify-between">
-        <CardContent className="p-4 pt-4 pb-0 sm:p-5 sm:pt-4.5 sm:pb-0">
-          <h3 className="line-clamp-1 font-serif text-[17px] font-medium tracking-[-0.01em] text-[#181513] transition-colors group-hover:text-[#b45309] sm:text-[18px]">
+        <CardContent className="p-4 pt-4 pb-0 sm:p-5 sm:pt-4 sm:pb-0">
+          <h3 className="line-clamp-1 font-serif text-lg font-medium tracking-[-0.01em] text-[#181513] transition-colors group-hover:text-[#b45309]">
             {experience.title}
           </h3>
-          <p className="mt-1.5 line-clamp-1 font-sans text-[13px] font-normal text-stone-500">
+          <p className="mt-1 line-clamp-1 font-sans text-xs font-normal text-[#57534e]">
             {experience.location}
           </p>
           {isTaken ? (
-            <p className="mt-1 line-clamp-1 font-sans text-[12.5px] font-medium text-rose-800">
+            <p className="mt-1.5 line-clamp-1 font-sans text-xs font-medium text-rose-800">
               Actuellement prise · Vérifier d’autres dates
             </p>
           ) : (
             experience.date && (
-              <p className="mt-1 line-clamp-1 font-sans text-[12.5px] font-normal text-stone-600">
+              <p className="mt-1.5 line-clamp-1 font-sans text-xs font-normal text-[#57534e]">
                 {experience.date}
               </p>
             )
           )}
         </CardContent>
 
-        {/* Pied de carte : note étoilée + tarif en chiffres doux et lisibles */}
-        <CardFooter className="mt-auto flex items-center gap-1 border-t border-stone-100 px-4 py-3.5 sm:px-5">
-          {experience.rating && (
-            <span className="flex items-center gap-1 font-sans text-[13.5px] font-medium tabular-nums text-[#181513]">
-              <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
-              {experience.rating.toFixed(2)}
+        {/* Pied de carte équilibré (capacité/avis à gauche, tarif FCFA à droite) */}
+        <CardFooter className="mt-auto flex items-center justify-between gap-2 border-t border-stone-200/80 px-4 py-3.5 sm:px-5">
+          {experience.rating ? (
+            <div className="flex items-center gap-1 font-sans text-xs tabular-nums">
+              <span className="flex items-center gap-1 font-semibold text-[#181513]">
+                <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
+                {experience.rating.toFixed(2)}
+              </span>
+              {experience.reviewCount !== undefined &&
+                experience.reviewCount > 0 && (
+                  <span className="text-[#57534e]">
+                    ({experience.reviewCount})
+                  </span>
+                )}
+            </div>
+          ) : (
+            <span className="truncate font-sans text-xs tabular-nums text-[#57534e]">
+              {shortCapacity || "Voir la fiche"}
             </span>
           )}
-          {experience.reviewCount !== undefined && (
-            <span className="font-sans text-[12.5px] font-normal tabular-nums text-stone-600">
-              {experience.rating && " · "}
-              {experience.reviewCount > 0 ? `(${experience.reviewCount})` : ""}
-            </span>
-          )}
-          <span className="ml-auto font-sans text-[14.5px] font-semibold tabular-nums text-[#181513]">
+          <span className="shrink-0 font-sans text-sm font-semibold tabular-nums text-[#181513]">
             {formattedPrice}
             {experience.unit && (
-              <span className="text-[12.5px] font-normal text-stone-500">
+              <span className="text-xs font-normal text-[#57534e]">
                 {" "}
                 {experience.unit}
               </span>
@@ -1066,14 +1085,14 @@ export const ExperienceSection = ({
       ref={sectionRef}
     >
       <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
-        {/* En-tête de rangée : Titre + Flèches 0px + Tout voir */}
-        <div className="mb-4 flex items-end justify-between gap-4">
-          <div>
-            <h2 className="font-serif text-xl font-normal tracking-[-0.01em] text-[#181513] sm:text-[26px]">
+        {/* En-tête de rangée : empilé proprement sur mobile, aligné sur desktop */}
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="max-w-[65ch]">
+            <h2 className="font-serif text-2xl font-normal tracking-[-0.015em] text-[#181513] text-balance">
               {title}
             </h2>
             {subtitle && (
-              <p className="mt-1 font-sans text-xs font-normal text-stone-500 sm:text-[13.5px]">
+              <p className="mt-1 font-sans text-sm font-normal leading-relaxed text-[#57534e]">
                 {subtitle}
               </p>
             )}
@@ -1085,7 +1104,7 @@ export const ExperienceSection = ({
                 <Button
                   aria-label="Défiler vers la gauche"
                   className={cn(
-                    "h-8 w-8 rounded-none border-stone-300 bg-white text-[#181513] hover:border-[#181513] hover:bg-[#181513] hover:text-white",
+                    "h-10 w-10 rounded-none border-stone-300 bg-white text-[#181513] hover:border-[#181513] hover:bg-[#181513] hover:text-white",
                     !scrollNavState.canLeft && "opacity-40",
                   )}
                   onClick={handleScrollLeft}
@@ -1099,7 +1118,7 @@ export const ExperienceSection = ({
                 <Button
                   aria-label="Défiler vers la droite"
                   className={cn(
-                    "h-8 w-8 rounded-none border-stone-300 bg-white text-[#181513] hover:border-[#181513] hover:bg-[#181513] hover:text-white",
+                    "h-10 w-10 rounded-none border-stone-300 bg-white text-[#181513] hover:border-[#181513] hover:bg-[#181513] hover:text-white",
                     !scrollNavState.canRight && "opacity-40",
                   )}
                   onClick={handleScrollRight}
@@ -1114,7 +1133,7 @@ export const ExperienceSection = ({
             )}
 
             <button
-              className="ml-2 cursor-pointer rounded-none border border-stone-300 bg-white px-3.5 py-1.5 font-sans text-[11.5px] font-medium uppercase tracking-[0.1em] text-[#181513] transition-colors hover:border-[#181513] hover:bg-[#181513] hover:text-white"
+              className="ml-1.5 h-10 cursor-pointer rounded-none border border-stone-300 bg-white px-4 font-sans text-xs font-medium uppercase tracking-[0.1em] text-[#181513] transition-colors hover:border-[#181513] hover:bg-[#181513] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]"
               onClick={() => setIsExpanded((prev) => !prev)}
               type="button"
             >
@@ -1157,7 +1176,7 @@ export const ExperienceSection = ({
           >
             <div
               className={cn(
-                "scrollbar-hide flex gap-3.5 overflow-x-auto pb-2 [&::-webkit-scrollbar]:hidden",
+                "scrollbar-hide flex gap-4 overflow-x-auto px-0.5 pb-2 [&::-webkit-scrollbar]:hidden",
                 isDragging ? "cursor-grabbing select-none" : "cursor-grab",
               )}
               data-carousel-track="true"

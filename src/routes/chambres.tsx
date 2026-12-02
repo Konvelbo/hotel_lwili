@@ -278,13 +278,13 @@ function ChambresPage() {
                 <span aria-hidden="true" className="text-stone-500">/</span>
                 <span className="text-amber-300">Chambres &amp; Suites</span>
               </nav>
-              <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-normal tracking-[-0.015em] text-white leading-[1.1]">
+              <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-normal tracking-[-0.015em] text-white leading-[1.1] text-balance">
                 Chambres, Suites &amp;{' '}
                 <span className="font-normal text-amber-300">
                   Bungalows
                 </span>
               </h1>
-              <p className="mt-4 max-w-lg font-sans text-sm sm:text-[15.5px] text-stone-200 font-normal leading-relaxed">
+              <p className="mt-4 max-w-[60ch] font-sans text-sm sm:text-base text-stone-200 font-normal leading-relaxed">
                 Explorez nos pavillons en briques de terre cuite, toitures
                 coniques en chaume et chambres parées de Faso Dan Fani. Faites
                 glisser les rangées avec votre curseur ou cliquez sur une carte
@@ -338,10 +338,10 @@ function ChambresPage() {
                   type="button"
                   onClick={() => setActiveFilter(btn.key)}
                   className={cn(
-                    'cursor-pointer rounded-none border px-4 py-2 font-sans text-[12px] font-medium tracking-[0.06em] uppercase tabular-nums transition-colors',
+                    'h-10 cursor-pointer rounded-none border px-4 font-sans text-xs font-medium tracking-[0.08em] uppercase tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400',
                     isActive
                       ? 'border-amber-400 bg-amber-400 text-[#141210] font-semibold'
-                      : 'border-white/15 bg-white/5 text-stone-300 hover:border-white/40 hover:text-white',
+                      : 'border-white/20 bg-white/5 text-stone-200 hover:border-white/45 hover:text-white',
                   )}
                 >
                   {btn.label}
@@ -439,7 +439,7 @@ function ChambresPage() {
                 <h2 className="font-serif text-2xl text-[#181513] mb-2">
                   Aucun favori enregistré
                 </h2>
-                <p className="font-sans text-sm text-stone-500 max-w-md mx-auto mb-6">
+                <p className="font-sans text-sm text-[#57534e] max-w-md mx-auto mb-6">
                   Cliquez sur l'icône cœur en haut à droite d'une chambre ou
                   d'un bungalow pour l'ajouter à votre sélection personnelle.
                 </p>
@@ -456,32 +456,32 @@ function ChambresPage() {
         )}
       </main>
 
-      {/* Modal Aperçu Rapide & Réservation Directe (0px border-radius strict) */}
+      {/* Modal Aperçu Rapide & Réservation Directe (0px border-radius strict, barre de conversion toujours visible) */}
       {liveSelectedItem && (
         <div
           data-lenis-prevent
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-2.5 sm:p-5"
           onClick={handleCloseModal}
           role="dialog"
           aria-modal="true"
           aria-label={liveSelectedItem.title}
         >
           <div
-            className="relative grid w-full max-w-4xl grid-cols-1 overflow-hidden rounded-none border border-stone-300 bg-white text-[#181513] shadow-2xl md:grid-cols-12 max-h-[90vh]"
+            className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-none border border-stone-300 bg-white text-[#181513] shadow-2xl md:grid md:grid-cols-12"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Bouton fermer (0px border-radius) */}
+            {/* Bouton fermer (44px tactile, contraste élevé) */}
             <button
               type="button"
               onClick={handleCloseModal}
               aria-label="Fermer les détails"
-              className="absolute top-3 right-3 z-20 flex h-9 w-9 cursor-pointer items-center justify-center rounded-none border border-stone-300 bg-white/95 text-[#181513] transition-colors hover:bg-[#181513] hover:text-white"
+              className="absolute top-3 right-3 z-30 flex h-11 w-11 cursor-pointer items-center justify-center rounded-none border border-stone-300 bg-white/95 text-[#181513] transition-colors hover:bg-[#181513] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]"
             >
               <X className="h-4 w-4" />
             </button>
 
             {/* Colonne Photo : galerie illimitée en avancée et recul automatique + flèches Précédent / Suivant */}
-            <div className="relative flex flex-col bg-stone-950 md:col-span-6">
+            <div className="relative flex shrink-0 flex-col bg-stone-950 md:col-span-6">
               <RoomModalPhotoCarousel
                 dimmed={liveSelectedItem.availabilityStatus === 'taken'}
                 overlay={
@@ -490,10 +490,10 @@ function ChambresPage() {
                       liveSelectedItem.badge) && (
                       <Badge
                         className={cn(
-                          'absolute top-3 left-3 z-20 rounded-none border px-2.5 py-1 font-sans text-[11px] font-semibold uppercase tracking-[0.1em]',
+                          'absolute top-3 left-3 z-20 rounded-none border px-2.5 py-1 font-sans text-xs font-semibold uppercase tracking-[0.08em]',
                           liveSelectedItem.availabilityStatus === 'taken'
                             ? 'border-rose-950 bg-rose-900 text-white'
-                            : 'border-black/10 bg-white/95 text-[#181513]',
+                            : 'border-white/25 bg-[#141210]/85 text-white',
                         )}
                       >
                         {liveSelectedItem.availabilityStatus === 'taken'
@@ -506,10 +506,10 @@ function ChambresPage() {
                       onClick={() => toggleFavorite(liveSelectedItem.id)}
                       aria-label="Ajouter aux favoris"
                       className={cn(
-                        'absolute bottom-3 left-3 z-20 flex items-center gap-1.5 cursor-pointer rounded-none border px-3 py-1.5 font-sans text-[11px] font-medium uppercase tracking-[0.1em] transition-colors',
+                        'absolute bottom-3 left-3 z-20 flex h-10 items-center gap-1.5 cursor-pointer rounded-none border px-3 font-sans text-xs font-medium uppercase tracking-[0.08em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400',
                         favorites.has(liveSelectedItem.id)
                           ? 'border-[#b45309] bg-[#b45309] text-white'
-                          : 'border-white/30 bg-black/75 text-white hover:bg-black',
+                          : 'border-white/30 bg-[#141210]/85 text-white hover:bg-[#141210]',
                       )}
                     >
                       <Heart
@@ -535,27 +535,27 @@ function ChambresPage() {
               />
             </div>
 
-            {/* Colonne Détails & Réservation */}
-            <div className="flex flex-col justify-between overflow-y-auto p-6 sm:p-8 md:col-span-6">
-              <div>
-                <div className="flex items-center gap-2 font-sans text-xs text-stone-500 mb-2">
-                  <MapPin className="h-3.5 w-3.5 text-[#b45309]" />
+            {/* Colonne Détails (zone scrollable + pied de conversion sticky toujours accessible) */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:col-span-6">
+              <div className="flex-1 overflow-y-auto p-5 sm:p-7">
+                <div className="mb-1.5 flex items-center gap-2 pr-12 font-sans text-xs text-[#57534e]">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-[#b45309]" />
                   <span>{liveSelectedItem.location}</span>
                 </div>
 
-                <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#181513] leading-tight">
+                <h2 className="pr-10 font-serif text-2xl font-normal leading-tight text-[#181513] text-balance sm:text-3xl">
                   {liveSelectedItem.title}
                 </h2>
 
                 {liveSelectedItem.availabilityStatus === 'taken' && (
-                  <div className="mt-3 border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900">
+                  <div className="mt-3 border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs leading-relaxed text-rose-900">
                     <strong>Chambre actuellement prise</strong> — cette chambre
                     est occupée pour le moment. Vous pouvez vérifier ses
                     prochaines disponibilités sur le calendrier.
                   </div>
                 )}
 
-                <div className="mt-3 flex flex-wrap items-center gap-3 font-sans text-xs tabular-nums">
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs tabular-nums">
                   {liveSelectedItem.rating && (
                     <span className="inline-flex items-center gap-1 font-semibold text-[#181513]">
                       <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
@@ -563,43 +563,51 @@ function ChambresPage() {
                     </span>
                   )}
                   {liveSelectedItem.reviewCount && (
-                    <span className="text-stone-500">
+                    <span className="text-[#57534e]">
                       ({liveSelectedItem.reviewCount} avis vérifiés)
                     </span>
                   )}
                   {liveSelectedItem.capacity && (
-                    <span className="border-l border-stone-300 pl-3 text-stone-600">
+                    <span
+                      className={cn(
+                        'text-[#57534e]',
+                        Boolean(
+                          liveSelectedItem.rating ||
+                            liveSelectedItem.reviewCount,
+                        ) && 'border-l border-stone-300 pl-3',
+                      )}
+                    >
                       {liveSelectedItem.capacity}
                     </span>
                   )}
                 </div>
 
                 {liveSelectedItem.description && (
-                  <p className="mt-5 font-sans text-sm leading-relaxed text-stone-600 font-normal">
+                  <p className="mt-4 max-w-[60ch] font-sans text-sm leading-relaxed text-[#57534e] font-normal">
                     {liveSelectedItem.description}
                   </p>
                 )}
 
                 {liveSelectedItem.features &&
                   liveSelectedItem.features.length > 0 && (
-                  <div className="mt-6 border-t border-stone-200 pt-5">
-                    <span className="block font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-[#57534e] mb-3">
+                  <div className="mt-5 border-t border-stone-200 pt-5">
+                    <span className="mb-3 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-[#181513]">
                       Équipements &amp; Atouts Inclus ({liveSelectedItem.features.length})
                     </span>
-                    <div className="space-y-3.5">
+                    <div className="space-y-4">
                       {groupAmenitiesForDisplay(liveSelectedItem.features).map(
                         (group) => (
                           <div key={group.id}>
-                            <span className="mb-1.5 block font-sans text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#b45309]">
+                            <span className="mb-2 block font-sans text-xs font-semibold uppercase tracking-[0.08em] text-[#b45309]">
                               {group.label}
                             </span>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                               {group.items.map((feat) => (
                                 <div
                                   key={feat}
-                                  className="flex items-center gap-2 font-sans text-xs text-stone-700"
+                                  className="flex items-center gap-2 font-sans text-xs text-[#181513]"
                                 >
-                                  <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-none bg-amber-50 border border-amber-200 text-[#b45309]">
+                                  <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-none border border-stone-300 bg-[#faf8f5] text-[#b45309]">
                                     <Check className="h-3 w-3" />
                                   </span>
                                   <span>{feat}</span>
@@ -614,22 +622,23 @@ function ChambresPage() {
                 )}
               </div>
 
-              <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-5">
-                <div className="shrink-0">
-                  <span className="block font-sans text-[11px] font-medium uppercase tracking-[0.1em] text-stone-600">
+              {/* Barre de conversion fixe en bas (toujours visible sur mobile et desktop) */}
+              <div className="flex shrink-0 items-center justify-between gap-3 border-t border-stone-200 bg-[#faf8f5] px-5 py-3.5 sm:px-7 sm:py-4">
+                <div className="min-w-0">
+                  <span className="block font-sans text-xs font-medium uppercase tracking-[0.08em] text-[#57534e]">
                     Tarif direct hôtel
                   </span>
                   <div className="whitespace-nowrap font-sans text-lg font-semibold tabular-nums text-[#181513]">
                     {liveSelectedItem.priceLabel || 'Sur demande'}
                     {liveSelectedItem.unit && (
-                      <span className="text-xs font-normal text-stone-500">
+                      <span className="text-xs font-normal text-[#57534e]">
                         {' '}
                         {liveSelectedItem.unit}
                       </span>
                     )}
                   </div>
                   {liveSelectedItem.priceEur && (
-                    <span className="font-sans text-xs font-medium tabular-nums text-[#b45309]">
+                    <span className="font-sans text-xs font-medium tabular-nums text-[#57534e]">
                       {liveSelectedItem.priceEur}
                     </span>
                   )}
@@ -638,23 +647,22 @@ function ChambresPage() {
                 {liveSelectedItem.availabilityStatus === 'taken' ? (
                   <Button
                     asChild
-                    size="sm"
                     variant="outline"
-                    className="h-11 rounded-none border-rose-800/40 px-4 text-[11.5px] text-rose-900 hover:bg-rose-900 hover:text-white shrink-0"
+                    className="h-11 shrink-0 rounded-none border-rose-800/50 px-4 text-xs text-rose-900 hover:bg-rose-900 hover:text-white"
                   >
                     <Link
                       to="/calendrier"
                       className="inline-flex items-center gap-2"
                     >
-                      <span>Vérifier d’autres dates</span>
+                      <span>Autres dates</span>
                       <ArrowUpRight className="h-4 w-4" />
                     </Link>
                   </Button>
                 ) : (
                   <Button
                     asChild
-                    size="sm"
-                    className="h-11 rounded-none px-4 text-[11.5px] shrink-0"
+                    variant="terracotta"
+                    className="h-11 shrink-0 rounded-none px-5 text-xs"
                   >
                     <Link
                       to="/reservation"
@@ -682,7 +690,7 @@ function ChambresPage() {
                       }}
                       className="inline-flex items-center gap-2"
                     >
-                      <span>Réserver cette chambre</span>
+                      <span>Réserver</span>
                       <ArrowUpRight className="h-4 w-4" />
                     </Link>
                   </Button>
