@@ -50,6 +50,8 @@ export const seedLwiliHotel = mutation({
         category: rt.category,
         descriptionFr: rt.descriptionFr,
         descriptionEn: rt.descriptionEn,
+        rulesFr: rt.rulesFr,
+        rulesEn: rt.rulesFr,
         maxAdults: rt.maxAdults,
         maxChildren: rt.maxChildren,
         maxOccupancy: rt.maxOccupancy,
@@ -74,6 +76,19 @@ export const seedLwiliHotel = mutation({
         longStayMinNights: 7,
         longStayDiscountPct: 10,
       })
+
+      for (let i = 0; i < rt.photos.length; i++) {
+        const photo = rt.photos[i]
+        await ctx.db.insert('roomPhotos', {
+          hotelId,
+          roomTypeId,
+          url: photo.url,
+          altFr: photo.altFr,
+          altEn: photo.altFr,
+          sortOrder: i,
+          isCover: photo.isCover,
+        })
+      }
 
       for (const physical of rt.rooms) {
         await ctx.db.insert('rooms', {

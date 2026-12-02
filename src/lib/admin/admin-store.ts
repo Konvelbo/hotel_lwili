@@ -150,6 +150,7 @@ export interface ConvexAdminHandlers {
   updateRoomTypeDetails: (input: UpdateRoomTypeDetailsInput) => Promise<void>
   createPhysicalRoom: (input: CreatePhysicalRoomInput) => Promise<void>
   addSeason: (season: Omit<AdminSeasonItem, 'id'>) => Promise<void>
+  deleteSeason: (seasonId: string) => Promise<void>
   updateHotelSettings: (
     patch: Partial<
       Pick<
@@ -950,12 +951,24 @@ export const adminStoreActions = {
         })),
     }
 
-    const addedUnits: AdminPhysicalRoom[] = input.initialRooms.map((u, idx) => ({
+    const unitsInput =
+      input.initialRooms && input.initialRooms.length > 0
+        ? input.initialRooms
+        : [
+            {
+              roomNumber:
+                input.roomNumber?.trim().toUpperCase() ||
+                `CH${String(state.rooms.length + 1).padStart(2, '0')}`,
+              floor: input.floor?.trim() || 'Jardin',
+            },
+          ]
+
+    const addedUnits: AdminPhysicalRoom[] = unitsInput.map((u, idx) => ({
       id: `room-${Date.now()}-${idx}`,
       roomTypeSlug: slug,
       roomTypeName: newType.nameFr,
       roomNumber: u.roomNumber.trim().toUpperCase(),
-      floor: u.floor.trim() || 'RDC',
+      floor: u.floor.trim() || 'Jardin',
       status: 'active',
       housekeepingStatus: 'clean',
       basePriceXof: input.weekdayPriceXof,
@@ -997,14 +1010,31 @@ export const adminStoreActions = {
               breakfastIncluded: input.breakfastIncluded,
               amenityCodes: input.amenityCodes,
               isPublished: input.isPublished,
+              ...(input.photos
+                ? {
+                    photos: input.photos.map((p, idx) => ({
+                      id: `photo-${idx}`,
+                      storageId: p.storageId,
+                      url: p.url || '',
+                      altFr: p.altFr,
+                      isCover: p.isCover,
+                    })),
+                    coverImageUrl:
+                      input.photos.find((p) => p.isCover)?.url ??
+                      input.photos[0]?.url,
+                  }
+                : {}),
             }
           : rt,
       ),
       rooms: state.rooms.map((r) =>
-        r.roomTypeSlug === input.roomTypeSlug
+        r.roomTypeSlug === input.roomTypeSlug ||
+        (input.roomId && r.id === input.roomId)
           ? {
               ...r,
               roomTypeName: input.nameFr.trim(),
+              floor: input.floor?.trim() || r.floor,
+              roomNumber: input.roomNumber?.trim().toUpperCase() || r.roomNumber,
               basePriceXof: input.weekdayPriceXof,
               weekendPriceXof: input.weekendPriceXof,
             }
@@ -1045,6 +1075,20 @@ export const adminStoreActions = {
     const item: AdminSeasonItem = { ...season, id: `sea-${Date.now()}` }
     state = { ...state, seasons: [item, ...state.seasons] }
     appendAudit('Gérant', 'Saison ajoutée', item.name)
+    emit()
+  },
+
+  async deleteSeason(seasonId: string) {
+    if (convexHandlers) {
+      await convexHandlers.deleteSeason(seasonId)
+      return
+    }
+    const target = state.seasons.find((s) => s.id === seasonId)
+    state = {
+      ...state,
+      seasons: state.seasons.filter((s) => s.id !== seasonId),
+    }
+    if (target) appendAudit('Gérant', 'Saison supprimée', target.name)
     emit()
   },
 

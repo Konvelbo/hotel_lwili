@@ -155,3 +155,43 @@ export const createSeason = mutation({
     return { seasonId }
   },
 })
+
+/** Supprime une saison tarifaire et ses tarifs spécifiques associés. */
+export const deleteSeason = mutation({
+  args: {
+    hotelId: v.id('hotels'),
+    seasonId: v.id('seasons'),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireHotelRole(ctx, args.hotelId, [
+      'manager',
+      'super_admin',
+    ])
+
+    const season = await ctx.db.get(args.seasonId)
+    if (!season || season.hotelId !== args.hotelId) {
+      throw new Error('Saison tarifaire introuvable.')
+    }
+
+    const seasonRates = await ctx.db
+      .query('rates')
+      .withIndex('by_season', (q) => q.eq('seasonId', args.seasonId))
+      .collect()
+    for (const r of seasonRates) {
+      await ctx.db.delete(r._id)
+    }
+
+    await ctx.db.delete(args.seasonId)
+
+    await recordAuditLog(ctx, {
+      hotelId: args.hotelId,
+      actorUserId: user._id,
+      entityType: 'season',
+      entityId: args.seasonId,
+      action: 'delete_season',
+      before: { name: season.name, startDate: season.startDate, endDate: season.endDate },
+    })
+
+    return { ok: true }
+  },
+})

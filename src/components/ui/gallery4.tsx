@@ -15,10 +15,8 @@ import {
   defaultRoomHighlights,
   defaultHeritageRooms,
 } from "@/components/ui/carousel-cards";
-import {
-  resolveCatalogRoomSlug,
-  usePublicRoomStatus,
-} from "@/lib/booking/use-public-room-status";
+import { RoomCardPhotoSlideshow } from "@/components/ui/room-auto-photo-carousel";
+import { usePublicRoomStatus } from "@/lib/booking/use-public-room-status";
 import { formatXof } from "@/lib/booking/pricing";
 import { predecodeImagesIdle } from "@/lib/imagePredecode";
 import { cn } from "@/lib/utils";
@@ -31,6 +29,7 @@ export interface Gallery4Item {
   description: string;
   href?: string;
   image: string;
+  photos?: string[];
   badge?: string;
   priceLabel?: string;
   unit?: string;
@@ -67,49 +66,22 @@ const Gallery4 = ({
   title = "Nos Chambres, Suites & Bungalows",
   description = "Découvrez nos pavillons circulaires en terre cuite, toitures en chaume et chambres parées de Faso Dan Fani. Faites glisser avec votre curseur ou cliquez sur une chambre pour ouvrir sa fiche complète et réserver.",
   items = DEFAULT_ROOMS_GALLERY,
-  autoScrollIntervalMs = 3800,
+  autoScrollIntervalMs = 3400,
 }: Gallery4Props) => {
   const navigate = useNavigate();
-  const { statusBySlug } = usePublicRoomStatus();
+  const { publishedStatuses } = usePublicRoomStatus();
 
   const liveItems = useMemo(() => {
-    if (statusBySlug.size === 0) return items;
-    const seenSlugs = new Set<string>();
-    const filtered: Gallery4Item[] = [];
-    for (const item of items) {
-      const slug = resolveCatalogRoomSlug(
-        item.roomId || item.id,
-        item.reservationRoomId,
-      );
-      if (slug) seenSlugs.add(slug);
-      const live = slug ? statusBySlug.get(slug) : undefined;
-      if (live?.availabilityStatus === "hidden") {
-        continue;
-      }
-      if (!live) {
-        filtered.push(item);
-        continue;
-      }
-      filtered.push({
-        ...item,
-        image: live.coverImageUrl || item.image,
-        priceLabel: formatXof(live.basePriceXof),
-        availabilityStatus: live.availabilityStatus,
-        badge:
-          live.availabilityStatus === "taken"
-            ? "Déjà prise"
-            : live.availabilityStatus === "limited"
-              ? "Dernière libre"
-              : item.badge,
-      });
-    }
+    if (publishedStatuses.length === 0) return items;
 
-    // Ajoute en tête les nouvelles chambres publiées depuis le dashboard admin
-    const customItems: Gallery4Item[] = [];
-    for (const live of statusBySlug.values()) {
-      if (seenSlugs.has(live.slug)) continue;
-      if (live.availabilityStatus === "hidden") continue;
-      customItems.push({
+    return publishedStatuses.map((live): Gallery4Item => {
+      const photos =
+        live.photoUrls && live.photoUrls.length > 0
+          ? live.photoUrls
+          : live.coverImageUrl
+            ? [live.coverImageUrl]
+            : ["/images/hero_slide_01.webp"];
+      return {
         id: live.slug,
         roomId: live.slug,
         reservationRoomId: live.slug,
@@ -118,24 +90,23 @@ const Gallery4 = ({
           live.descriptionFr ||
           live.rulesFr ||
           "Résidence Hôtel Lwili · Ouagadougou",
-        image:
-          live.coverImageUrl ||
-          live.photoUrls?.[0] ||
-          "/images/hero_slide_01.webp",
+        image: live.coverImageUrl || photos[0] || "/images/hero_slide_01.webp",
+        photos,
         priceLabel: formatXof(live.basePriceXof),
         unit: "/ nuit",
-        availabilityStatus: live.availabilityStatus,
+        availabilityStatus:
+          live.availabilityStatus === "hidden"
+            ? undefined
+            : live.availabilityStatus,
         badge:
           live.availabilityStatus === "taken"
             ? "Déjà prise"
             : live.availabilityStatus === "limited"
               ? "Dernière libre"
-              : "Nouveau",
-      });
-    }
-
-    return [...customItems, ...filtered];
-  }, [items, statusBySlug]);
+              : live.floor || "Disponible",
+      };
+    });
+  }, [items, publishedStatuses]);
   const sectionRef = useRef<HTMLElement>(null);
   const [carouselApi, setCarouselApi] = useState<CarouselApi>();
   const [canScrollPrev, setCanScrollPrev] = useState(false);
@@ -368,23 +339,31 @@ const Gallery4 = ({
                         isTaken ? "border-rose-800/50" : "border-stone-200",
                       )}
                     >
-                      <img
-                        src={item.image}
-                        alt={item.title}
-                        loading="lazy"
-                        decoding="async"
-                        draggable={false}
-                        className={cn(
-                          "pointer-events-none absolute inset-0 h-full w-full rounded-none object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105",
-                          isTaken && "grayscale-[45%] opacity-75",
-                        )}
-                      />
+                      <div className="absolute inset-0">
+                        <RoomCardPhotoSlideshow
+                          alt={item.title}
+                          imageClassName={cn(
+                            "object-center group-hover:scale-105",
+                            isTaken && "grayscale-[45%] opacity-75",
+                          )}
+                          intervalMs={3800}
+                          paused={isDragging}
+                          photos={
+                            item.photos && item.photos.length > 0
+                              ? item.photos
+                              : [item.image]
+                          }
+                          showCountBadge={false}
+                          staggerDelayMs={(index % 5) * 600}
+                          transitionMs={950}
+                        />
+                      </div>
 
                       {/* Dégradé sombre chaud garantissant une lisibilité optimale du texte */}
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#12100e]/95 via-[#12100e]/45 to-black/20" />
+                      <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-t from-[#12100e]/95 via-[#12100e]/45 to-black/20" />
 
                       {/* Badges haut de carte (0px border-radius) */}
-                      <div className="absolute inset-x-0 top-0 flex items-start justify-between p-4 sm:p-5">
+                      <div className="absolute inset-x-0 top-0 z-[3] flex items-start justify-between p-4 sm:p-5">
                         {item.badge ? (
                           <span
                             className={cn(
@@ -414,7 +393,7 @@ const Gallery4 = ({
                       </div>
 
                       {/* Texte & action en bas de carte */}
-                      <div className="absolute inset-x-0 bottom-0 flex flex-col items-start p-6 text-white sm:p-7">
+                      <div className="absolute inset-x-0 bottom-0 z-[3] flex flex-col items-start p-6 text-white sm:p-7">
                         <h3 className="mb-2 font-serif text-xl font-normal leading-snug tracking-[-0.01em] text-white sm:text-2xl">
                           {item.title}
                         </h3>

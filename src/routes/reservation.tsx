@@ -193,44 +193,28 @@ function ReservationPage() {
   )
 
   const currentRoomType = useMemo(() => {
-    const live = statusBySlug.get(state.roomTypeSlug)
-    const isBuiltin = LWILI_ROOM_TYPES.some(
-      (rt) => rt.slug === state.roomTypeSlug,
-    )
+    const live =
+      statusBySlug.get(state.roomTypeSlug) ??
+      (search.chambre ? statusBySlug.get(search.chambre) : undefined)
+    if (live) {
+      return publicStatusToCatalogRoomType(live)
+    }
+
     const fallback =
       LWILI_ROOM_TYPES.find((rt) => rt.slug === state.roomTypeSlug) ??
       LWILI_ROOM_TYPES[0]
 
-    const baseRoom = !live
-      ? fallback
-      : isBuiltin
-        ? {
-            ...fallback,
-            nameFr: live.nameFr,
-            image: live.coverImageUrl || fallback.image,
-            basePriceXof: live.basePriceXof,
-            weekendPriceXof: live.weekendPriceXof,
-            maxAdults: live.maxAdults ?? fallback.maxAdults,
-            maxChildren: live.maxChildren ?? fallback.maxChildren,
-            maxOccupancy: live.maxOccupancy ?? fallback.maxOccupancy,
-            areaSqm: live.areaSqm ?? fallback.areaSqm,
-            bedConfig: live.bedConfigFr || fallback.bedConfig,
-          }
-        : publicStatusToCatalogRoomType(live)
-
-    // Préserve exactement le titre et le visuel de la carte cliquée sur /chambres
-    // (ex. « Bungalow Confort Briques Rouges » ou « Pavillon Terrasse & Lumière Dorée »)
-    if (selectedShowcaseCard && isBuiltin) {
+    if (selectedShowcaseCard) {
       return {
-        ...baseRoom,
+        ...fallback,
         nameFr: selectedShowcaseCard.title,
         shortName: selectedShowcaseCard.title,
-        image: live?.coverImageUrl || selectedShowcaseCard.image,
+        image: selectedShowcaseCard.image,
       }
     }
 
-    return baseRoom
-  }, [state.roomTypeSlug, statusBySlug, selectedShowcaseCard])
+    return fallback
+  }, [state.roomTypeSlug, search.chambre, statusBySlug, selectedShowcaseCard])
 
   const quote = useMemo(() => {
     try {

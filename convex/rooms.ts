@@ -1,8 +1,9 @@
 import { v } from 'convex/values'
-import { mutation, query } from './_generated/server'
+import { internalMutation, mutation, query } from './_generated/server'
 import { requireHotelRole } from './lib/auth'
 import { recordAuditLog } from './lib/audit'
 import { generateIcalExportToken } from './lib/booking/bookingCode'
+import { INDIVIDUAL_ROOM_DEFAULTS_BY_NUMBER } from './seedData'
 
 function slugifyRoomName(name: string): string {
   const base = name
@@ -12,6 +13,48 @@ function slugifyRoomName(name: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
   return base || `chambre-${Date.now().toString(36)}`
+}
+
+/**
+ * Génère automatiquement un code de chambre court et unique (ex. B04, S03, C04)
+ * à partir du nom saisi (« Bungalow n°4 ») sans obliger le gérant à gérer des codes techniques.
+ */
+function generateUniqueRoomCode(
+  nameFr: string,
+  existingNumbers: Set<string>,
+): string {
+  const normalized = nameFr
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+  const prefix = normalized.includes('BUNGALOW')
+    ? 'B'
+    : normalized.includes('SUITE')
+      ? 'S'
+      : normalized.includes('TWIN')
+        ? 'T'
+        : normalized.includes('PAVILLON')
+          ? 'P'
+          : 'C'
+
+  const digitMatch = normalized.match(/\d+/)
+  if (digitMatch) {
+    const num = Number(digitMatch[0])
+    if (Number.isFinite(num) && num > 0 && num < 1000) {
+      const candidate = `${prefix}${String(num).padStart(2, '0')}`
+      if (!existingNumbers.has(candidate)) {
+        return candidate
+      }
+    }
+  }
+
+  for (let i = 1; i <= 999; i++) {
+    const candidate = `${prefix}${String(i).padStart(2, '0')}`
+    if (!existingNumbers.has(candidate)) {
+      return candidate
+    }
+  }
+  return `CH${Date.now().toString(36).slice(-4).toUpperCase()}`
 }
 
 const roomPhotoInputValidator = v.object({
@@ -293,9 +336,9 @@ export const generateRoomPhotoUploadUrl = mutation({
 })
 
 /**
- * Crée une nouvelle chambre / catégorie complète (fiche descriptive, photos uploadées
- * Convex Storage, tarifs semaine/week-end, équipements et 1 ou plusieurs unités physiques)
- * en une seule transaction ACID.
+ * Crée une nouvelle chambre individuelle complète (1 chambre = 1 fiche autonome :
+ * nom, emplacement, description, galerie photos illimitée Convex Storage, tarifs semaine/week-end
+ * et équipements) en une seule transaction ACID.
  */
 export const createRoomWithDetails = mutation({
   args: {
@@ -314,12 +357,16 @@ export const createRoomWithDetails = mutation({
     breakfastIncluded: v.boolean(),
     amenityCodes: v.array(v.string()),
     isPublished: v.boolean(),
-    initialRooms: v.array(
-      v.object({
-        roomNumber: v.string(),
-        floor: v.string(),
-        notes: v.optional(v.string()),
-      }),
+    floor: v.optional(v.string()),
+    roomNumber: v.optional(v.string()),
+    initialRooms: v.optional(
+      v.array(
+        v.object({
+          roomNumber: v.string(),
+          floor: v.string(),
+          notes: v.optional(v.string()),
+        }),
+      ),
     ),
     photos: v.array(roomPhotoInputValidator),
   },
@@ -334,33 +381,46 @@ export const createRoomWithDetails = mutation({
       throw new Error('Le nom de la chambre est requis.')
     }
 
-    const cleanUnits = args.initialRooms
+    const allHotelRooms = await ctx.db
+      .query('rooms')
+      .withIndex('by_hotel', (q) => q.eq('hotelId', args.hotelId))
+      .collect()
+    const existingNumbers = new Set(
+      allHotelRooms.map((r) => r.roomNumber.trim().toUpperCase()),
+    )
+
+    let cleanUnits = (args.initialRooms ?? [])
       .map((u) => ({
         roomNumber: u.roomNumber.trim().toUpperCase(),
-        floor: u.floor.trim() || 'RDC',
+        floor: u.floor.trim() || args.floor?.trim() || 'Jardin',
         notes: u.notes?.trim() || undefined,
       }))
       .filter((u) => u.roomNumber.length > 0)
 
     if (cleanUnits.length === 0) {
-      throw new Error('Indiquez au moins un numéro de chambre (ex. R01).')
+      const requestedCode = args.roomNumber?.trim().toUpperCase()
+      const generatedCode =
+        requestedCode && requestedCode.length > 0
+          ? requestedCode
+          : generateUniqueRoomCode(cleanName, existingNumbers)
+      cleanUnits = [
+        {
+          roomNumber: generatedCode,
+          floor: args.floor?.trim() || 'Jardin',
+          notes: undefined,
+        },
+      ]
     }
 
     const seenInPayload = new Set<string>()
     for (const unit of cleanUnits) {
       if (seenInPayload.has(unit.roomNumber)) {
-        throw new Error(`Le numéro de chambre ${unit.roomNumber} est en double.`)
+        throw new Error(`Le code interne ${unit.roomNumber} est en double.`)
       }
       seenInPayload.add(unit.roomNumber)
 
-      const existingUnit = await ctx.db
-        .query('rooms')
-        .withIndex('by_hotel', (q) =>
-          q.eq('hotelId', args.hotelId).eq('roomNumber', unit.roomNumber),
-        )
-        .first()
-      if (existingUnit) {
-        throw new Error(`Le numéro de chambre ${unit.roomNumber} existe déjà.`)
+      if (existingNumbers.has(unit.roomNumber)) {
+        throw new Error(`Le code de chambre ${unit.roomNumber} existe déjà.`)
       }
     }
 
@@ -488,12 +548,16 @@ export const createRoomWithDetails = mutation({
 })
 
 /**
- * Met à jour les informations détaillées et les photos d'une catégorie de chambres existante.
+ * Met à jour les informations détaillées, l'emplacement et les photos (nombre illimité)
+ * d'une chambre individuelle existante.
  */
 export const updateRoomTypeDetails = mutation({
   args: {
     hotelId: v.id('hotels'),
     roomTypeId: v.id('roomTypes'),
+    roomId: v.optional(v.id('rooms')),
+    floor: v.optional(v.string()),
+    roomNumber: v.optional(v.string()),
     nameFr: v.string(),
     category: v.string(),
     descriptionFr: v.string(),
@@ -518,7 +582,7 @@ export const updateRoomTypeDetails = mutation({
 
     const roomType = await ctx.db.get(args.roomTypeId)
     if (!roomType || roomType.hotelId !== args.hotelId) {
-      throw new Error('Catégorie de chambre introuvable.')
+      throw new Error('Fiche chambre introuvable.')
     }
 
     const cleanName = args.nameFr.trim()
@@ -561,6 +625,49 @@ export const updateRoomTypeDetails = mutation({
       updatedAt: Date.now(),
     })
 
+    // Mise à jour éventuelle de l'emplacement (floor) et/ou du code interne de la chambre physique
+    if (args.floor !== undefined || args.roomNumber !== undefined) {
+      let physicalRoom = args.roomId ? await ctx.db.get(args.roomId) : null
+      if (!physicalRoom || physicalRoom.hotelId !== args.hotelId) {
+        const linked = await ctx.db
+          .query('rooms')
+          .withIndex('by_hotel_type', (q) =>
+            q.eq('hotelId', args.hotelId).eq('roomTypeId', roomType._id),
+          )
+          .collect()
+        if (linked.length === 1) {
+          physicalRoom = linked[0]
+        }
+      }
+      if (physicalRoom && physicalRoom.hotelId === args.hotelId) {
+        const roomPatch: {
+          floor?: string
+          roomNumber?: string
+          updatedAt: number
+        } = { updatedAt: Date.now() }
+
+        if (args.floor !== undefined && args.floor.trim().length > 0) {
+          roomPatch.floor = args.floor.trim()
+        }
+        if (args.roomNumber !== undefined && args.roomNumber.trim().length > 0) {
+          const nextNum = args.roomNumber.trim().toUpperCase()
+          if (nextNum !== physicalRoom.roomNumber) {
+            const clash = await ctx.db
+              .query('rooms')
+              .withIndex('by_hotel', (q) =>
+                q.eq('hotelId', args.hotelId).eq('roomNumber', nextNum),
+              )
+              .first()
+            if (clash && clash._id !== physicalRoom._id) {
+              throw new Error(`Le code de chambre ${nextNum} existe déjà.`)
+            }
+            roomPatch.roomNumber = nextNum
+          }
+        }
+        await ctx.db.patch(physicalRoom._id, roomPatch)
+      }
+    }
+
     // Mise à jour du tarif par défaut associé
     const rates = await ctx.db
       .query('rates')
@@ -586,7 +693,7 @@ export const updateRoomTypeDetails = mutation({
       })
     }
 
-    // Remplacement propre des photos si fourni
+    // Remplacement propre des photos (nombre illimité, ordre exact préservé)
     if (args.photos !== undefined) {
       const existingPhotos = await ctx.db
         .query('roomPhotos')
@@ -619,9 +726,255 @@ export const updateRoomTypeDetails = mutation({
       entityType: 'roomType',
       entityId: roomType._id,
       action: 'update_room_type_details',
-      after: { slug: roomType.slug, nameFr: cleanName, weekdayPrice, weekendPrice },
+      after: {
+        slug: roomType.slug,
+        nameFr: cleanName,
+        weekdayPrice,
+        weekendPrice,
+        photosCount: args.photos?.length,
+      },
     })
 
     return { ok: true }
+  },
+})
+
+/**
+ * Migration douce et idempotente vers le modèle « 1 chambre = 1 fiche individuelle ».
+ * Sépare chaque ancienne catégorie multi-unités (ex. B01, B02, B03) en fiches propres
+ * (Bungalow n°1, Bungalow n°2, Bungalow n°3...) tout en préservant 100 % des
+ * réservations, bookingRooms, verrous roomNights, paiements et photos déjà téléversées.
+ */
+export const normalizeRoomsToOneToOne = internalMutation({
+  args: {
+    hotelSlug: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const slug = args.hotelSlug ?? 'lwili'
+    const hotel = await ctx.db
+      .query('hotels')
+      .withIndex('by_slug', (q) => q.eq('slug', slug))
+      .unique()
+
+    if (!hotel) {
+      return { ok: false, reason: 'hotel_not_found' }
+    }
+
+    const [roomTypes, rooms, allRates, allBookingRooms] = await Promise.all([
+      ctx.db
+        .query('roomTypes')
+        .withIndex('by_hotel', (q) => q.eq('hotelId', hotel._id))
+        .collect(),
+      ctx.db
+        .query('rooms')
+        .withIndex('by_hotel', (q) => q.eq('hotelId', hotel._id))
+        .collect(),
+      ctx.db
+        .query('rates')
+        .withIndex('by_hotel_room_type', (q) => q.eq('hotelId', hotel._id))
+        .collect(),
+      ctx.db
+        .query('bookingRooms')
+        .withIndex('by_hotel_room', (q) => q.eq('hotelId', hotel._id))
+        .collect(),
+    ])
+
+    const usedSlugs = new Set(roomTypes.map((rt) => rt.slug))
+    const now = Date.now()
+    let splitCount = 0
+    let normalizedExistingCount = 0
+    let photosSeededCount = 0
+    let bookingRoomsRepointed = 0
+
+    const makeUniqueSlug = (desired: string, currentSlug?: string) => {
+      if (desired === currentSlug || !usedSlugs.has(desired)) {
+        if (currentSlug && currentSlug !== desired) usedSlugs.delete(currentSlug)
+        usedSlugs.add(desired)
+        return desired
+      }
+      let i = 2
+      let candidate = `${desired}-${i}`
+      while (usedSlugs.has(candidate)) {
+        i += 1
+        candidate = `${desired}-${i}`
+      }
+      usedSlugs.add(candidate)
+      return candidate
+    }
+
+    for (const rt of roomTypes) {
+      const units = rooms
+        .filter((r) => r.roomTypeId === rt._id)
+        .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber))
+
+      if (units.length === 0) continue
+
+      const existingPhotos = await ctx.db
+        .query('roomPhotos')
+        .withIndex('by_room_type', (q) => q.eq('roomTypeId', rt._id))
+        .collect()
+      const hasUploadedStoragePhotos = existingPhotos.some((p) =>
+        Boolean(p.storageId),
+      )
+
+      const typeRates = allRates.filter((r) => r.roomTypeId === rt._id)
+
+      // 1. Premier logement : conserve l'ID roomType existant (mise à jour propre si modèle hérité)
+      const firstUnit = units[0]
+      const firstDefault = INDIVIDUAL_ROOM_DEFAULTS_BY_NUMBER[firstUnit.roomNumber]
+      const isLegacySlug =
+        rt.slug === 'bungalow-chaume' ||
+        rt.slug === 'suite-prestige' ||
+        rt.slug === 'chambre-danfani' ||
+        rt.slug === 'chambre-twin'
+
+      if (firstDefault && (units.length > 1 || isLegacySlug)) {
+        const nextSlug = makeUniqueSlug(firstDefault.slug, rt.slug)
+        await ctx.db.patch(rt._id, {
+          slug: nextSlug,
+          nameFr: firstDefault.nameFr,
+          nameEn: firstDefault.nameEn,
+          category: firstDefault.category,
+          rulesFr: rt.rulesFr || firstDefault.rulesFr,
+          rulesEn: rt.rulesEn || firstDefault.rulesFr,
+          descriptionFr: firstDefault.descriptionFr,
+          descriptionEn: firstDefault.descriptionEn,
+          amenityCodes:
+            rt.amenityCodes.every((c) => c.length <= 12 && !c.includes(' '))
+              ? firstDefault.amenityCodes
+              : rt.amenityCodes,
+          displayOrder: firstDefault.displayOrder,
+          updatedAt: now,
+        })
+        normalizedExistingCount += 1
+      }
+
+      if (existingPhotos.length === 0 && firstDefault) {
+        for (let i = 0; i < firstDefault.photos.length; i++) {
+          const photo = firstDefault.photos[i]
+          await ctx.db.insert('roomPhotos', {
+            hotelId: hotel._id,
+            roomTypeId: rt._id,
+            url: photo.url,
+            altFr: photo.altFr,
+            altEn: photo.altFr,
+            sortOrder: i,
+            isCover: photo.isCover,
+          })
+          photosSeededCount += 1
+        }
+      }
+
+      // 2. Unités supplémentaires : création d'une fiche 1:1 indépendante par chambre physique
+      for (let idx = 1; idx < units.length; idx++) {
+        const unit = units[idx]
+        const preset = INDIVIDUAL_ROOM_DEFAULTS_BY_NUMBER[unit.roomNumber]
+        const nextName = preset?.nameFr ?? `${rt.nameFr} (${unit.roomNumber})`
+        const nextSlug = makeUniqueSlug(
+          preset?.slug ?? slugifyRoomName(nextName),
+        )
+
+        const newRoomTypeId = await ctx.db.insert('roomTypes', {
+          hotelId: hotel._id,
+          slug: nextSlug,
+          nameFr: nextName,
+          nameEn: preset?.nameEn ?? nextName,
+          category: preset?.category ?? rt.category,
+          descriptionFr: preset?.descriptionFr ?? rt.descriptionFr,
+          descriptionEn: preset?.descriptionEn ?? rt.descriptionEn,
+          rulesFr: preset?.rulesFr ?? rt.rulesFr ?? unit.floor,
+          rulesEn: preset?.rulesFr ?? rt.rulesEn ?? unit.floor,
+          maxAdults: preset?.maxAdults ?? rt.maxAdults,
+          maxChildren: preset?.maxChildren ?? rt.maxChildren,
+          maxOccupancy: preset?.maxOccupancy ?? rt.maxOccupancy,
+          areaSqm: preset?.areaSqm ?? rt.areaSqm,
+          bedConfigFr: preset?.bedConfigFr ?? rt.bedConfigFr,
+          bedConfigEn: preset?.bedConfigEn ?? rt.bedConfigEn,
+          amenityCodes:
+            preset &&
+            rt.amenityCodes.every((c) => c.length <= 12 && !c.includes(' '))
+              ? preset.amenityCodes
+              : rt.amenityCodes,
+          basePriceXof: rt.basePriceXof,
+          breakfastIncluded: rt.breakfastIncluded,
+          displayOrder: preset?.displayOrder ?? rt.displayOrder + idx,
+          isPublished: rt.isPublished,
+          createdAt: now,
+          updatedAt: now,
+        })
+
+        // Copie des tarifs associés (tarif de base + éventuels tarifs saisonniers)
+        for (const rate of typeRates) {
+          await ctx.db.insert('rates', {
+            hotelId: hotel._id,
+            roomTypeId: newRoomTypeId,
+            seasonId: rate.seasonId,
+            weekdayPriceXof: rate.weekdayPriceXof,
+            weekendPriceXof: rate.weekendPriceXof,
+            minNights: rate.minNights,
+            longStayMinNights: rate.longStayMinNights,
+            longStayDiscountPct: rate.longStayDiscountPct,
+          })
+        }
+
+        // Photos : si le gérant avait déjà téléversé ses photos Storage on les copie, sinon photos uniques du preset
+        if (hasUploadedStoragePhotos) {
+          for (let i = 0; i < existingPhotos.length; i++) {
+            const p = existingPhotos[i]
+            await ctx.db.insert('roomPhotos', {
+              hotelId: hotel._id,
+              roomTypeId: newRoomTypeId,
+              storageId: p.storageId,
+              url: p.url,
+              altFr: p.altFr || nextName,
+              altEn: p.altEn || nextName,
+              sortOrder: p.sortOrder ?? i,
+              isCover: p.isCover,
+            })
+            photosSeededCount += 1
+          }
+        } else if (preset) {
+          for (let i = 0; i < preset.photos.length; i++) {
+            const photo = preset.photos[i]
+            await ctx.db.insert('roomPhotos', {
+              hotelId: hotel._id,
+              roomTypeId: newRoomTypeId,
+              url: photo.url,
+              altFr: photo.altFr,
+              altEn: photo.altFr,
+              sortOrder: i,
+              isCover: photo.isCover,
+            })
+            photosSeededCount += 1
+          }
+        }
+
+        // Rattache la chambre physique à sa nouvelle fiche 1:1
+        await ctx.db.patch(unit._id, {
+          roomTypeId: newRoomTypeId,
+          updatedAt: now,
+        })
+
+        // Réaligne toutes les lignes bookingRooms de cette chambre physique pour 0 perte d'historique
+        for (const br of allBookingRooms) {
+          if (br.roomId === unit._id && br.roomTypeId !== newRoomTypeId) {
+            await ctx.db.patch(br._id, {
+              roomTypeId: newRoomTypeId,
+            })
+            bookingRoomsRepointed += 1
+          }
+        }
+
+        splitCount += 1
+      }
+    }
+
+    return {
+      ok: true,
+      splitCount,
+      normalizedExistingCount,
+      photosSeededCount,
+      bookingRoomsRepointed,
+    }
   },
 })

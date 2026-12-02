@@ -65,7 +65,9 @@ export interface CreateRoomWithDetailsInput {
   breakfastIncluded: boolean
   amenityCodes: string[]
   isPublished: boolean
-  initialRooms: Array<{
+  floor?: string
+  roomNumber?: string
+  initialRooms?: Array<{
     roomNumber: string
     floor: string
     notes?: string
@@ -76,6 +78,9 @@ export interface CreateRoomWithDetailsInput {
 export interface UpdateRoomTypeDetailsInput {
   roomTypeId: string
   roomTypeSlug: string
+  roomId?: string
+  floor?: string
+  roomNumber?: string
   nameFr: string
   category: string
   descriptionFr: string

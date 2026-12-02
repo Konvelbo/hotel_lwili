@@ -243,19 +243,22 @@ export const getAdminPortalSnapshot = query({
           .withIndex('by_room_type', (q) => q.eq('roomTypeId', rt._id))
           .collect()
         const resolved = await Promise.all(
-          rawPhotos.map(async (p) => {
-            const url = p.storageId
-              ? ((await ctx.storage.getUrl(p.storageId)) ?? p.url ?? '')
-              : (p.url ?? '')
-            if (!url) return null
-            return {
-              id: p._id as string,
-              storageId: p.storageId as string | undefined,
-              url,
-              altFr: p.altFr,
-              isCover: p.isCover,
-            }
-          }),
+          rawPhotos
+            .slice()
+            .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+            .map(async (p) => {
+              const url = p.storageId
+                ? ((await ctx.storage.getUrl(p.storageId)) ?? p.url ?? '')
+                : (p.url ?? '')
+              if (!url) return null
+              return {
+                id: p._id as string,
+                storageId: p.storageId as string | undefined,
+                url,
+                altFr: p.altFr,
+                isCover: p.isCover,
+              }
+            }),
         )
         photosByTypeId.set(
           rt._id,
@@ -281,9 +284,14 @@ export const getAdminPortalSnapshot = query({
           housekeepingStatus: r.housekeepingStatus,
           basePriceXof: baseRate?.weekdayPriceXof ?? rt?.basePriceXof ?? 40000,
           weekendPriceXof: baseRate?.weekendPriceXof ?? rt?.basePriceXof ?? 44000,
+          displayOrder: rt?.displayOrder ?? 999,
         }
       })
-      .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber))
+      .sort(
+        (a, b) =>
+          a.displayOrder - b.displayOrder ||
+          a.roomNumber.localeCompare(b.roomNumber),
+      )
 
     const mappedBookings = bookings
       .map((b) => {
@@ -441,31 +449,34 @@ export const getAdminPortalSnapshot = query({
       noShowCutoffHour: noShowPolicy.noShowCutoffHour,
       autoCancelPaidBookings: noShowPolicy.autoCancelPaidBookings,
       adminPortalSlug: hotel.adminPortalSlug,
-      roomTypes: roomTypes.map((rt) => {
-        const baseRate = baseRateByTypeId.get(rt._id)
-        const photos = photosByTypeId.get(rt._id) ?? []
-        const coverPhoto = photos.find((p) => p.isCover) ?? photos[0]
-        return {
-          id: rt._id,
-          slug: rt.slug,
-          nameFr: rt.nameFr,
-          category: rt.category,
-          descriptionFr: rt.descriptionFr,
-          rulesFr: rt.rulesFr,
-          bedConfigFr: rt.bedConfigFr,
-          areaSqm: rt.areaSqm,
-          maxAdults: rt.maxAdults,
-          maxChildren: rt.maxChildren,
-          maxOccupancy: rt.maxOccupancy,
-          basePriceXof: baseRate?.weekdayPriceXof ?? rt.basePriceXof,
-          weekendPriceXof: baseRate?.weekendPriceXof ?? rt.basePriceXof,
-          breakfastIncluded: rt.breakfastIncluded,
-          amenityCodes: rt.amenityCodes,
-          isPublished: rt.isPublished,
-          coverImageUrl: coverPhoto?.url,
-          photos,
-        }
-      }),
+      roomTypes: roomTypes
+        .slice()
+        .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
+        .map((rt) => {
+          const baseRate = baseRateByTypeId.get(rt._id)
+          const photos = photosByTypeId.get(rt._id) ?? []
+          const coverPhoto = photos.find((p) => p.isCover) ?? photos[0]
+          return {
+            id: rt._id,
+            slug: rt.slug,
+            nameFr: rt.nameFr,
+            category: rt.category,
+            descriptionFr: rt.descriptionFr,
+            rulesFr: rt.rulesFr,
+            bedConfigFr: rt.bedConfigFr,
+            areaSqm: rt.areaSqm,
+            maxAdults: rt.maxAdults,
+            maxChildren: rt.maxChildren,
+            maxOccupancy: rt.maxOccupancy,
+            basePriceXof: baseRate?.weekdayPriceXof ?? rt.basePriceXof,
+            weekendPriceXof: baseRate?.weekendPriceXof ?? rt.basePriceXof,
+            breakfastIncluded: rt.breakfastIncluded,
+            amenityCodes: rt.amenityCodes,
+            isPublished: rt.isPublished,
+            coverImageUrl: coverPhoto?.url,
+            photos,
+          }
+        }),
       rooms: mappedRooms,
       bookings: mappedBookings,
       blocks: mappedBlocks,

@@ -6,12 +6,19 @@ import {
   type LwiliRoomTypeDef,
 } from '@/lib/booking/lwili-catalog'
 import { formatXof } from '@/lib/booking/pricing'
+import {
+  formatRoomAmenityLabel,
+  normalizeRoomAmenities,
+} from '@/lib/booking/room-amenities'
 import type { ExperienceItem } from '@/components/ui/carousel-cards'
 
 export interface PublicRoomTypeStatus {
   slug: string
   nameFr: string
   category?: string
+  floor?: string
+  roomNumber?: string
+  displayOrder?: number
   descriptionFr?: string
   rulesFr?: string
   bedConfigFr?: string
@@ -32,51 +39,32 @@ export interface PublicRoomTypeStatus {
   availabilityStatus: 'hidden' | 'taken' | 'limited' | 'available'
 }
 
-const AMENITY_CODE_LABELS_FR: Record<string, string> = {
-  ac: 'Climatisation Split',
-  wifi: 'Wi-Fi Fibre',
-  breakfast: 'Petit-déjeuner inclus',
-  tv: 'TV écran plat',
-  minibar: 'Mini-bar',
-  desk: 'Bureau de travail',
-  terrace: 'Terrasse privative',
-  shower: 'Douche à l’italienne',
-  safe: 'Coffre-fort',
-}
-
 export function formatPublicAmenityFr(code: string): string {
-  return AMENITY_CODE_LABELS_FR[code.trim().toLowerCase()] ?? code.trim()
+  return formatRoomAmenityLabel(code)
 }
-
-const BUILTIN_ROOM_SLUGS = new Set([
-  'bungalow-chaume',
-  'suite-prestige',
-  'chambre-danfani',
-  'chambre-twin',
-])
 
 const SLUG_ALIAS_MAP: Record<string, string> = {
-  'bungalow-chaume': 'bungalow-chaume',
-  'bungalow-rond-chaume': 'bungalow-chaume',
-  'bungalow-briques': 'bungalow-chaume',
-  'bungalow-briques-rouges': 'bungalow-chaume',
-  'bungalow-porte-sculptee': 'bungalow-chaume',
-  'suite-prestige': 'suite-prestige',
-  'suite-prestige-1': 'suite-prestige',
-  'suite-moustiquaire-design': 'suite-prestige',
-  'pavillon-lumiere-doree': 'suite-prestige',
-  'chambre-confort-patrimoine': 'suite-prestige',
-  'chambre-danfani': 'chambre-danfani',
-  'chambre-faso-dan-fani': 'chambre-danfani',
-  'chambre-brique-damier': 'chambre-danfani',
-  'chambre-porte-bois': 'chambre-danfani',
-  'chambre-linge-brode': 'chambre-danfani',
-  'chambre-twin': 'chambre-twin',
-  'chambre-twin-confort': 'chambre-twin',
+  'bungalow-chaume': 'bungalow-1',
+  'bungalow-rond-chaume': 'bungalow-1',
+  'bungalow-briques': 'bungalow-2',
+  'bungalow-briques-rouges': 'bungalow-2',
+  'bungalow-porte-sculptee': 'bungalow-1',
+  'pavillon-lumiere-doree': 'bungalow-3',
+  'suite-prestige': 'suite-1',
+  'suite-prestige-1': 'suite-1',
+  'suite-moustiquaire-design': 'suite-2',
+  'chambre-confort-patrimoine': 'chambre-3',
+  'chambre-danfani': 'chambre-1',
+  'chambre-faso-dan-fani': 'chambre-1',
+  'chambre-brique-damier': 'chambre-2',
+  'chambre-porte-bois': 'chambre-twin-2',
+  'chambre-linge-brode': 'chambre-2',
+  'chambre-twin': 'chambre-twin-1',
+  'chambre-twin-confort': 'chambre-twin-1',
 }
 
 /**
- * Associe une carte de présentation (accueil / page `/chambres`) à sa catégorie Convex.
+ * Associe un identifiant de carte ou ancien slug au slug Convex actuel.
  * Retourne `null` pour les espaces communs inclus (`espace-*`) qui ne sont pas des chambres.
  */
 export function resolveCatalogRoomSlug(
@@ -84,18 +72,20 @@ export function resolveCatalogRoomSlug(
   reservationRoomId?: string,
 ): string | null {
   if (itemId?.startsWith('espace-')) return null
+  if (reservationRoomId && !SLUG_ALIAS_MAP[reservationRoomId]) {
+    return reservationRoomId
+  }
   if (itemId && SLUG_ALIAS_MAP[itemId]) return SLUG_ALIAS_MAP[itemId]
   if (reservationRoomId && SLUG_ALIAS_MAP[reservationRoomId]) {
     return SLUG_ALIAS_MAP[reservationRoomId]
   }
-  if (reservationRoomId) return reservationRoomId
-  return null
+  return itemId || reservationRoomId || null
 }
 
 /**
  * Hook temps réel branché sur `publicCatalog:getPublicRoomsStatus` (Convex).
- * Permet à la page d'accueil, `/chambres` et `/reservation` de refléter en direct
- * toute nouvelle chambre ajoutée, modifiée, retirée ou marquée « Déjà prise ».
+ * Alimente la page d'accueil, `/chambres` et `/reservation` en direct avec
+ * toutes les chambres individuelles publiées et leurs galeries photos illimitées.
  */
 export function usePublicRoomStatus() {
   const convexUrl = ((import.meta as any).env?.VITE_CONVEX_URL as string) || ''
@@ -118,15 +108,24 @@ export function usePublicRoomStatus() {
     return map
   }, [liveStatuses])
 
+  const publishedStatuses = useMemo(() => {
+    if (!liveStatuses) return []
+    return liveStatuses
+      .filter((entry) => entry.availabilityStatus !== 'hidden')
+      .slice()
+      .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999))
+  }, [liveStatuses])
+
   return {
     statuses: liveStatuses ?? [],
+    publishedStatuses,
     statusBySlug,
     isLoaded: liveStatuses !== undefined,
   }
 }
 
 /**
- * Convertit une catégorie personnalisée créée depuis l'admin en carte `ExperienceItem`.
+ * Convertit une chambre individuelle Convex en carte `ExperienceItem` pour `/chambres`.
  */
 export function publicStatusToExperienceItem(
   live: PublicRoomTypeStatus,
@@ -146,7 +145,7 @@ export function publicStatusToExperienceItem(
       ? 'Déjà prise'
       : live.availabilityStatus === 'limited'
         ? 'Dernière libre'
-        : 'Nouveau'
+        : live.floor || 'Disponible'
 
   const photos =
     live.photoUrls && live.photoUrls.length > 0
@@ -155,27 +154,31 @@ export function publicStatusToExperienceItem(
         ? [live.coverImageUrl]
         : ['/images/hero_slide_01.webp']
 
+  const location = live.floor
+    ? `Résidence Hôtel Lwili · ${live.floor}`
+    : live.rulesFr || 'Résidence Hôtel Lwili · Ouagadougou'
+
   return {
     id: live.slug,
     reservationRoomId: live.slug,
     title: live.nameFr,
     image: live.coverImageUrl || photos[0] || '/images/hero_slide_01.webp',
     photos,
-    location: live.rulesFr || 'Résidence Hôtel Lwili · Ouagadougou',
+    location,
     price: live.basePriceXof,
     priceLabel: formatXof(live.basePriceXof),
     priceEur: `≈ ${eurApprox} €`,
     unit: '/ nuit',
     badge,
     date: live.breakfastIncluded
-      ? `Petit-déjeuner inclus${live.bedConfigFr ? ` • ${live.bedConfigFr}` : ''}`
+      ? `Petit-déjeuner inclus${live.bedConfigFr ? ` · ${live.bedConfigFr}` : ''}`
       : live.bedConfigFr || 'Réservation directe sans commission',
-    capacity: capParts.join(' • ') || undefined,
+    capacity: capParts.join(' · ') || undefined,
     description: live.descriptionFr,
     features:
       live.amenityCodes && live.amenityCodes.length > 0
-        ? live.amenityCodes.map(formatPublicAmenityFr)
-        : ['Climatisation', 'Wi-Fi Fibre', 'Salle de bain privative'],
+        ? normalizeRoomAmenities(live.amenityCodes)
+        : ['Climatisation Split', 'Wi-Fi Fibre haut débit', 'Douche à l’italienne'],
     availabilityStatus:
       live.availabilityStatus === 'hidden'
         ? undefined
@@ -185,7 +188,7 @@ export function publicStatusToExperienceItem(
 }
 
 /**
- * Convertit un statut Convex en `LwiliRoomTypeDef` pour le tunnel `/reservation`.
+ * Convertit une chambre Convex en `LwiliRoomTypeDef` pour le tunnel `/reservation`.
  */
 export function publicStatusToCatalogRoomType(
   live: PublicRoomTypeStatus,
@@ -194,7 +197,10 @@ export function publicStatusToCatalogRoomType(
     slug: live.slug,
     nameFr: live.nameFr,
     shortName: live.nameFr,
-    subtitle: live.rulesFr || live.descriptionFr || 'Résidence Hôtel Lwili',
+    subtitle:
+      live.floor
+        ? `Emplacement : ${live.floor}${live.bedConfigFr ? ` · ${live.bedConfigFr}` : ''}`
+        : live.rulesFr || live.descriptionFr || 'Résidence Hôtel Lwili',
     image:
       live.coverImageUrl ||
       live.photoUrls?.[0] ||
@@ -209,78 +215,42 @@ export function publicStatusToCatalogRoomType(
     breakfastIncluded: live.breakfastIncluded ?? true,
     amenities:
       live.amenityCodes && live.amenityCodes.length > 0
-        ? live.amenityCodes.map(formatPublicAmenityFr)
-        : ['Clim Split', 'Wi-Fi Fibre'],
+        ? normalizeRoomAmenities(live.amenityCodes)
+        : ['Climatisation Split', 'Wi-Fi Fibre haut débit'],
     carouselRoomIds: [live.slug],
   }
 }
 
 /**
- * Filtre les catégories retirées de la vitrine (`hidden`), enrichit chaque carte existante
- * avec son statut/tarif/photo Convex et insère les nouvelles chambres créées dans le dashboard.
+ * Construit les cartes publiques d'une section (`signature` = Bungalows & Suites,
+ * `patrimoine` = Chambres) directement depuis les chambres individuelles publiées
+ * dans Convex — et ne bascule sur le repli statique qu'en mode hors-ligne.
  */
 export function applyLiveStatusToExperienceItems(
-  items: ExperienceItem[],
+  fallbackItems: ExperienceItem[],
   statusBySlug: Map<string, PublicRoomTypeStatus>,
   dynamicSection?: 'signature' | 'patrimoine',
 ): ExperienceItem[] {
-  if (statusBySlug.size === 0) return items
+  if (statusBySlug.size === 0) return fallbackItems
 
-  const enriched: ExperienceItem[] = []
-  for (const item of items) {
-    const slug = resolveCatalogRoomSlug(item.id, item.reservationRoomId)
-    if (!slug) {
-      enriched.push(item)
-      continue
-    }
-
-    const live = statusBySlug.get(slug)
-    if (!live) {
-      enriched.push(item)
-      continue
-    }
-
-    if (live.availabilityStatus === 'hidden') {
-      continue
-    }
-
-    const customPhotos =
-      live.photoUrls && live.photoUrls.length > 0 ? live.photoUrls : undefined
-
-    enriched.push({
-      ...item,
-      reservationRoomId: slug,
-      image: live.coverImageUrl || item.image,
-      photos: customPhotos ?? item.photos,
-      price: live.basePriceXof,
-      priceLabel: formatXof(live.basePriceXof),
-      priceEur: `≈ ${Math.round(live.basePriceXof / 655.957)} €`,
-      availabilityStatus: live.availabilityStatus,
-      availableCount: live.availableNowCount,
-      badge:
-        live.availabilityStatus === 'taken'
-          ? 'Déjà prise'
-          : live.availabilityStatus === 'limited'
-            ? 'Dernière libre'
-            : item.badge,
-    })
-  }
-
-  // Injecte en tête les nouvelles chambres créées depuis le dashboard admin
   if (dynamicSection) {
-    const customEntries: ExperienceItem[] = []
-    for (const live of statusBySlug.values()) {
-      if (BUILTIN_ROOM_SLUGS.has(live.slug)) continue
-      if (live.availabilityStatus === 'hidden') continue
-      const entrySection =
-        live.category === 'patrimoine' ? 'patrimoine' : 'signature'
-      if (entrySection !== dynamicSection) continue
-      customEntries.push(publicStatusToExperienceItem(live))
-    }
-    if (customEntries.length > 0) {
-      return [...customEntries, ...enriched]
-    }
+    const liveSectionItems = Array.from(statusBySlug.values())
+      .filter((live) => {
+        if (live.availabilityStatus === 'hidden') return false
+        const entrySection =
+          live.category === 'patrimoine' || live.category === 'chambre'
+            ? 'patrimoine'
+            : 'signature'
+        return entrySection === dynamicSection
+      })
+      .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999))
+      .map(publicStatusToExperienceItem)
+
+    return liveSectionItems
   }
 
-  return enriched
+  return Array.from(statusBySlug.values())
+    .filter((live) => live.availabilityStatus !== 'hidden')
+    .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999))
+    .map(publicStatusToExperienceItem)
 }

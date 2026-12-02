@@ -3,6 +3,7 @@ import { useQuery } from 'convex/react'
 import { ArrowRight, CheckCircle2, Users } from 'lucide-react'
 import { api } from '../../../convex/_generated/api'
 import { Button } from '@/components/ui/button'
+import { RoomCardPhotoSlideshow } from '@/components/ui/room-auto-photo-carousel'
 import { filterAvailableRooms } from '@/lib/booking/availability'
 import {
   LWILI_HOTEL_CONFIG,
@@ -89,6 +90,10 @@ export function AvailabilityResultsGrid({
             }
         return {
           roomType,
+          photos:
+            entry.photoUrls && entry.photoUrls.length > 0
+              ? entry.photoUrls
+              : [roomType.image],
           freeCount: entry.availableCount,
           quote: entry.quote,
         }
@@ -127,6 +132,7 @@ export function AvailabilityResultsGrid({
 
           return {
             roomType,
+            photos: [roomType.image],
             freeCount: freeUnits.length,
             quote,
           }
@@ -141,7 +147,7 @@ export function AvailabilityResultsGrid({
             Disponibilité vérifiée en temps réel
           </span>
           <h2 className="mt-1 font-serif text-2xl font-normal text-[#181513] sm:text-3xl">
-            {matchingTypes.length} catégorie{matchingTypes.length > 1 ? 's' : ''}{' '}
+            {matchingTypes.length} chambre{matchingTypes.length > 1 ? 's' : ''}{' '}
             disponible{matchingTypes.length > 1 ? 's' : ''} du{' '}
             <span className="tabular-nums">{search.checkIn}</span> au{' '}
             <span className="tabular-nums">{search.checkOut}</span>
@@ -151,8 +157,8 @@ export function AvailabilityResultsGrid({
             {search.children > 0
               ? ` et ${search.children} enfant${search.children > 1 ? 's' : ''}`
               : ''}{' '}
-            · Seuls les hébergements réellement libres sur toute la période sont
-            affichés.
+            · Seules les chambres réellement libres sur toute la période sont
+            affichées.
           </p>
         </div>
 
@@ -182,21 +188,23 @@ export function AvailabilityResultsGrid({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          {matchingTypes.map(({ roomType, freeCount, quote }) => (
+          {matchingTypes.map(({ roomType, photos, freeCount, quote }, idx) => (
             <article
               className="flex flex-col overflow-hidden rounded-none border border-stone-200 bg-white shadow-sm transition-colors hover:border-[#181513]/40 sm:flex-row"
               key={roomType.slug}
             >
               <div className="relative h-56 w-full shrink-0 bg-stone-200 sm:h-auto sm:w-56">
-                <img
+                <RoomCardPhotoSlideshow
                   alt={roomType.nameFr}
-                  className="h-full w-full object-cover"
-                  loading="lazy"
-                  src={roomType.image}
+                  intervalMs={3600}
+                  photos={photos}
+                  staggerDelayMs={(idx % 4) * 500}
                 />
-                <span className="absolute top-3 left-3 inline-flex items-center gap-1 border border-emerald-700/20 bg-white/95 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-800 tabular-nums">
+                <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 border border-emerald-700/20 bg-white/95 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-800 tabular-nums">
                   <CheckCircle2 className="h-3 w-3" />
-                  {freeCount} libre{freeCount > 1 ? 's' : ''}
+                  {freeCount === 1
+                    ? 'Disponible'
+                    : `${freeCount} libres`}
                 </span>
               </div>
 

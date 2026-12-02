@@ -13,6 +13,9 @@ import {
   applyLiveStatusToExperienceItems,
   usePublicRoomStatus,
 } from '@/lib/booking/use-public-room-status'
+import { formatXof } from '@/lib/booking/pricing'
+import { groupAmenitiesForDisplay } from '@/lib/booking/room-amenities'
+import { RoomModalPhotoCarousel } from '@/components/ui/room-auto-photo-carousel'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -144,7 +147,13 @@ function ChambresPage() {
   const [selectedItem, setSelectedItem] = useState<ExperienceItem | null>(() =>
     findRoomByParam(chambre),
   )
-  const [activePhotoIndex, setActivePhotoIndex] = useState(0)
+
+  const minLivePriceXof = useMemo(() => {
+    const prices = [...liveRoomHighlights, ...liveHeritageRooms]
+      .map((item) => item.price)
+      .filter((p): p is number => typeof p === 'number' && p > 0)
+    return prices.length > 0 ? Math.min(...prices) : 35000
+  }, [liveRoomHighlights, liveHeritageRooms])
 
   useEffect(() => {
     if (checkIn && checkOut) {
@@ -185,15 +194,10 @@ function ChambresPage() {
         findRoomByParam(chambre)
       if (matched) {
         setSelectedItem(matched)
-        setActivePhotoIndex(0)
         window.scrollTo(0, 0)
       }
     }
   }, [chambre, liveAllItems])
-
-  useEffect(() => {
-    setActivePhotoIndex(0)
-  }, [selectedItem?.id])
 
   const handleCloseModal = () => {
     setSelectedItem(null)
@@ -294,7 +298,7 @@ function ChambresPage() {
                   Tarifs directs dès
                 </span>
                 <span className="text-base font-semibold tabular-nums text-white">
-                  35 000 FCFA{' '}
+                  {formatXof(minLivePriceXof)}{' '}
                   <span className="text-xs font-normal text-amber-300">
                     / nuit
                   </span>
@@ -382,7 +386,8 @@ function ChambresPage() {
         {(activeFilter === 'all' || activeFilter === 'signature') &&
           liveRoomHighlights.length > 0 && (
           <ExperienceSection
-            title="Bungalows & Suites Signature"
+            autoScrollPaused={Boolean(liveSelectedItem)}
+            title="Bungalows & Suites"
             subtitle="Pavillons circulaires en terre crue, toits de chaume coniques et suites spacieuses"
             items={liveRoomHighlights}
             favorites={favorites}
@@ -394,7 +399,8 @@ function ChambresPage() {
         {(activeFilter === 'all' || activeFilter === 'patrimoine') &&
           liveHeritageRooms.length > 0 && (
           <ExperienceSection
-            title="Chambres Patrimoine & Artisanat"
+            autoScrollPaused={Boolean(liveSelectedItem)}
+            title="Chambres de l’hôtel"
             subtitle="Textiles Faso Dan Fani tissés main, briques apparentes et confort contemporain"
             items={liveHeritageRooms}
             favorites={favorites}
@@ -405,6 +411,7 @@ function ChambresPage() {
 
         {(activeFilter === 'all' || activeFilter === 'espaces') && (
           <ExperienceSection
+            autoScrollPaused={Boolean(liveSelectedItem)}
             title="Espaces & Prestations Incluses"
             subtitle="Salles d'eau modernes, petit-déjeuner sous paillote, patio fleuri, rooftop et galerie d'art"
             items={defaultIncludedSpaces}
@@ -418,6 +425,7 @@ function ChambresPage() {
           <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
             {favoriteItems.length > 0 ? (
               <ExperienceSection
+                autoScrollPaused={Boolean(liveSelectedItem)}
                 title={`Vos Coups de Cœur (${favoriteItems.length})`}
                 subtitle="Retrouvez ici les hébergements et espaces que vous avez sélectionnés"
                 items={favoriteItems}
@@ -472,87 +480,59 @@ function ChambresPage() {
               <X className="h-4 w-4" />
             </button>
 
-            {/* Colonne Photo (galerie multi-photos si plusieurs visuels uploadés) */}
-            <div className="relative flex flex-col bg-stone-900 md:col-span-6">
-              <div className="relative h-64 flex-1 md:h-auto min-h-[260px]">
-                <img
-                  src={
-                    liveSelectedItem.photos && liveSelectedItem.photos.length > 0
-                      ? (liveSelectedItem.photos[activePhotoIndex] ??
-                        liveSelectedItem.image)
-                      : liveSelectedItem.image
-                  }
-                  alt={liveSelectedItem.title}
-                  className={cn(
-                    'h-full w-full rounded-none object-cover',
-                    liveSelectedItem.availabilityStatus === 'taken' &&
-                      'grayscale-[40%] opacity-85',
-                  )}
-                />
-                {(liveSelectedItem.availabilityStatus === 'taken' ||
-                  liveSelectedItem.badge) && (
-                  <Badge
-                    className={cn(
-                      'absolute top-3 left-3 rounded-none border px-2.5 py-1 font-sans text-[11px] font-semibold uppercase tracking-[0.1em]',
-                      liveSelectedItem.availabilityStatus === 'taken'
-                        ? 'border-rose-950 bg-rose-900 text-white'
-                        : 'border-black/10 bg-white/95 text-[#181513]',
+            {/* Colonne Photo : galerie illimitée en avancée et recul automatique + flèches Précédent / Suivant */}
+            <div className="relative flex flex-col bg-stone-950 md:col-span-6">
+              <RoomModalPhotoCarousel
+                dimmed={liveSelectedItem.availabilityStatus === 'taken'}
+                overlay={
+                  <>
+                    {(liveSelectedItem.availabilityStatus === 'taken' ||
+                      liveSelectedItem.badge) && (
+                      <Badge
+                        className={cn(
+                          'absolute top-3 left-3 z-20 rounded-none border px-2.5 py-1 font-sans text-[11px] font-semibold uppercase tracking-[0.1em]',
+                          liveSelectedItem.availabilityStatus === 'taken'
+                            ? 'border-rose-950 bg-rose-900 text-white'
+                            : 'border-black/10 bg-white/95 text-[#181513]',
+                        )}
+                      >
+                        {liveSelectedItem.availabilityStatus === 'taken'
+                          ? 'Déjà prise'
+                          : liveSelectedItem.badge}
+                      </Badge>
                     )}
-                  >
-                    {liveSelectedItem.availabilityStatus === 'taken'
-                      ? 'Déjà prise'
-                      : liveSelectedItem.badge}
-                  </Badge>
-                )}
-                <button
-                  type="button"
-                  onClick={() => toggleFavorite(liveSelectedItem.id)}
-                  aria-label="Ajouter aux favoris"
-                  className={cn(
-                    'absolute bottom-3 left-3 flex items-center gap-1.5 cursor-pointer rounded-none border px-3 py-1.5 font-sans text-[11px] font-medium uppercase tracking-[0.1em] transition-colors',
-                    favorites.has(liveSelectedItem.id)
-                      ? 'border-[#b45309] bg-[#b45309] text-white'
-                      : 'border-white/30 bg-black/70 text-white hover:bg-black',
-                  )}
-                >
-                  <Heart
-                    className={cn(
-                      'h-3.5 w-3.5',
-                      favorites.has(liveSelectedItem.id) && 'fill-current',
-                    )}
-                  />
-                  <span>
-                    {favorites.has(liveSelectedItem.id)
-                      ? 'Enregistré'
-                      : 'Favori'}
-                  </span>
-                </button>
-              </div>
-
-              {liveSelectedItem.photos && liveSelectedItem.photos.length > 1 && (
-                <div className="flex gap-1.5 overflow-x-auto border-t border-white/15 bg-[#141210] p-2">
-                  {liveSelectedItem.photos.map((url, idx) => (
                     <button
-                      aria-label={`Photo ${idx + 1}`}
-                      className={cn(
-                        'h-12 w-16 shrink-0 cursor-pointer overflow-hidden border transition-opacity',
-                        idx === activePhotoIndex
-                          ? 'border-amber-400 opacity-100'
-                          : 'border-white/15 opacity-60 hover:opacity-100',
-                      )}
-                      key={`${url}-${idx}`}
-                      onClick={() => setActivePhotoIndex(idx)}
                       type="button"
+                      onClick={() => toggleFavorite(liveSelectedItem.id)}
+                      aria-label="Ajouter aux favoris"
+                      className={cn(
+                        'absolute bottom-3 left-3 z-20 flex items-center gap-1.5 cursor-pointer rounded-none border px-3 py-1.5 font-sans text-[11px] font-medium uppercase tracking-[0.1em] transition-colors',
+                        favorites.has(liveSelectedItem.id)
+                          ? 'border-[#b45309] bg-[#b45309] text-white'
+                          : 'border-white/30 bg-black/75 text-white hover:bg-black',
+                      )}
                     >
-                      <img
-                        alt={`${liveSelectedItem.title} ${idx + 1}`}
-                        className="h-full w-full object-cover"
-                        src={url}
+                      <Heart
+                        className={cn(
+                          'h-3.5 w-3.5',
+                          favorites.has(liveSelectedItem.id) && 'fill-current',
+                        )}
                       />
+                      <span>
+                        {favorites.has(liveSelectedItem.id)
+                          ? 'Enregistré'
+                          : 'Favori'}
+                      </span>
                     </button>
-                  ))}
-                </div>
-              )}
+                  </>
+                }
+                photos={
+                  liveSelectedItem.photos && liveSelectedItem.photos.length > 0
+                    ? liveSelectedItem.photos
+                    : [liveSelectedItem.image]
+                }
+                title={liveSelectedItem.title}
+              />
             </div>
 
             {/* Colonne Détails & Réservation */}
@@ -569,10 +549,9 @@ function ChambresPage() {
 
                 {liveSelectedItem.availabilityStatus === 'taken' && (
                   <div className="mt-3 border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900">
-                    <strong>Chambre actuellement prise</strong> — toutes les
-                    unités de cette catégorie sont occupées pour le moment. Vous
-                    pouvez vérifier les prochaines disponibilités sur le
-                    calendrier.
+                    <strong>Chambre actuellement prise</strong> — cette chambre
+                    est occupée pour le moment. Vous pouvez vérifier ses
+                    prochaines disponibilités sur le calendrier.
                   </div>
                 )}
 
@@ -604,21 +583,32 @@ function ChambresPage() {
                 {liveSelectedItem.features &&
                   liveSelectedItem.features.length > 0 && (
                   <div className="mt-6 border-t border-stone-200 pt-5">
-                    <span className="block font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-stone-600 mb-3">
-                      Équipements &amp; Atouts Inclus
+                    <span className="block font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-[#57534e] mb-3">
+                      Équipements &amp; Atouts Inclus ({liveSelectedItem.features.length})
                     </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {liveSelectedItem.features.map((feat, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center gap-2 font-sans text-xs text-stone-700"
-                        >
-                          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-none bg-amber-50 border border-amber-200 text-[#b45309]">
-                            <Check className="h-3 w-3" />
-                          </span>
-                          <span>{feat}</span>
-                        </div>
-                      ))}
+                    <div className="space-y-3.5">
+                      {groupAmenitiesForDisplay(liveSelectedItem.features).map(
+                        (group) => (
+                          <div key={group.id}>
+                            <span className="mb-1.5 block font-sans text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#b45309]">
+                              {group.label}
+                            </span>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {group.items.map((feat) => (
+                                <div
+                                  key={feat}
+                                  className="flex items-center gap-2 font-sans text-xs text-stone-700"
+                                >
+                                  <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-none bg-amber-50 border border-amber-200 text-[#b45309]">
+                                    <Check className="h-3 w-3" />
+                                  </span>
+                                  <span>{feat}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ),
+                      )}
                     </div>
                   </div>
                 )}

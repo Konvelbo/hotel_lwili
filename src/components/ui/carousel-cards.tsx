@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import { RoomCardPhotoSlideshow } from "@/components/ui/room-auto-photo-carousel";
 import { cn } from "@/lib/utils";
 
 export interface ExperienceItem {
@@ -46,6 +47,10 @@ export interface ExperienceGridProps {
   onToggleFavorite?: (id: string) => void;
   showAllLabel?: string;
   collapseLabel?: string;
+  /** Active le défilement automatique fluide des chambres (glisse ~1,2 s) */
+  autoScroll?: boolean;
+  /** Met en pause le défilement automatique (ex. modale ouverte) */
+  autoScrollPaused?: boolean;
 }
 
 export const defaultRoomHighlights: ExperienceItem[] = [
@@ -494,11 +499,15 @@ export const ExperienceCard = React.memo(({
   isFavorite = false,
   onToggleFavorite,
   onSelect,
+  cardIndex = 0,
+  pausePhotoAuto = false,
 }: {
   experience: ExperienceItem;
   isFavorite?: boolean;
   onToggleFavorite?: (id: string) => void;
   onSelect?: (experience: ExperienceItem) => void;
+  cardIndex?: number;
+  pausePhotoAuto?: boolean;
 }) => {
   const formattedPrice =
     experience.priceLabel ??
@@ -508,6 +517,10 @@ export const ExperienceCard = React.memo(({
 
   const isTaken = experience.availabilityStatus === "taken";
   const isLimited = experience.availabilityStatus === "limited";
+  const cardPhotos =
+    experience.photos && experience.photos.length > 0
+      ? experience.photos
+      : [experience.image];
 
   return (
     <Card
@@ -519,18 +532,19 @@ export const ExperienceCard = React.memo(({
           : "border-stone-200/90 hover:border-[#181513]/35",
       )}
     >
-      {/* Image généreuse avec strict 0px border-radius et draggable={false} pour glissement fluide */}
+      {/* Image généreuse avec strict 0px border-radius et diaporama fluide sans flèches */}
       <div className="relative h-[260px] w-full shrink-0 overflow-hidden rounded-none bg-stone-200 sm:h-[290px]">
-        <img
+        <RoomCardPhotoSlideshow
           alt={experience.title}
-          className={cn(
-            "pointer-events-none absolute inset-0 h-full w-full rounded-none object-cover transition-transform duration-500 ease-out group-hover:scale-105",
+          imageClassName={cn(
+            "group-hover:scale-105",
             isTaken && "grayscale-[45%] opacity-80",
           )}
-          decoding="async"
-          draggable={false}
-          loading="lazy"
-          src={experience.image}
+          intervalMs={3600}
+          paused={pausePhotoAuto}
+          photos={cardPhotos}
+          staggerDelayMs={(cardIndex % 5) * 550}
+          transitionMs={950}
         />
 
         {/* Bouton Favori (0px border-radius strict) */}
@@ -559,11 +573,11 @@ export const ExperienceCard = React.memo(({
           <span className="sr-only">Ajouter aux favoris</span>
         </Button>
 
-        {/* Badge statut réel / catégorie (0px border-radius strict) */}
+        {/* Badge statut réel / emplacement (0px border-radius strict) */}
         {(isTaken || experience.badge) && (
           <Badge
             className={cn(
-              "absolute top-3 left-3 rounded-none border px-3 py-1 font-sans text-[11px] font-semibold uppercase tracking-[0.09em]",
+              "absolute top-3 left-3 z-10 rounded-none border px-3 py-1 font-sans text-[11px] font-semibold uppercase tracking-[0.09em]",
               isTaken
                 ? "border-rose-950 bg-rose-900 text-white hover:bg-rose-900"
                 : isLimited
@@ -637,13 +651,21 @@ export const ExperienceSection = ({
   onToggleFavorite,
   showAllLabel = "Tout voir",
   collapseLabel = "Vue carrousel",
+  autoScroll = true,
+  autoScrollPaused = false,
 }: ExperienceGridProps) => {
+  const sectionRef = useRef<HTMLElement>(null);
   const scrollContainer = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isThumbDragging, setIsThumbDragging] = useState(false);
+  const isHoveredRef = useRef(false);
+  const isTouchedRef = useRef(false);
+  const isInViewRef = useRef(true);
+  const autoDirectionRef = useRef<1 | -1>(1);
+  const autoGlideRafRef = useRef<number | null>(null);
   const [scrollNavState, setScrollNavState] = useState({
     canScroll: true,
     canLeft: false,
@@ -755,8 +777,144 @@ export const ExperienceSection = ({
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
     }
+    if (autoGlideRafRef.current !== null) {
+      cancelAnimationFrame(autoGlideRafRef.current);
+      autoGlideRafRef.current = null;
+    }
     momentumRef.current = 0;
   }, []);
+
+  // Suivi de visibilité pour ne pas défiler hors écran
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const el = sectionRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        isInViewRef.current = entries.some((entry) => entry.isIntersecting);
+      },
+      { threshold: 0.15 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Défilement automatique fluide des chambres (~1,2 s par glisse en aller-retour doux)
+  useEffect(() => {
+    if (!autoScroll || autoScrollPaused || isExpanded || items.length <= 1) {
+      if (autoGlideRafRef.current !== null) {
+        cancelAnimationFrame(autoGlideRafRef.current);
+        autoGlideRafRef.current = null;
+      }
+      return;
+    }
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
+    const GLIDE_DURATION_MS = 1200; // glisse fluide de 1,2 seconde
+    const DWELL_BETWEEN_GLIDES_MS = 1400; // courte pause de lecture avant la chambre suivante
+
+    let timeoutId: number | null = null;
+    let cancelled = false;
+
+    const scheduleNextGlide = (delayMs: number) => {
+      if (cancelled) return;
+      timeoutId = window.setTimeout(() => {
+        if (cancelled) return;
+        const el = scrollContainer.current;
+        if (
+          !el ||
+          document.hidden ||
+          !isInViewRef.current ||
+          isHoveredRef.current ||
+          isTouchedRef.current ||
+          dragRef.current.isDown ||
+          isThumbDragging ||
+          rafIdRef.current !== null
+        ) {
+          scheduleNextGlide(700);
+          return;
+        }
+
+        const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+        if (maxScroll <= 8) {
+          scheduleNextGlide(1500);
+          return;
+        }
+
+        const firstCard = el.firstElementChild as HTMLElement | null;
+        const stepPx = firstCard ? firstCard.offsetWidth + 14 : 380;
+        const startLeft = el.scrollLeft;
+
+        // Aller-retour fluide lorsque la rangée atteint une extrémité
+        if (autoDirectionRef.current === 1 && startLeft >= maxScroll - 6) {
+          autoDirectionRef.current = -1;
+        } else if (autoDirectionRef.current === -1 && startLeft <= 6) {
+          autoDirectionRef.current = 1;
+        }
+
+        const targetLeft = Math.min(
+          maxScroll,
+          Math.max(0, startLeft + autoDirectionRef.current * stepPx),
+        );
+        const distance = targetLeft - startLeft;
+        if (Math.abs(distance) < 4) {
+          autoDirectionRef.current = autoDirectionRef.current === 1 ? -1 : 1;
+          scheduleNextGlide(700);
+          return;
+        }
+
+        const startedAt = performance.now();
+        const animateGlide = (now: number) => {
+          if (
+            cancelled ||
+            !scrollContainer.current ||
+            isHoveredRef.current ||
+            isTouchedRef.current ||
+            dragRef.current.isDown
+          ) {
+            autoGlideRafRef.current = null;
+            if (!cancelled) scheduleNextGlide(900);
+            return;
+          }
+
+          const progress = Math.min(1, (now - startedAt) / GLIDE_DURATION_MS);
+          // Courbe sinusoïdale douce (accélération et décélération imperceptibles)
+          const eased = 0.5 - Math.cos(Math.PI * progress) / 2;
+          scrollContainer.current.scrollLeft = startLeft + distance * eased;
+
+          if (progress < 1) {
+            autoGlideRafRef.current = requestAnimationFrame(animateGlide);
+          } else {
+            autoGlideRafRef.current = null;
+            if (targetLeft >= maxScroll - 6) {
+              autoDirectionRef.current = -1;
+            } else if (targetLeft <= 6) {
+              autoDirectionRef.current = 1;
+            }
+            scheduleNextGlide(DWELL_BETWEEN_GLIDES_MS);
+          }
+        };
+
+        autoGlideRafRef.current = requestAnimationFrame(animateGlide);
+      }, delayMs);
+    };
+
+    scheduleNextGlide(1200);
+
+    return () => {
+      cancelled = true;
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+      if (autoGlideRafRef.current !== null) {
+        cancelAnimationFrame(autoGlideRafRef.current);
+        autoGlideRafRef.current = null;
+      }
+    };
+  }, [autoScroll, autoScrollPaused, isExpanded, isThumbDragging, items.length]);
 
   useEffect(() => {
     if (isExpanded) {
@@ -903,7 +1061,10 @@ export const ExperienceSection = ({
   };
 
   return (
-    <section className="w-full py-5 sm:py-6 [contain:layout_style]">
+    <section
+      className="w-full py-5 sm:py-6 [contain:layout_style]"
+      ref={sectionRef}
+    >
       <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
         {/* En-tête de rangée : Titre + Flèches 0px + Tout voir */}
         <div className="mb-4 flex items-end justify-between gap-4">
@@ -962,22 +1123,38 @@ export const ExperienceSection = ({
           </div>
         </div>
 
-        {/* Mode Carrousel Horizontal (scroll fluide 1:1 au curseur + barre interactive) ou Grille Dépliée */}
+        {/* Mode Carrousel Horizontal (défilement fluide auto ~1,2 s + glisser-déposer + barre interactive) ou Grille Dépliée */}
         {isExpanded ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {items.map((item) => (
+            {items.map((item, idx) => (
               <div key={item.id}>
                 <ExperienceCard
+                  cardIndex={idx}
                   experience={item}
                   isFavorite={favorites?.has(item.id)}
                   onSelect={onSelectItem}
                   onToggleFavorite={onToggleFavorite}
+                  pausePhotoAuto={autoScrollPaused}
                 />
               </div>
             ))}
           </div>
         ) : (
-          <div>
+          <div
+            onMouseEnter={() => {
+              isHoveredRef.current = true;
+            }}
+            onMouseLeave={() => {
+              isHoveredRef.current = false;
+            }}
+            onTouchEnd={() => {
+              isTouchedRef.current = false;
+            }}
+            onTouchStart={() => {
+              isTouchedRef.current = true;
+              stopMotionLoop();
+            }}
+          >
             <div
               className={cn(
                 "scrollbar-hide flex gap-3.5 overflow-x-auto pb-2 [&::-webkit-scrollbar]:hidden",
@@ -992,16 +1169,18 @@ export const ExperienceSection = ({
                 msOverflowStyle: "none",
               }}
             >
-              {items.map((item) => (
+              {items.map((item, idx) => (
                 <div
                   className="w-[310px] flex-none sm:w-[360px] lg:w-[390px]"
                   key={item.id}
                 >
                   <ExperienceCard
+                    cardIndex={idx}
                     experience={item}
                     isFavorite={favorites?.has(item.id)}
                     onSelect={handleCardSelect}
                     onToggleFavorite={onToggleFavorite}
+                    pausePhotoAuto={autoScrollPaused || isDragging}
                   />
                 </div>
               ))}

@@ -85,6 +85,7 @@ export function AdminConvexBridge({
   const createPhysicalRoomMut = useMutation(api.rooms.createPhysicalRoom)
   const upsertRateMut = useMutation(api.rates.upsertRoomTypeRate)
   const createSeasonMut = useMutation(api.rates.createSeason)
+  const deleteSeasonMut = useMutation(api.rates.deleteSeason)
   const updateSettingsMut = useMutation(api.settings.updateHotelSettings)
   const rotateSlugMut = useMutation(api.settings.rotateAdminPortalSlug)
 
@@ -520,6 +521,8 @@ export function AdminConvexBridge({
           breakfastIncluded: input.breakfastIncluded,
           amenityCodes: input.amenityCodes,
           isPublished: input.isPublished,
+          floor: input.floor,
+          roomNumber: input.roomNumber,
           initialRooms: input.initialRooms,
           photos: input.photos.map((p) => ({
             storageId: p.storageId
@@ -537,11 +540,14 @@ export function AdminConvexBridge({
           (input.roomTypeId as Id<'roomTypes'>) ||
           roomTypesMapRef.current[input.roomTypeSlug]
         if (!roomTypeId) {
-          throw new Error('Catégorie de chambre introuvable.')
+          throw new Error('Fiche chambre introuvable.')
         }
         await updateRoomTypeDetailsMut({
           hotelId,
           roomTypeId,
+          roomId: input.roomId ? (input.roomId as Id<'rooms'>) : undefined,
+          floor: input.floor,
+          roomNumber: input.roomNumber,
           nameFr: input.nameFr,
           category: input.category,
           descriptionFr: input.descriptionFr,
@@ -588,6 +594,12 @@ export function AdminConvexBridge({
           startDate: season.startDate,
           endDate: season.endDate,
           priority: Math.max(1, Math.round(season.weekdayDeltaPct / 5)),
+        })
+      },
+      async deleteSeason(seasonId) {
+        await deleteSeasonMut({
+          hotelId,
+          seasonId: seasonId as Id<'seasons'>,
         })
       },
       async updateHotelSettings(patch) {
@@ -644,6 +656,7 @@ export function AdminConvexBridge({
     createPhysicalRoomMut,
     upsertRateMut,
     createSeasonMut,
+    deleteSeasonMut,
     updateSettingsMut,
     rotateSlugMut,
   ])

@@ -106,13 +106,15 @@ export const searchAvailability = query({
 
     const todayIso = getTodayInOuagadougou()
 
-    const eligibleTypes = roomTypes.filter((rt) => {
-      if (!rt.isPublished) return false
-      if (args.adults > rt.maxAdults) return false
-      if (args.children > rt.maxChildren) return false
-      if (totalGuests > rt.maxOccupancy) return false
-      return (availableByType.get(rt._id) ?? 0) > 0
-    })
+    const eligibleTypes = roomTypes
+      .filter((rt) => {
+        if (!rt.isPublished) return false
+        if (args.adults > rt.maxAdults) return false
+        if (args.children > rt.maxChildren) return false
+        if (totalGuests > rt.maxOccupancy) return false
+        return (availableByType.get(rt._id) ?? 0) > 0
+      })
+      .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
 
     return await Promise.all(
       eligibleTypes.map(async (rt) => {
@@ -146,22 +148,36 @@ export const searchAvailability = query({
           .collect()
         const resolvedPhotos = (
           await Promise.all(
-            rawPhotos.map(async (p) => {
-              const url = p.storageId
-                ? ((await ctx.storage.getUrl(p.storageId)) ?? p.url ?? '')
-                : (p.url ?? '')
-              return url ? { url, isCover: p.isCover } : null
-            }),
+            rawPhotos
+              .slice()
+              .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+              .map(async (p) => {
+                const url = p.storageId
+                  ? ((await ctx.storage.getUrl(p.storageId)) ?? p.url ?? '')
+                  : (p.url ?? '')
+                return url ? { url, isCover: p.isCover } : null
+              }),
           )
         ).filter((p): p is { url: string; isCover: boolean } => p !== null)
 
         const coverPhoto =
           resolvedPhotos.find((p) => p.isCover) ?? resolvedPhotos[0]
+        const orderedPhotoUrls = coverPhoto
+          ? [
+              coverPhoto.url,
+              ...resolvedPhotos
+                .filter((p) => p !== coverPhoto)
+                .map((p) => p.url),
+            ]
+          : []
+        const primaryUnit = availableRooms.find((r) => r.roomTypeId === rt._id)
 
         return {
           roomType: rt,
+          floor: primaryUnit?.floor,
+          roomNumber: primaryUnit?.roomNumber,
           coverImageUrl: coverPhoto?.url,
-          photoUrls: resolvedPhotos.map((p) => p.url),
+          photoUrls: orderedPhotoUrls,
           availableCount: availableByType.get(rt._id) ?? 0,
           quote,
         }
@@ -171,8 +187,9 @@ export const searchAvailability = query({
 })
 
 /**
- * Retourne en temps réel l'état d'occupation et de visibilité vitrine de chaque catégorie
- * de chambres (sans aucune donnée privée) pour la page d'accueil et `/chambres`.
+ * Retourne en temps réel l'état d'occupation, les photos complètes (illimitées)
+ * et la visibilité vitrine de chaque chambre individuelle (sans aucune donnée privée)
+ * pour la page d'accueil et `/chambres`.
  */
 export const getPublicRoomsStatus = query({
   args: { hotelSlug: v.string() },
@@ -219,9 +236,14 @@ export const getPublicRoomsStatus = query({
       }
     }
 
+    const sortedRoomTypes = roomTypes
+      .slice()
+      .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
+
     return await Promise.all(
-      roomTypes.map(async (rt) => {
+      sortedRoomTypes.map(async (rt) => {
         const units = rooms.filter((r) => r.roomTypeId === rt._id)
+        const primaryUnit = units[0]
         const activeUnits = units.filter((r) => r.status === 'active')
         const availableNowCount = activeUnits.filter(
           (r) => !tonightLockedRoomIds.has(r._id),
@@ -237,23 +259,35 @@ export const getPublicRoomsStatus = query({
           .collect()
         const resolvedPhotos = (
           await Promise.all(
-            rawPhotos.map(async (p) => {
-              const url = p.storageId
-                ? ((await ctx.storage.getUrl(p.storageId)) ?? p.url ?? '')
-                : (p.url ?? '')
-              return url ? { url, isCover: p.isCover } : null
-            }),
+            rawPhotos
+              .slice()
+              .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+              .map(async (p) => {
+                const url = p.storageId
+                  ? ((await ctx.storage.getUrl(p.storageId)) ?? p.url ?? '')
+                  : (p.url ?? '')
+                return url ? { url, isCover: p.isCover } : null
+              }),
           )
         ).filter((p): p is { url: string; isCover: boolean } => p !== null)
         const coverPhoto =
           resolvedPhotos.find((p) => p.isCover) ?? resolvedPhotos[0]
+        const orderedPhotoUrls = coverPhoto
+          ? [
+              coverPhoto.url,
+              ...resolvedPhotos
+                .filter((p) => p !== coverPhoto)
+                .map((p) => p.url),
+            ]
+          : []
 
+        // Pour une chambre individuelle (1:1), 1 unité disponible = 'available' (et non 'limited')
         const availabilityStatus: 'hidden' | 'taken' | 'limited' | 'available' =
           !rt.isPublished
             ? 'hidden'
             : availableNowCount === 0
               ? 'taken'
-              : availableNowCount === 1
+              : units.length > 1 && availableNowCount === 1
                 ? 'limited'
                 : 'available'
 
@@ -261,6 +295,9 @@ export const getPublicRoomsStatus = query({
           slug: rt.slug,
           nameFr: rt.nameFr,
           category: rt.category,
+          floor: primaryUnit?.floor,
+          roomNumber: primaryUnit?.roomNumber,
+          displayOrder: rt.displayOrder,
           descriptionFr: rt.descriptionFr,
           rulesFr: rt.rulesFr,
           bedConfigFr: rt.bedConfigFr,
@@ -271,7 +308,7 @@ export const getPublicRoomsStatus = query({
           amenityCodes: rt.amenityCodes,
           breakfastIncluded: rt.breakfastIncluded,
           coverImageUrl: coverPhoto?.url,
-          photoUrls: resolvedPhotos.map((p) => p.url),
+          photoUrls: orderedPhotoUrls,
           basePriceXof: baseRate?.weekdayPriceXof ?? rt.basePriceXof,
           weekendPriceXof: baseRate?.weekendPriceXof ?? rt.basePriceXof,
           isPublished: rt.isPublished,
