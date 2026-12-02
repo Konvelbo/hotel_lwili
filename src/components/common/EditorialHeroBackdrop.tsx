@@ -18,11 +18,6 @@ export function EditorialHeroBackdrop() {
     const parallaxEl = patternParallaxRef.current
     if (!parallaxEl || typeof window === 'undefined') return
 
-    const prefersReducedMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)',
-    ).matches
-    if (prefersReducedMotion) return
-
     const movePatternY = gsap.quickTo(parallaxEl, 'y', {
       duration: 0.45,
       ease: 'power3.out',
