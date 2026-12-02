@@ -73,10 +73,16 @@ export function Step1StayAndRoom({
   const todayIso = getTodayInOuagadougou()
   const [dateError, setDateError] = useState<string | null>(null)
   const [calendarOpen, setCalendarOpen] = useState(false)
+  const [pendingRangeFrom, setPendingRangeFrom] = useState<string | null>(null)
   const [optionsOpen, setOptionsOpen] = useState(() => {
     const hasExtras = Object.values(state.selectedExtras).some((q) => q > 0)
     return hasExtras || state.promoCode.trim().length > 0
   })
+
+  const closeCalendar = () => {
+    setCalendarOpen(false)
+    setPendingRangeFrom(null)
+  }
 
   const calendarPopoverRef = useRef<HTMLDivElement>(null)
   const totalGuests = state.adults + state.children
@@ -102,10 +108,14 @@ export function Step1StayAndRoom({
         !calendarPopoverRef.current.contains(e.target as Node)
       ) {
         setCalendarOpen(false)
+        setPendingRangeFrom(null)
       }
     }
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCalendarOpen(false)
+      if (e.key === 'Escape') {
+        setCalendarOpen(false)
+        setPendingRangeFrom(null)
+      }
     }
     document.addEventListener('mousedown', handleClickOutside)
     window.addEventListener('keydown', handleKeyDown)
@@ -189,9 +199,48 @@ export function Step1StayAndRoom({
     onUpdate({ selectedExtras: next })
   }
 
-  const selectedRange = {
-    from: state.checkIn ? parseIsoDateUtc(state.checkIn) : undefined,
-    to: state.checkOut ? parseIsoDateUtc(state.checkOut) : undefined,
+  const selectedRange = pendingRangeFrom
+    ? {
+        from: parseIsoDateUtc(pendingRangeFrom),
+        to: undefined,
+      }
+    : {
+        from: state.checkIn ? parseIsoDateUtc(state.checkIn) : undefined,
+        to: state.checkOut ? parseIsoDateUtc(state.checkOut) : undefined,
+      }
+
+  const handleCalendarDayClick = (day: Date) => {
+    const clickedIso = formatIsoDateUtc(day)
+    if (clickedIso < todayIso) return
+
+    if (!pendingRangeFrom) {
+      // Premier clic : fixe la nouvelle date d'arrivée sans fermer le calendrier
+      setPendingRangeFrom(clickedIso)
+      onUpdate({
+        checkIn: clickedIso,
+        checkOut: addDaysIso(clickedIso, 1),
+      })
+      setDateError(null)
+      return
+    }
+
+    if (clickedIso > pendingRangeFrom) {
+      // Second clic après l'arrivée : complète la plage et garde le calendrier ouvert
+      onUpdate({
+        checkIn: pendingRangeFrom,
+        checkOut: clickedIso,
+      })
+      setPendingRangeFrom(null)
+      setDateError(null)
+    } else {
+      // Second clic antérieur ou identique : redémarre la sélection sur ce jour
+      setPendingRangeFrom(clickedIso)
+      onUpdate({
+        checkIn: clickedIso,
+        checkOut: addDaysIso(clickedIso, 1),
+      })
+      setDateError(null)
+    }
   }
 
   const handleContinue = () => {
@@ -467,6 +516,7 @@ export function Step1StayAndRoom({
                     patch.checkOut = addDaysIso(nextIn, 1)
                   }
                   onUpdate(patch)
+                  setPendingRangeFrom(null)
                   setDateError(null)
                 }}
                 type="date"
@@ -488,6 +538,7 @@ export function Step1StayAndRoom({
                 min={addDaysIso(state.checkIn || todayIso, 1)}
                 onChange={(e) => {
                   onUpdate({ checkOut: e.target.value })
+                  setPendingRangeFrom(null)
                   setDateError(null)
                 }}
                 type="date"
@@ -544,8 +595,21 @@ export function Step1StayAndRoom({
           <div className="relative">
             <button
               aria-expanded={calendarOpen}
-              className="inline-flex h-10 cursor-pointer items-center gap-2 border border-stone-200 bg-[#faf8f5] px-3.5 text-xs font-medium text-[#181513] transition-colors hover:border-[#181513] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]"
-              onClick={() => setCalendarOpen((prev) => !prev)}
+              className={cn(
+                'inline-flex h-10 cursor-pointer items-center gap-2 border px-3.5 text-xs font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]',
+                calendarOpen
+                  ? 'border-[#181513] bg-white text-[#181513]'
+                  : 'border-stone-200 bg-[#faf8f5] text-[#181513] hover:border-[#181513] hover:bg-white',
+              )}
+              data-funnel-calendar-toggle="true"
+              onClick={() => {
+                if (calendarOpen) {
+                  closeCalendar()
+                } else {
+                  setPendingRangeFrom(null)
+                  setCalendarOpen(true)
+                }
+              }}
               type="button"
             >
               <CalendarDays className="h-3.5 w-3.5 text-[#b45309]" />
@@ -556,57 +620,97 @@ export function Step1StayAndRoom({
               </span>
               <ChevronDown
                 className={cn(
-                  'h-3.5 w-3.5 text-[#57534e] transition-transform duration-200',
+                  'h-3.5 w-3.5 text-[#57534e] transition-transform duration-400 ease-[cubic-bezier(0.16,1,0.3,1)]',
                   calendarOpen && 'rotate-180',
                 )}
               />
             </button>
 
-            {calendarOpen && (
-              <div className="relative z-20 mt-3 border border-stone-300 bg-[#faf8f5] p-4 shadow-[0_20px_25px_-5px_rgba(0,0,0,0.12)]">
-                <div className="mb-3 flex items-center justify-between border-b border-stone-200 pb-2.5">
-                  <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]">
-                    Cliquez sur votre arrivée puis votre départ
-                  </span>
-                  <button
-                    aria-label="Fermer le calendrier"
-                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center border border-stone-300 bg-white text-[#181513] hover:border-[#181513]"
-                    onClick={() => setCalendarOpen(false)}
-                    type="button"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-                <div className="overflow-x-auto">
-                  <Calendar
-                    disabled={{ before: parseIsoDateUtc(todayIso) }}
-                    locale={fr}
-                    mode="range"
-                    numberOfMonths={1}
-                    onSelect={(range) => {
-                      if (!range?.from) return
-                      const fromIso = formatIsoDateUtc(range.from)
-                      const hasDistinctEnd =
-                        Boolean(range.to) &&
-                        formatIsoDateUtc(range.to!) > fromIso
-                      const toIso = hasDistinctEnd
-                        ? formatIsoDateUtc(range.to!)
-                        : addDaysIso(fromIso, 1)
-
-                      onUpdate({
-                        checkIn: fromIso,
-                        checkOut: toIso,
-                      })
-                      setDateError(null)
-                      if (hasDistinctEnd) {
-                        setCalendarOpen(false)
+            {/* Dropdown calendrier animé en douceur (ouverture & fermeture fluides, jamais auto-fermé au clic d'un jour) */}
+            <div
+              aria-hidden={!calendarOpen}
+              className={cn(
+                'grid transition-[grid-template-rows,opacity,visibility] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
+                calendarOpen
+                  ? 'visible grid-rows-[1fr] opacity-100'
+                  : 'invisible pointer-events-none grid-rows-[0fr] opacity-0',
+              )}
+              data-funnel-calendar-dropdown="true"
+              data-open={calendarOpen ? 'true' : 'false'}
+            >
+              <div className="overflow-hidden">
+                <div
+                  className={cn(
+                    'relative z-20 mt-3 border border-stone-300 bg-[#faf8f5] p-4 shadow-[0_20px_25px_-5px_rgba(0,0,0,0.12)] transition-[transform,opacity] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform',
+                    calendarOpen
+                      ? 'translate-y-0 scale-100 opacity-100'
+                      : '-translate-y-2.5 scale-[0.985] opacity-0',
+                  )}
+                >
+                  <div className="mb-3 flex items-center justify-between gap-3 border-b border-stone-200 pb-2.5">
+                    <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534e]">
+                      {pendingRangeFrom
+                        ? `Arrivée le ${formatShortFrenchDate(pendingRangeFrom)} · sélectionnez votre date de départ`
+                        : 'Cliquez sur votre arrivée puis votre départ'}
+                    </span>
+                    <button
+                      aria-label="Fermer le calendrier"
+                      className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-stone-300 bg-white text-[#181513] transition-colors hover:border-[#181513]"
+                      onClick={closeCalendar}
+                      tabIndex={calendarOpen ? 0 : -1}
+                      type="button"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <Calendar
+                      defaultMonth={
+                        state.checkIn ? parseIsoDateUtc(state.checkIn) : undefined
                       }
-                    }}
-                    selected={selectedRange}
-                  />
+                      disabled={{ before: parseIsoDateUtc(todayIso) }}
+                      locale={fr}
+                      mode="range"
+                      numberOfMonths={1}
+                      onDayClick={handleCalendarDayClick}
+                      selected={selectedRange}
+                    />
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-3">
+                    <span className="text-xs font-medium tabular-nums text-[#57534e]">
+                      {pendingRangeFrom ? (
+                        <>
+                          Arrivée :{' '}
+                          <strong className="text-[#181513]">
+                            {formatShortFrenchDate(pendingRangeFrom)}
+                          </strong>{' '}
+                          (en attente du départ)
+                        </>
+                      ) : nightsCount > 0 ? (
+                        <>
+                          Séjour :{' '}
+                          <strong className="text-[#181513]">
+                            {formatShortFrenchDate(state.checkIn)} –{' '}
+                            {formatShortFrenchDate(state.checkOut)}
+                          </strong>{' '}
+                          · {nightsCount} nuit{nightsCount > 1 ? 's' : ''}
+                        </>
+                      ) : (
+                        'Sélectionnez vos dates'
+                      )}
+                    </span>
+                    <button
+                      className="inline-flex h-9 cursor-pointer items-center border border-[#141210] bg-[#141210] px-4 text-xs font-medium uppercase tracking-[0.08em] text-white transition-colors hover:border-[#b45309] hover:bg-[#b45309]"
+                      onClick={closeCalendar}
+                      tabIndex={calendarOpen ? 0 : -1}
+                      type="button"
+                    >
+                      Valider ces dates
+                    </button>
+                  </div>
                 </div>
               </div>
-            )}
+            </div>
           </div>
         </section>
       )}
@@ -646,15 +750,31 @@ export function Step1StayAndRoom({
               )}
               <ChevronDown
                 className={cn(
-                  'h-4 w-4 shrink-0 text-[#57534e] transition-transform duration-200',
+                  'h-4 w-4 shrink-0 text-[#57534e] transition-transform duration-400 ease-[cubic-bezier(0.16,1,0.3,1)]',
                   optionsOpen && 'rotate-180',
                 )}
               />
             </div>
           </button>
 
-          {optionsOpen && (
-            <div className="space-y-4 border-t border-stone-200 pb-6 pt-5">
+          <div
+            aria-hidden={!optionsOpen}
+            className={cn(
+              'grid transition-[grid-template-rows,opacity,visibility] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
+              optionsOpen
+                ? 'visible grid-rows-[1fr] opacity-100'
+                : 'invisible pointer-events-none grid-rows-[0fr] opacity-0',
+            )}
+          >
+            <div className="overflow-hidden">
+              <div
+                className={cn(
+                  'space-y-4 border-t border-stone-200 pb-6 pt-5 transition-[transform,opacity] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
+                  optionsOpen
+                    ? 'translate-y-0 opacity-100'
+                    : '-translate-y-2 opacity-0',
+                )}
+              >
               <div className="divide-y divide-stone-200 border border-stone-200 bg-[#faf8f5]">
                 {LWILI_EXTRAS.map((extra) => {
                   const qty = state.selectedExtras[extra.code] ?? 0
@@ -790,7 +910,8 @@ export function Step1StayAndRoom({
                 )}
               </div>
             </div>
-          )}
+          </div>
+        </div>
         </section>
       )}
 
