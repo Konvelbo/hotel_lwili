@@ -6,8 +6,7 @@
  * - Pilotable en temps réel depuis Admin → Paramètres (stocké dans `hotels.ctaConfigJson`).
  * - Parcours optimisé par défaut :
  *   • « Réserver » → `/reservation` (tunnel direct sans commission)
- *   • « Découvrir » → `/chambres` (catalogue visuel)
- *   • « Disponibilités » → `/calendrier` (calendrier mensuel temps réel)
+ *   • « Découvrir » → `/chambres` (catalogue visuel & disponibilités par dates)
  *   • Contacts WhatsApp branchés en direct sur `hotel.whatsappPhone`.
  */
 
@@ -66,7 +65,6 @@ export type VitrineCtaPresetKey = 'optimized' | 'catalog' | 'whatsapp'
 export const VITRINE_CTA_DESTINATION_OPTIONS = [
   { value: '/reservation', label: 'Tunnel de réservation (/reservation)' },
   { value: '/chambres', label: 'Catalogue chambres (/chambres)' },
-  { value: '/calendrier', label: 'Calendrier disponibilités (/calendrier)' },
   { value: '/services', label: 'Services & FAQ (/services)' },
   { value: '/ma-reservation', label: 'Suivi de réservation (/ma-reservation)' },
   {
@@ -103,8 +101,8 @@ export const DEFAULT_VITRINE_CTA_CONFIG: VitrineCtaConfig = {
   },
   homeAvailabilityLink: {
     enabled: true,
-    label: 'Ouvrir le calendrier mensuel',
-    href: '/calendrier',
+    label: 'Réserver en direct',
+    href: '/reservation',
   },
   homeArchitecture: {
     enabled: true,
@@ -114,7 +112,7 @@ export const DEFAULT_VITRINE_CTA_CONFIG: VitrineCtaConfig = {
   homeImmersion: {
     enabled: true,
     label: 'Voir les disponibilités',
-    href: '/calendrier',
+    href: '/reservation',
   },
   homeHeritagePrimary: {
     enabled: true,
@@ -149,15 +147,15 @@ export const DEFAULT_VITRINE_CTA_CONFIG: VitrineCtaConfig = {
     href: '#collection-chambres',
   },
   calendrierHeader: {
-    enabled: true,
+    enabled: false,
     label: 'Réserver un séjour',
     href: '/reservation',
   },
   calendrierGroupWhatsApp: {
-    enabled: true,
+    enabled: false,
     label: 'WhatsApp Réception',
     message:
-      'Bonjour Résidence Hôtel Lwili, je souhaite vérifier une disponibilité au calendrier ou organiser un séjour groupe.',
+      'Bonjour Résidence Hôtel Lwili, je souhaite vérifier une disponibilité ou organiser un séjour groupe.',
   },
   servicesHeader: {
     enabled: true,
@@ -174,15 +172,27 @@ export const DEFAULT_VITRINE_CTA_CONFIG: VitrineCtaConfig = {
   },
 }
 
+function isArchivedPublicCalendarHref(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false
+  const normalized = raw.trim().toLowerCase()
+  return (
+    normalized === '/calendrier' ||
+    normalized.startsWith('/calendrier?') ||
+    normalized.startsWith('/calendrier#') ||
+    normalized.startsWith('/calendrier/')
+  )
+}
+
 /**
  * Valide et nettoie une destination CTA :
- * autorise uniquement les routes internes `/...`, ancres `#...`, le raccourci `whatsapp`,
- * ainsi que `https://`, `http://`, `tel:` et `mailto:`.
+ * autorise uniquement les routes internes `/...` (hors `/calendrier` archivé),
+ * ancres `#...`, le raccourci `whatsapp`, ainsi que `https://`, `http://`, `tel:` et `mailto:`.
  */
 export function sanitizeCtaHref(raw: unknown, fallback: string): string {
   if (typeof raw !== 'string') return fallback
   const trimmed = raw.trim()
   if (!trimmed || trimmed.length > 500) return fallback
+  if (isArchivedPublicCalendarHref(trimmed)) return fallback
   if (trimmed === 'whatsapp') return 'whatsapp'
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed
   if (trimmed.startsWith('#') && trimmed.length > 1) return trimmed
@@ -224,9 +234,14 @@ function normalizeSlot(
 ): VitrineCtaSlot {
   if (!raw || typeof raw !== 'object') return { ...fallback }
   const rec = raw as Record<string, unknown>
+  const wasArchivedCalendar = isArchivedPublicCalendarHref(rec.href)
+  const sanitizedLabel = sanitizeCtaText(rec.label, fallback.label, 80)
   return {
     enabled: typeof rec.enabled === 'boolean' ? rec.enabled : fallback.enabled,
-    label: sanitizeCtaText(rec.label, fallback.label, 80),
+    label:
+      wasArchivedCalendar && /calendrier/i.test(sanitizedLabel)
+        ? fallback.label
+        : sanitizedLabel,
     href: sanitizeCtaHref(rec.href, fallback.href),
   }
 }
@@ -250,19 +265,29 @@ function normalizeFooterSlot(
 ): VitrineFooterCtaSlot {
   if (!raw || typeof raw !== 'object') return { ...fallback }
   const rec = raw as Record<string, unknown>
+  const primaryWasCalendar = isArchivedPublicCalendarHref(rec.href)
+  const secondaryWasCalendar = isArchivedPublicCalendarHref(rec.secondaryHref)
+  const primaryLabel = sanitizeCtaText(rec.label, fallback.label, 80)
+  const secondaryLabel = sanitizeCtaText(
+    rec.secondaryLabel,
+    fallback.secondaryLabel,
+    80,
+  )
   return {
     enabled: typeof rec.enabled === 'boolean' ? rec.enabled : fallback.enabled,
-    label: sanitizeCtaText(rec.label, fallback.label, 80),
+    label:
+      primaryWasCalendar && /calendrier/i.test(primaryLabel)
+        ? fallback.label
+        : primaryLabel,
     href: sanitizeCtaHref(rec.href, fallback.href),
     secondaryEnabled:
       typeof rec.secondaryEnabled === 'boolean'
         ? rec.secondaryEnabled
         : fallback.secondaryEnabled,
-    secondaryLabel: sanitizeCtaText(
-      rec.secondaryLabel,
-      fallback.secondaryLabel,
-      80,
-    ),
+    secondaryLabel:
+      secondaryWasCalendar && /calendrier/i.test(secondaryLabel)
+        ? fallback.secondaryLabel
+        : secondaryLabel,
     secondaryHref: sanitizeCtaHref(rec.secondaryHref, fallback.secondaryHref),
   }
 }
@@ -386,18 +411,17 @@ export function buildVitrineCtaPreset(
       },
       homeHeritageSecondary: {
         ...base.homeHeritageSecondary,
-        label: 'Voir les disponibilités',
-        href: '/calendrier',
+        label: 'Réserver en direct',
+        href: '/reservation',
       },
       homeReviews: { ...base.homeReviews, href: '/chambres' },
       homeExperience: { ...base.homeExperience, href: '/chambres' },
-      calendrierHeader: { ...base.calendrierHeader, href: '/chambres' },
       servicesHeader: { ...base.servicesHeader, href: '/chambres' },
       footerBanner: {
         ...base.footerBanner,
         href: '/chambres',
-        secondaryLabel: 'Voir le calendrier',
-        secondaryHref: '/calendrier',
+        secondaryLabel: 'Réserver en direct',
+        secondaryHref: '/reservation',
       },
     }
   }

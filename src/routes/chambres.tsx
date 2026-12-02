@@ -766,8 +766,8 @@ function ChambresPage() {
                 {liveSelectedItem.availabilityStatus === 'taken' && (
                   <div className="mt-3 border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs leading-relaxed text-rose-900">
                     <strong>Chambre actuellement prise</strong> — cette chambre
-                    est occupée pour le moment. Vous pouvez vérifier ses
-                    prochaines disponibilités sur le calendrier.
+                    est occupée pour le moment. Vous pouvez choisir d’autres
+                    dates directement dans le tunnel de réservation.
                   </div>
                 )}
 
@@ -880,7 +880,13 @@ function ChambresPage() {
                     className="h-11 shrink-0 rounded-none border-rose-800/50 px-4 text-xs text-rose-900 hover:bg-rose-900 hover:text-white"
                   >
                     <Link
-                      to="/calendrier"
+                      to="/reservation"
+                      search={{
+                        chambre:
+                          liveSelectedItem.reservationRoomId ||
+                          liveSelectedItem.id,
+                        carte: liveSelectedItem.id,
+                      }}
                       className="inline-flex items-center gap-2"
                     >
                       <span>Autres dates</span>

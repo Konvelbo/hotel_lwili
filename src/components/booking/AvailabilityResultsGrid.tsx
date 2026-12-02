@@ -179,7 +179,7 @@ export function AvailabilityResultsGrid({
               Modifier ma recherche
             </Button>
             <Button asChild variant="terracotta">
-              <Link to="/calendrier">Consulter le calendrier</Link>
+              <Link to="/reservation">Choisir d’autres dates</Link>
             </Button>
           </div>
         </div>

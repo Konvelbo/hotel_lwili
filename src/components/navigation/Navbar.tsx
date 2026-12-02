@@ -31,7 +31,7 @@ interface NavbarProps {
   isAnimated?: boolean
 }
 
-type NavKey = "hotel" | "chambres" | "calendrier" | "services" | "ma-reservation"
+type NavKey = "hotel" | "chambres" | "services" | "ma-reservation"
 
 /** Durées vives et fluides 100 % GSAP (toutes en ease + play / reverse) */
 const WATER_SEGMENT_DURATION = 0.48 // fond liquide navbar (0.48s) et fond dropdown (0.48s)
@@ -125,7 +125,6 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
   const navItemRefs = useRef<Record<NavKey, HTMLElement | null>>({
     hotel: null,
     chambres: null,
-    calendrier: null,
     services: null,
     "ma-reservation": null,
   })
@@ -718,14 +717,12 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     const keys: NavKey[] = [
       "hotel",
       "chambres",
-      "calendrier",
       "services",
       "ma-reservation",
     ]
     const routeMap: Record<NavKey, string> = {
       hotel: "/",
       chambres: "/chambres",
-      calendrier: "/calendrier",
       services: "/services",
       "ma-reservation": "/ma-reservation",
     }
@@ -738,7 +735,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
       if (!el) continue
 
       const isDirectRoute =
-        key === "calendrier" || key === "services" || key === "ma-reservation"
+        key === "services" || key === "ma-reservation"
       const isActive =
         openKey === key ||
         hoveredKey === key ||
@@ -1225,29 +1222,6 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
                   style={{ color: NAV_COLORS.chevronMuted }}
                 />
               </button>
-
-              <Link
-                ref={(el) => {
-                  navItemRefs.current.calendrier = el
-                }}
-                to="/calendrier"
-                data-nav-item
-                onMouseEnter={() => handleNavEnter("calendrier", null)}
-                onMouseLeave={() => setHoveredNav(null)}
-                onFocus={() => setHoveredNav("calendrier")}
-                onBlur={() => setHoveredNav(null)}
-                className={`lwili-nav-link text-[15px] py-1 ${
-                  currentPath === "/calendrier" ? "font-semibold" : "font-medium"
-                }`}
-                style={{
-                  color:
-                    currentPath === "/calendrier"
-                      ? NAV_COLORS.amberNav
-                      : NAV_COLORS.whiteMuted,
-                }}
-              >
-                Calendrier
-              </Link>
 
               <Link
                 ref={(el) => {

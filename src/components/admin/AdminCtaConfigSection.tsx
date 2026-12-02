@@ -38,7 +38,6 @@ interface StandardSlotMeta {
     | 'homeReviews'
     | 'homeExperience'
     | 'chambresHeader'
-    | 'calendrierHeader'
     | 'servicesHeader'
   title: string
   location: string
@@ -122,12 +121,6 @@ const PAGES_STANDARD_SLOTS: StandardSlotMeta[] = [
     key: 'chambresHeader',
     title: 'En-tête page /chambres',
     location: 'Bouton terracotta à côté du tarif « dès X FCFA / nuit »',
-    previewTone: 'terracotta',
-  },
-  {
-    key: 'calendrierHeader',
-    title: 'En-tête page /calendrier',
-    location: 'Bouton terracotta en haut à droite du calendrier mensuel',
     previewTone: 'terracotta',
   },
   {
@@ -481,8 +474,6 @@ export function AdminCtaConfigSection({
       draft.homeReviews.enabled,
       draft.homeExperience.enabled,
       draft.chambresHeader.enabled,
-      draft.calendrierHeader.enabled,
-      draft.calendrierGroupWhatsApp.enabled,
       draft.servicesHeader.enabled,
       draft.footerBanner.enabled,
       draft.footerBanner.secondaryEnabled,
@@ -522,7 +513,7 @@ export function AdminCtaConfigSection({
   const tabs: Array<{ key: CtaAdminTab; label: string; count: number }> = [
     { key: 'global', label: 'Navigation & WhatsApp', count: 3 },
     { key: 'home', label: 'Page d’accueil', count: 9 },
-    { key: 'pages', label: 'Pages & Pied de page', count: 5 },
+    { key: 'pages', label: 'Pages & Pied de page', count: 3 },
   ]
 
   return (
@@ -553,7 +544,7 @@ export function AdminCtaConfigSection({
             <p className="max-w-[70ch] text-xs leading-relaxed text-[#57534e] sm:text-sm">
               Pilotez en temps réel chaque bouton d’action sur l’ensemble du
               site public : libellés, destinations (`/reservation`, `/chambres`,
-              `/calendrier`, WhatsApp direct) et visibilité.
+              WhatsApp direct) et visibilité.
             </p>
           </div>
 
@@ -579,7 +570,7 @@ export function AdminCtaConfigSection({
             onClick={() => applyPreset('optimized')}
             type="button"
           >
-            Parcours optimisé (/reservation + /chambres + /calendrier)
+            Parcours optimisé (/reservation + /chambres)
           </button>
           <button
             className="h-9 cursor-pointer rounded-none border border-stone-300 bg-white px-3.5 text-xs font-medium text-[#57534e] transition-colors hover:border-[#181513] hover:text-[#181513]"
@@ -684,17 +675,6 @@ export function AdminCtaConfigSection({
                 }
               />
             ))}
-
-            <WhatsAppSlotCard
-              idPrefix="cta-calendrier-whatsapp"
-              title="Bloc séjours groupes sur /calendrier"
-              location="Bouton WhatsApp dédié en bas de la page Calendrier"
-              hotelWhatsapp={hotelWhatsapp}
-              slot={draft.calendrierGroupWhatsApp}
-              onChange={(next) =>
-                setDraft((prev) => ({ ...prev, calendrierGroupWhatsApp: next }))
-              }
-            />
 
             {/* Bandeau éditorial du pied de page (principal + secondaire) */}
             <div className="border border-stone-200 bg-white p-4 sm:p-5">

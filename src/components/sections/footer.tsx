@@ -12,7 +12,6 @@ const useIsoLayoutEffect =
 const FOOTER_LINKS = [
   { to: '/', label: 'Accueil', exact: true },
   { to: '/chambres', label: 'Chambres', exact: false },
-  { to: '/calendrier', label: 'Calendrier', exact: false },
   { to: '/services', label: 'Services & FAQ', exact: false },
   { to: '/ma-reservation', label: 'Ma réservation', exact: false },
 ] as const

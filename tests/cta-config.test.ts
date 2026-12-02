@@ -9,24 +9,44 @@ import {
 } from '@/lib/cta-config'
 
 describe('Configuration CTA vitrine Lwili', () => {
-  it('applique par défaut le parcours optimisé (/reservation, /chambres, /calendrier)', () => {
+  it('applique par défaut le parcours optimisé (/reservation, /chambres)', () => {
     const config = normalizeVitrineCtaConfig(undefined)
     expect(config.navbarDesktop.href).toBe('/reservation')
     expect(config.navbarMobile.href).toBe('/reservation')
     expect(config.homeHeroCard.href).toBe('/reservation')
-    expect(config.homeAvailabilityLink.href).toBe('/calendrier')
+    expect(config.homeAvailabilityLink.href).toBe('/reservation')
     expect(config.homeArchitecture.href).toBe('/chambres')
-    expect(config.homeImmersion.href).toBe('/calendrier')
+    expect(config.homeImmersion.href).toBe('/reservation')
     expect(config.homeHeritagePrimary.href).toBe('/reservation')
     expect(config.homeHeritageSecondary.href).toBe('/chambres')
     expect(config.homeGalleryRooms.href).toBe('/chambres')
     expect(config.homeReviews.href).toBe('/reservation')
     expect(config.homeExperience.href).toBe('/reservation')
     expect(config.chambresHeader.href).toBe('#collection-chambres')
-    expect(config.calendrierHeader.href).toBe('/reservation')
+    expect(config.calendrierHeader.enabled).toBe(false)
     expect(config.servicesHeader.href).toBe('/reservation')
     expect(config.footerBanner.href).toBe('/reservation')
     expect(config.footerBanner.secondaryHref).toBe('/chambres')
+  })
+
+  it('redirige les anciens CTA /calendrier vers leur destination de repli', () => {
+    const legacy = JSON.stringify({
+      homeAvailabilityLink: {
+        enabled: true,
+        label: 'Ouvrir le calendrier mensuel',
+        href: '/calendrier',
+      },
+      homeImmersion: {
+        enabled: true,
+        label: 'Voir les disponibilités',
+        href: '/calendrier?chambre=suite-1',
+      },
+    })
+    const normalized = normalizeVitrineCtaConfig(legacy)
+    expect(normalized.homeAvailabilityLink.href).toBe('/reservation')
+    expect(normalized.homeAvailabilityLink.label).toBe('Réserver en direct')
+    expect(normalized.homeImmersion.href).toBe('/reservation')
+    expect(normalized.homeImmersion.label).toBe('Voir les disponibilités')
   })
 
   it('fusionne proprement un JSON partiel ou malformé sans casser les autres emplacements', () => {
@@ -55,7 +75,8 @@ describe('Configuration CTA vitrine Lwili', () => {
     expect(sanitizeCtaHref('//evil.example/x', '/reservation')).toBe(
       '/reservation',
     )
-    expect(sanitizeCtaHref('/calendrier', '/reservation')).toBe('/calendrier')
+    expect(sanitizeCtaHref('/calendrier', '/reservation')).toBe('/reservation')
+    expect(sanitizeCtaHref('/chambres', '/reservation')).toBe('/chambres')
     expect(sanitizeCtaHref('#collection-chambres', '/reservation')).toBe(
       '#collection-chambres',
     )

@@ -1,5 +1,19 @@
+/**
+ * PAGE ARCHIVÉE — INACTIVE SUR LA VITRINE PUBLIQUE
+ *
+ * Cette page (`/calendrier`) a été retirée de `src/routes/` et déplacée ici
+ * (`src/inactif/calendrier/calendrier.tsx`) afin qu’elle ne soit plus exposée ni
+ * accessible aux visiteurs de la vitrine publique.
+ *
+ * Le calendrier d’administration (`src/routes/$portalSlug/admin/calendrier.tsx`)
+ * reste quant à lui pleinement actif pour la réception.
+ *
+ * Pour réactiver cette page un jour : la replacer dans `src/routes/calendrier.tsx`
+ * et rétablir les liens souhaités dans la navigation.
+ */
+
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Navbar } from '../components/navigation/Navbar'
+import { Navbar } from '@/components/navigation/Navbar'
 import { Footer } from '#/components/sections/footer'
 import { HotelCalendar } from '@/components/comp-542'
 import { Button } from '@/components/ui/button'

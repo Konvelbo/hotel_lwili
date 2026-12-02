@@ -125,11 +125,6 @@ export const MOBILE_NAV_LINKS = [
     desc: "Bungalows, suites et disponibilités",
   },
   {
-    title: "Calendrier",
-    href: "/calendrier",
-    desc: "Occupation mensuelle en temps réel",
-  },
-  {
     title: "Services & FAQ",
     href: "/services",
     desc: "Paillote, navette aéroport & conditions",

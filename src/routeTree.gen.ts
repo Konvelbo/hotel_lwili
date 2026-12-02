@@ -10,7 +10,6 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as CalendrierRouteImport } from './routes/calendrier'
 import { Route as ChambresRouteImport } from './routes/chambres'
 import { Route as MaReservationRouteImport } from './routes/ma-reservation'
 import { Route as ReservationRouteImport } from './routes/reservation'
@@ -31,11 +30,6 @@ import { Route as PortalSlugAdminReservationsRouteImport } from './routes/$porta
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CalendrierRoute = CalendrierRouteImport.update({
-  id: '/calendrier',
-  path: '/calendrier',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChambresRoute = ChambresRouteImport.update({
@@ -126,7 +120,6 @@ const PortalSlugAdminReservationsRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/calendrier': typeof CalendrierRoute
   '/chambres': typeof ChambresRoute
   '/ma-reservation': typeof MaReservationRoute
   '/reservation': typeof ReservationRoute
@@ -146,7 +139,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/calendrier': typeof CalendrierRoute
   '/chambres': typeof ChambresRoute
   '/ma-reservation': typeof MaReservationRoute
   '/reservation': typeof ReservationRoute
@@ -166,7 +158,6 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/calendrier': typeof CalendrierRoute
   '/chambres': typeof ChambresRoute
   '/ma-reservation': typeof MaReservationRoute
   '/reservation': typeof ReservationRoute
@@ -188,7 +179,6 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/calendrier'
     | '/chambres'
     | '/ma-reservation'
     | '/reservation'
@@ -208,7 +198,6 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/calendrier'
     | '/chambres'
     | '/ma-reservation'
     | '/reservation'
@@ -227,7 +216,6 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
-    | '/calendrier'
     | '/chambres'
     | '/ma-reservation'
     | '/reservation'
@@ -248,7 +236,6 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  CalendrierRoute: typeof CalendrierRoute
   ChambresRoute: typeof ChambresRoute
   MaReservationRoute: typeof MaReservationRoute
   ReservationRoute: typeof ReservationRoute
@@ -263,13 +250,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/calendrier': {
-      id: '/calendrier'
-      path: '/calendrier'
-      fullPath: '/calendrier'
-      preLoaderRoute: typeof CalendrierRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chambres': {
@@ -420,7 +400,6 @@ const PortalSlugAdminRouteRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  CalendrierRoute: CalendrierRoute,
   ChambresRoute: ChambresRoute,
   MaReservationRoute: MaReservationRoute,
   ReservationRoute: ReservationRoute,
