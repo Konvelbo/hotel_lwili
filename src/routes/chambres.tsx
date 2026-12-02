@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import gsap from 'gsap'
 import { Navbar } from '../components/navigation/Navbar'
 import { Footer } from '#/components/sections/footer'
 import {
@@ -95,6 +96,7 @@ function ChambresPage() {
   const { chambre, checkIn, checkOut, adults, children } = Route.useSearch()
   const navigate = Route.useNavigate()
   const { statusBySlug } = usePublicRoomStatus()
+  const patternParallaxRef = useRef<HTMLDivElement>(null)
 
   const liveRoomHighlights = useMemo(
     () =>
@@ -154,6 +156,28 @@ function ChambresPage() {
       .filter((p): p is number => typeof p === 'number' && p > 0)
     return prices.length > 0 ? Math.min(...prices) : 35000
   }, [liveRoomHighlights, liveHeritageRooms])
+
+  // Parallaxe ambiante ultra-fluide GSAP (60 FPS) sur le motif Lwili d'en-tête au défilement
+  useEffect(() => {
+    const parallaxEl = patternParallaxRef.current
+    if (!parallaxEl) return
+
+    const movePatternY = gsap.quickTo(parallaxEl, 'y', {
+      duration: 0.45,
+      ease: 'power3.out',
+    })
+    const handleScroll = () => {
+      const y = window.scrollY
+      if (y <= 760) {
+        movePatternY(Math.min(84, y * 0.14))
+      }
+    }
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', handleScroll)
+      gsap.killTweensOf(parallaxEl)
+    }
+  }, [])
 
   useEffect(() => {
     if (checkIn && checkOut) {
@@ -252,39 +276,106 @@ function ChambresPage() {
     <div className="min-h-screen bg-[#faf8f5] text-[#181513] font-sans">
       <Navbar isVisible={true} />
 
-      {/* En-tête éditorial sombre (garantit la parfaite lisibilité de la Navbar blanche en haut de page) */}
+      {/* En-tête éditorial sombre (chorégraphie architecturale GPU dès le premier rendu) */}
       <header className="relative overflow-hidden bg-[#141210] text-white border-b border-stone-800 pt-28 sm:pt-36 pb-14 sm:pb-18">
-        {/* Motif subtil Lwili en arrière-plan */}
+        {/* Motif subtil Lwili avec parallaxe GSAP au défilement + mise en place architecturale */}
         <div
+          ref={patternParallaxRef}
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-repeat bg-center opacity-15"
-          style={{
-            backgroundImage: "url('/images/lwili-pattern.webp')",
-            backgroundSize: '260px auto',
-          }}
-        />
+          data-chambres-pattern-parallax
+          className="pointer-events-none absolute -inset-y-12 inset-x-0"
+        >
+          <div
+            data-chambres-pattern
+            className="lwili-ch-pattern-in absolute inset-0 bg-repeat bg-center"
+            style={{
+              backgroundImage: "url('/images/lwili-pattern.webp')",
+              backgroundSize: '260px auto',
+            }}
+          />
+        </div>
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#141210]/85 via-[#141210]/90 to-[#141210]"
+        />
+        {/* Balayage lumineux architectural Sahel (chaud et discret, 0px géométrie) */}
+        <div
+          aria-hidden
+          data-chambres-sunbeam
+          className="lwili-ch-sunbeam-in pointer-events-none absolute -inset-y-10 -left-1/4 w-[135%]"
+          style={{
+            background:
+              'linear-gradient(122deg, transparent 22%, rgba(252, 211, 77, 0.085) 47%, rgba(180, 83, 9, 0.145) 55%, transparent 74%)',
+          }}
+        />
+        {/* Filet architectural or & terre cuite au pied de l'en-tête */}
+        <div
+          aria-hidden
+          data-chambres-bottom-rule
+          className="lwili-ch-rule-x pointer-events-none absolute bottom-0 left-0 right-0 z-20 h-[2px] bg-gradient-to-r from-[#b45309] via-[#fcd34d] to-transparent"
+          style={{ animationDelay: '60ms' }}
         />
 
         <div className="relative z-10 mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
             <div className="max-w-3xl">
-              <nav aria-label="Fil d'Ariane" className="mb-3 flex items-center gap-2 font-sans text-xs text-stone-300">
+              <nav
+                aria-label="Fil d'Ariane"
+                data-chambres-breadcrumb
+                className="lwili-ch-slide-r mb-3 flex items-center gap-2 font-sans text-xs text-stone-300"
+                style={{ animationDelay: '80ms' }}
+              >
                 <Link className="hover:text-white transition-colors" to="/">
                   Accueil
                 </Link>
-                <span aria-hidden="true" className="text-stone-500">/</span>
+                <span aria-hidden="true" className="text-stone-500">
+                  /
+                </span>
                 <span className="text-amber-300">Chambres &amp; Suites</span>
               </nav>
-              <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-normal tracking-[-0.015em] text-white leading-[1.1] text-balance">
-                Chambres, Suites &amp;{' '}
-                <span className="font-normal text-amber-300">
-                  Bungalows
+              <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-normal tracking-[-0.015em] text-white leading-[1.14] text-balance">
+                <span className="inline-block overflow-hidden align-bottom pb-[0.1em] -mb-[0.1em]">
+                  <span
+                    data-chambres-title-word
+                    className="lwili-ch-word-up inline-block"
+                    style={{ animationDelay: '120ms' }}
+                  >
+                    Chambres,
+                  </span>
+                </span>{' '}
+                <span className="inline-block overflow-hidden align-bottom pb-[0.1em] -mb-[0.1em]">
+                  <span
+                    data-chambres-title-word
+                    className="lwili-ch-word-up inline-block"
+                    style={{ animationDelay: '240ms' }}
+                  >
+                    Suites &amp;
+                  </span>
+                </span>{' '}
+                <span className="relative inline-block overflow-hidden align-bottom pb-[0.22em] -mb-[0.22em]">
+                  <span
+                    data-chambres-title-word
+                    className="lwili-ch-word-up inline-block font-normal text-amber-300"
+                    style={{ animationDelay: '360ms' }}
+                  >
+                    Bungalows
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    data-chambres-title-underline
+                    className="lwili-ch-rule-x pointer-events-none absolute bottom-[0.02em] left-0 right-0 h-[2px] bg-gradient-to-r from-[#fcd34d] via-[#f59e0b] to-[#b45309]/60"
+                    style={{
+                      animationDelay: '560ms',
+                      animationDuration: '860ms',
+                    }}
+                  />
                 </span>
               </h1>
-              <p className="mt-4 max-w-[60ch] font-sans text-sm sm:text-base text-stone-200 font-normal leading-relaxed">
+              <p
+                data-chambres-lead
+                className="lwili-ch-rise mt-5 max-w-[60ch] font-sans text-sm sm:text-base text-stone-200 font-normal leading-relaxed"
+                style={{ animationDelay: '420ms' }}
+              >
                 Explorez nos pavillons en briques de terre cuite, toitures
                 coniques en chaume et chambres parées de Faso Dan Fani. Faites
                 glisser les rangées avec votre curseur ou cliquez sur une carte
@@ -293,7 +384,16 @@ function ChambresPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <div className="rounded-none border border-white/15 bg-white/5 px-4 py-2.5 font-sans text-xs text-stone-200">
+              <div
+                data-chambres-price-box
+                className="lwili-ch-shutter-up relative rounded-none border border-white/15 bg-white/5 px-4 py-2.5 font-sans text-xs text-stone-200"
+                style={{ animationDelay: '380ms' }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="lwili-ch-search-rule-x pointer-events-none absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-[#fcd34d] via-[#b45309] to-transparent"
+                  style={{ animationDelay: '540ms' }}
+                />
                 <span className="text-stone-300 block text-xs uppercase tracking-[0.1em]">
                   Tarifs directs dès
                 </span>
@@ -305,20 +405,46 @@ function ChambresPage() {
                 </span>
               </div>
 
-              <Button asChild variant="terracotta" className="h-[54px] px-6 rounded-none">
-                <a
-                  href="#collection-chambres"
-                  className="inline-flex items-center gap-2"
+              <div
+                data-chambres-cta
+                className="lwili-ch-shutter-right inline-flex"
+                style={{ animationDelay: '500ms' }}
+              >
+                <Button
+                  asChild
+                  variant="terracotta"
+                  className="group relative h-[54px] overflow-hidden px-6 rounded-none"
                 >
-                  <span>Choisir une chambre</span>
-                  <ArrowUpRight className="w-4 h-4" />
-                </a>
-              </Button>
+                  <a
+                    href="#collection-chambres"
+                    className="inline-flex items-center gap-2"
+                  >
+                    <span
+                      aria-hidden="true"
+                      data-chambres-cta-sheen
+                      className="lwili-ch-cta-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-1/2 bg-gradient-to-r from-transparent via-amber-200/35 to-transparent"
+                      style={{ animationDelay: '1080ms' }}
+                    />
+                    <span className="relative z-10">Choisir une chambre</span>
+                    <ArrowUpRight className="relative z-10 w-4 h-4 transition-transform duration-300 ease-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </a>
+                </Button>
+              </div>
             </div>
           </div>
 
           {/* Barre de recherche de disponibilité réelle (dates + hôtes) */}
-          <div className="mt-8">
+          <div
+            data-chambres-search-wrap
+            className="lwili-ch-shutter-down relative mt-8"
+            style={{ animationDelay: '560ms' }}
+          >
+            <div
+              aria-hidden="true"
+              data-chambres-search-highlight
+              className="lwili-ch-search-rule-x pointer-events-none absolute top-0 left-0 right-0 z-10 h-px bg-gradient-to-r from-[#fcd34d] via-[#b45309] to-transparent"
+              style={{ animationDelay: '700ms' }}
+            />
             <AvailabilitySearchBar
               hasActiveSearch={Boolean(availabilitySearch)}
               initialValues={availabilitySearch ?? undefined}
@@ -329,16 +455,30 @@ function ChambresPage() {
           </div>
 
           {/* Barre de filtres strictement 0px border-radius */}
-          <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-white/10 pt-6">
-            {filterButtons.map((btn) => {
+          <div className="relative mt-6 flex flex-wrap items-center gap-2 pt-6">
+            <div
+              aria-hidden="true"
+              data-chambres-filter-divider
+              className="lwili-ch-rule-x pointer-events-none absolute top-0 left-0 right-0 h-px bg-white/15"
+              style={{
+                animationDelay: '760ms',
+                animationDuration: '860ms',
+              }}
+            />
+            {filterButtons.map((btn, idx) => {
               const isActive = activeFilter === btn.key
               return (
                 <button
                   key={btn.key}
                   type="button"
+                  data-chambres-filter-btn
                   onClick={() => setActiveFilter(btn.key)}
+                  style={{
+                    animationDelay: `${820 + idx * 70}ms`,
+                    animationDuration: '660ms',
+                  }}
                   className={cn(
-                    'h-10 cursor-pointer rounded-none border px-4 font-sans text-xs font-medium tracking-[0.08em] uppercase tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400',
+                    'lwili-ch-rise h-10 cursor-pointer rounded-none border px-4 font-sans text-xs font-medium tracking-[0.08em] uppercase tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400',
                     isActive
                       ? 'border-amber-400 bg-amber-400 text-[#141210] font-semibold'
                       : 'border-white/20 bg-white/5 text-stone-200 hover:border-white/45 hover:text-white',
@@ -361,9 +501,18 @@ function ChambresPage() {
               return (
                 <div
                   key={idx}
-                  className="flex items-center gap-3 font-sans text-xs sm:text-sm text-stone-700"
+                  data-chambres-amenity
+                  className="lwili-ch-rise flex items-center gap-3 font-sans text-xs sm:text-sm text-stone-700"
+                  style={{
+                    animationDelay: `${960 + idx * 80}ms`,
+                    animationDuration: '680ms',
+                  }}
                 >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-none border border-stone-200 bg-[#faf8f5] text-[#b45309]">
+                  <div
+                    data-chambres-amenity-icon
+                    className="lwili-ch-icon-pop flex h-8 w-8 shrink-0 items-center justify-center rounded-none border border-stone-200 bg-[#faf8f5] text-[#b45309]"
+                    style={{ animationDelay: `${1010 + idx * 80}ms` }}
+                  >
                     <Icon className="h-4 w-4" />
                   </div>
                   <span className="font-light">{item.label}</span>
