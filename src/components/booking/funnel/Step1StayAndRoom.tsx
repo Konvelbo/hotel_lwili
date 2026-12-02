@@ -673,6 +673,7 @@ export function Step1StayAndRoom({
                       mode="range"
                       numberOfMonths={1}
                       onDayClick={handleCalendarDayClick}
+                      onSelect={() => {}}
                       selected={selectedRange}
                     />
                   </div>
