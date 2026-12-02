@@ -145,7 +145,16 @@ export const createManualBooking = mutation({
       entityType: 'booking',
       entityId: bookingId,
       action: 'admin_manual_create',
-      after: { bookingCode, roomNumber: room.roomNumber, status: args.status },
+      after: {
+        bookingCode,
+        guestName: args.guestFullName.trim(),
+        roomNumber: room.roomNumber,
+        checkIn: args.checkIn,
+        checkOut: args.checkOut,
+        nights,
+        totalXof: safeTotalXof,
+        status: args.status,
+      },
     })
 
     return { bookingId, bookingCode }
@@ -195,6 +204,8 @@ export const transitionBookingStatus = mutation({
       await releaseBookingRoomNights(ctx, booking._id)
     }
 
+    const guest = await ctx.db.get(booking.guestId)
+
     await recordAuditLog(ctx, {
       hotelId: args.hotelId,
       actorUserId: user._id,
@@ -202,7 +213,12 @@ export const transitionBookingStatus = mutation({
       entityId: booking._id,
       action: 'transition_status',
       before: { status: booking.status },
-      after: { status: args.nextStatus, reason: args.reason },
+      after: {
+        status: args.nextStatus,
+        bookingCode: booking.bookingCode,
+        guestName: guest?.fullName,
+        reason: args.reason,
+      },
     })
 
     return { ok: true, status: args.nextStatus }
@@ -259,7 +275,12 @@ export const createBlock = mutation({
       entityType: 'block',
       entityId: blockId,
       action: 'create_block',
-      after: args,
+      after: {
+        roomNumber: room.roomNumber,
+        startDate: args.startDate,
+        endDate: args.endDate,
+        reason: args.reason.trim() || 'Maintenance',
+      },
     })
 
     return { blockId }
@@ -284,6 +305,7 @@ export const deleteBlock = mutation({
       throw new Error('Blocage introuvable.')
     }
 
+    const blockedRoom = await ctx.db.get(block.roomId)
     await releaseBlockRoomNights(ctx, block._id)
     await ctx.db.delete(block._id)
 
@@ -293,7 +315,10 @@ export const deleteBlock = mutation({
       entityType: 'block',
       entityId: block._id,
       action: 'delete_block',
-      before: block,
+      before: {
+        ...block,
+        roomNumber: blockedRoom?.roomNumber,
+      },
     })
 
     return { ok: true }
@@ -336,13 +361,19 @@ export const confirmLateArrivalByStaff = mutation({
       updatedAt: now,
     })
 
+    const guest = await ctx.db.get(booking.guestId)
+
     await recordAuditLog(ctx, {
       hotelId: args.hotelId,
       actorUserId: user._id,
       entityType: 'booking',
       entityId: booking._id,
       action: 'staff_confirm_late_arrival',
-      after: { lateArrivalNote: cleanNote },
+      after: {
+        bookingCode: booking.bookingCode,
+        guestName: guest?.fullName,
+        lateArrivalNote: cleanNote,
+      },
     })
 
     return { ok: true }
@@ -455,7 +486,11 @@ export const sendManualNoShowReminder = mutation({
       entityType: 'booking',
       entityId: booking._id,
       action: 'staff_send_no_show_reminder',
-      after: { recipient: guest.email },
+      after: {
+        bookingCode: booking.bookingCode,
+        guestName: guest.fullName,
+        recipient: guest.email,
+      },
     })
 
     return { ok: true, sentTo: guest.email }
@@ -727,6 +762,8 @@ export const updateBookingDetails = mutation({
         totalXof: booking.totalXof,
       },
       after: {
+        bookingCode: booking.bookingCode,
+        guestName: cleanGuestName,
         roomNumber: targetRoom.roomNumber,
         checkIn: args.checkIn,
         checkOut: args.checkOut,

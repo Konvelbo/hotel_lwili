@@ -15,9 +15,9 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react'
-import { toast } from 'sonner'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
+import { showAdminNotificationToast } from '@/components/admin/AdminNotificationToast'
 import { Button } from '@/components/ui/button'
 import { useAdminStore } from '@/lib/admin/admin-store'
 import { playMessageNotificationSound } from '@/lib/admin/notification-sound'
@@ -129,17 +129,22 @@ function AdminMessagesPage() {
         messageId: msg.id as Id<'guestMessages'>,
         status: nextStatus,
       })
-      toast.success(
-        nextStatus === 'read'
-          ? 'Message marqué comme lu.'
-          : 'Message replacé en non lu.',
-        { position: 'bottom-right' },
-      )
+      showAdminNotificationToast({
+        title:
+          nextStatus === 'read'
+            ? 'Message marqué comme lu'
+            : 'Message replacé en non lu',
+        duration: 4500,
+      })
     } catch (err) {
-      toast.error(
-        formatUserError(err, 'Impossible de modifier le statut du message.'),
-        { position: 'bottom-right' },
-      )
+      showAdminNotificationToast({
+        title: 'Action impossible',
+        description: formatUserError(
+          err,
+          'Impossible de modifier le statut du message.',
+        ),
+        duration: 6000,
+      })
     } finally {
       setBusyId(null)
     }
@@ -150,14 +155,20 @@ function AdminMessagesPage() {
     setMarkingAll(true)
     try {
       await markAllReadMut({ hotelId })
-      toast.success('Tous les messages ont été marqués comme lus.', {
-        position: 'bottom-right',
+      showAdminNotificationToast({
+        title: 'Messages marqués comme lus',
+        description: 'Tous les messages non lus ont été traités.',
+        duration: 4500,
       })
     } catch (err) {
-      toast.error(
-        formatUserError(err, 'Impossible de marquer tous les messages comme lus.'),
-        { position: 'bottom-right' },
-      )
+      showAdminNotificationToast({
+        title: 'Action impossible',
+        description: formatUserError(
+          err,
+          'Impossible de marquer tous les messages comme lus.',
+        ),
+        duration: 6000,
+      })
     } finally {
       setMarkingAll(false)
     }
@@ -172,26 +183,25 @@ function AdminMessagesPage() {
         messageId: msgId as Id<'guestMessages'>,
       })
       setConfirmDeleteId(null)
-      toast.success('Message supprimé définitivement.', {
-        position: 'bottom-right',
-      })
     } catch (err) {
-      toast.error(
-        formatUserError(err, 'Impossible de supprimer ce message.'),
-        { position: 'bottom-right' },
-      )
+      showAdminNotificationToast({
+        title: 'Suppression impossible',
+        description: formatUserError(err, 'Impossible de supprimer ce message.'),
+        duration: 6000,
+      })
     } finally {
       setBusyId(null)
     }
   }
 
   const handleTestSound = async () => {
-    const played = await playMessageNotificationSound()
-    toast('Notification sonore testée', {
-      position: 'bottom-right',
+    const played = await playMessageNotificationSound({ force: true })
+    showAdminNotificationToast({
+      title: 'Notification sonore testée',
       description: played
-        ? 'Le son d’alerte est actif pour chaque nouveau message visiteur.'
+        ? 'Le signal sonore est actif pour chaque événement important (réservations, annulations, messages).'
         : 'Vérifiez que le volume du navigateur n’est pas coupé.',
+      duration: 6000,
     })
   }
 

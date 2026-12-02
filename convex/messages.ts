@@ -103,6 +103,10 @@ export const sendPublicGuestMessage = mutation({
         fullName: cleanName,
         email: cleanEmail,
         subject: cleanSubject,
+        preview:
+          cleanMessage.length > 90
+            ? `${cleanMessage.slice(0, 90).trim()}…`
+            : cleanMessage,
       },
     })
 

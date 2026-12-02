@@ -20,7 +20,7 @@ import {
   PlusIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { showAdminNotificationToast } from "@/components/admin/AdminNotificationToast";
 
 import {
   AgendaDaysToShow,
@@ -201,18 +201,18 @@ export function EventCalendar({
 
     if (event.id) {
       onEventUpdate?.(event);
-      toast(`Séjour « ${event.title} » mis à jour`, {
+      showAdminNotificationToast({
+        title: `Séjour « ${event.title} » mis à jour`,
         description: format(new Date(event.start), "d MMM yyyy", { locale: fr }),
-        position: "bottom-left",
       });
     } else {
       onEventAdd?.({
         ...event,
         id: Math.random().toString(36).substring(2, 11),
       });
-      toast(`Séjour « ${event.title} » ajouté`, {
+      showAdminNotificationToast({
+        title: `Séjour « ${event.title} » ajouté`,
         description: format(new Date(event.start), "d MMM yyyy", { locale: fr }),
-        position: "bottom-left",
       });
     }
     setIsEventDialogOpen(false);
@@ -228,11 +228,11 @@ export function EventCalendar({
     setSelectedEvent(null);
 
     if (deletedEvent) {
-      toast(`Séjour « ${deletedEvent.title} » supprimé`, {
+      showAdminNotificationToast({
+        title: `Séjour « ${deletedEvent.title} » supprimé`,
         description: format(new Date(deletedEvent.start), "d MMM yyyy", {
           locale: fr,
         }),
-        position: "bottom-left",
       });
     }
   };
@@ -241,11 +241,11 @@ export function EventCalendar({
     if (dndDisabled) return;
     onEventUpdate?.(updatedEvent);
 
-    toast(`Séjour « ${updatedEvent.title} » déplacé`, {
+    showAdminNotificationToast({
+      title: `Séjour « ${updatedEvent.title} » déplacé`,
       description: format(new Date(updatedEvent.start), "d MMM yyyy", {
         locale: fr,
       }),
-      position: "bottom-left",
     });
   };
 

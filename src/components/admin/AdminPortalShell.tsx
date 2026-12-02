@@ -1,9 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type * as React from 'react'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { UserButton } from '@clerk/tanstack-react-start'
 import { useQuery } from 'convex/react'
-import { toast } from 'sonner'
 import {
   BedDouble,
   CalendarDays,
@@ -21,11 +20,16 @@ import {
 } from 'lucide-react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
+import type { AdminNotificationRouteKey } from '../../../convex/lib/adminNotificationFormatter'
+import { AdminNotificationsMenu } from '@/components/admin/AdminNotificationsMenu'
+import { showAdminNotificationToast } from '@/components/admin/AdminNotificationToast'
 import { cn } from '@/lib/utils'
 import { useAdminStore } from '@/lib/admin/admin-store'
 import {
   installAdminAudioUnlock,
+  isAdminSoundMuted,
   playMessageNotificationSound,
+  setAdminSoundMuted,
 } from '@/lib/admin/notification-sound'
 
 interface AdminPortalShellProps {
@@ -35,6 +39,26 @@ interface AdminPortalShellProps {
   graceEndsAt?: number | null
   activePortalSlug?: string
   children: React.ReactNode
+}
+
+function getLastReadStorageKey(hotelId: string): string {
+  return `lwili_admin_notifications_read_at:${hotelId}`
+}
+
+function readStoredLastReadAt(hotelId?: string): number {
+  if (!hotelId || typeof window === 'undefined') return Date.now()
+  try {
+    const raw = window.localStorage.getItem(getLastReadStorageKey(hotelId))
+    if (raw) {
+      const parsed = Number(raw)
+      if (Number.isFinite(parsed) && parsed > 0) return parsed
+    }
+    const now = Date.now()
+    window.localStorage.setItem(getLastReadStorageKey(hotelId), String(now))
+    return now
+  } catch {
+    return Date.now()
+  }
 }
 
 export function AdminPortalShell({
@@ -55,59 +79,147 @@ export function AdminPortalShell({
     store.currentUserRole === 'manager' ||
     store.currentUserRole === 'super_admin'
 
-  // Abonnement temps réel aux messages visiteurs pour le badge et le toast + son en bas à droite
+  // Abonnement temps réel aux messages visiteurs (badge compteur sur l'onglet Messages)
   const liveMessages = useQuery(
     api.messages.listHotelMessages,
     hotelId && isConvexConnected ? { hotelId } : 'skip',
   )
   const unreadMessagesCount = liveMessages?.unreadCount ?? 0
-  const seenMessageIdsRef = useRef<Set<string> | null>(null)
+
+  // Flux temps réel unifié des événements importants (réservations, annulations,
+  // arrivées tardives, messages, paiements, statuts, blocages, chambres, sécurité)
+  const liveEventsData = useQuery(
+    api.adminNotifications.listRecentEvents,
+    hotelId && isConvexConnected ? { hotelId, limit: 25 } : 'skip',
+  )
+  const recentEvents = liveEventsData?.events ?? []
+
+  const seenEventIdsRef = useRef<Set<string> | null>(null)
+  const [soundMuted, setSoundMuted] = useState<boolean>(() => isAdminSoundMuted())
+  const [lastReadAt, setLastReadAt] = useState<number>(() =>
+    readStoredLastReadAt(hotelId),
+  )
+
+  useEffect(() => {
+    if (!hotelId) return
+    setLastReadAt(readStoredLastReadAt(hotelId))
+    seenEventIdsRef.current = null
+  }, [hotelId])
 
   useEffect(() => {
     return installAdminAudioUnlock()
   }, [])
 
-  useEffect(() => {
-    if (!liveMessages) return
-    const items = liveMessages.messages
+  const navigateToRouteKey = useCallback(
+    (routeKey: AdminNotificationRouteKey) => {
+      switch (routeKey) {
+        case 'messages':
+          navigate({ to: '/$portalSlug/admin/messages', params: { portalSlug } })
+          break
+        case 'paiements':
+          navigate({ to: '/$portalSlug/admin/paiements', params: { portalSlug } })
+          break
+        case 'planning':
+          navigate({ to: '/$portalSlug/admin/planning', params: { portalSlug } })
+          break
+        case 'chambres':
+          navigate({ to: '/$portalSlug/admin/chambres', params: { portalSlug } })
+          break
+        case 'equipe':
+          navigate({ to: '/$portalSlug/admin/equipe', params: { portalSlug } })
+          break
+        case 'parametres':
+          navigate({
+            to: '/$portalSlug/admin/parametres',
+            params: { portalSlug },
+          })
+          break
+        case 'reservations':
+        default:
+          navigate({
+            to: '/$portalSlug/admin/reservations',
+            params: { portalSlug },
+          })
+          break
+      }
+    },
+    [navigate, portalSlug],
+  )
 
-    // Premier chargement : mémorise l'historique existant sans déclencher de toast/son
-    if (seenMessageIdsRef.current === null) {
-      seenMessageIdsRef.current = new Set(items.map((m) => m.id))
+  useEffect(() => {
+    if (!liveEventsData) return
+    const items = liveEventsData.events
+
+    // Premier chargement : mémorise l'historique existant sans jouer de son ni ouvrir de toast
+    if (seenEventIdsRef.current === null) {
+      seenEventIdsRef.current = new Set(items.map((e) => e.id))
       return
     }
 
-    const newlyArrived = items.filter((m) => !seenMessageIdsRef.current!.has(m.id))
-    for (const m of items) {
-      seenMessageIdsRef.current.add(m.id)
+    const newlyArrived = items.filter((e) => !seenEventIdsRef.current!.has(e.id))
+    for (const evt of items) {
+      seenEventIdsRef.current.add(evt.id)
     }
 
     if (newlyArrived.length === 0) return
 
     void playMessageNotificationSound()
 
-    for (const msg of newlyArrived.slice(0, 3)) {
-      const preview =
-        msg.message.length > 90
-          ? `${msg.message.slice(0, 90).trim()}…`
-          : msg.message
-      toast(`Nouveau message · ${msg.fullName}`, {
-        position: 'bottom-right',
-        duration: 9000,
-        description: `${msg.subject} — ${preview}`,
-        className: 'border-l-4! border-l-[#b45309]!',
-        action: {
-          label: 'Lire',
-          onClick: () => {
-            navigate({
-              to: '/$portalSlug/admin/messages',
-              params: { portalSlug },
-            })
-          },
+    // Affiche du plus ancien au plus récent parmi les nouveaux événements (max 3 simultanés)
+    for (const evt of newlyArrived.slice(0, 3).reverse()) {
+      showAdminNotificationToast({
+        title: evt.title,
+        description: evt.description,
+        timestamp: evt.createdAt,
+        actionLabel: 'Voir',
+        onAction: () => {
+          navigateToRouteKey(evt.routeKey)
         },
       })
     }
-  }, [liveMessages, navigate, portalSlug])
+  }, [liveEventsData, navigateToRouteKey])
+
+  const handleMarkAllRead = () => {
+    const latestTs = Math.max(
+      Date.now(),
+      recentEvents[0]?.createdAt ?? 0,
+    )
+    setLastReadAt(latestTs)
+    if (hotelId && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(
+          getLastReadStorageKey(hotelId),
+          String(latestTs),
+        )
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+
+  const handleToggleSound = () => {
+    const next = !soundMuted
+    setSoundMuted(next)
+    setAdminSoundMuted(next)
+    showAdminNotificationToast({
+      title: next ? 'Son des notifications coupé' : 'Son des notifications activé',
+      description: next
+        ? 'Les notifications restent visibles en bas à droite sans signal sonore.'
+        : 'Chaque nouvel événement important déclenchera le signal sonore.',
+      duration: 4500,
+    })
+  }
+
+  const handleTestNotification = async () => {
+    const played = await playMessageNotificationSound({ force: true })
+    showAdminNotificationToast({
+      title: 'Notification de test',
+      description: played
+        ? 'Les alertes en temps réel et le signal sonore sont actifs.'
+        : 'Vérifiez que le volume du navigateur n’est pas coupé.',
+      duration: 6000,
+    })
+  }
 
   const base = `/${portalSlug}/admin`
 
@@ -223,7 +335,18 @@ export function AdminPortalShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <AdminNotificationsMenu
+              events={recentEvents}
+              lastReadAt={lastReadAt}
+              onMarkAllRead={handleMarkAllRead}
+              onSelectEvent={navigateToRouteKey}
+              onTestNotification={() => {
+                void handleTestNotification()
+              }}
+              onToggleSound={handleToggleSound}
+              soundMuted={soundMuted}
+            />
             <Link
               className="hidden h-9 items-center gap-1.5 border border-white/20 px-3.5 text-[11px] font-medium uppercase tracking-[0.1em] text-stone-200 transition-colors hover:border-white/50 hover:text-white sm:inline-flex"
               to="/"

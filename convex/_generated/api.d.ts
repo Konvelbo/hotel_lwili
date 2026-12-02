@@ -9,11 +9,13 @@
  */
 
 import type * as adminBookings from "../adminBookings.js";
+import type * as adminNotifications from "../adminNotifications.js";
 import type * as bookings from "../bookings.js";
 import type * as crons from "../crons.js";
 import type * as guestPortal from "../guestPortal.js";
 import type * as guests from "../guests.js";
 import type * as invoices from "../invoices.js";
+import type * as lib_adminNotificationFormatter from "../lib/adminNotificationFormatter.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_booking_availability from "../lib/booking/availability.js";
@@ -47,11 +49,13 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   adminBookings: typeof adminBookings;
+  adminNotifications: typeof adminNotifications;
   bookings: typeof bookings;
   crons: typeof crons;
   guestPortal: typeof guestPortal;
   guests: typeof guests;
   invoices: typeof invoices;
+  "lib/adminNotificationFormatter": typeof lib_adminNotificationFormatter;
   "lib/audit": typeof lib_audit;
   "lib/auth": typeof lib_auth;
   "lib/booking/availability": typeof lib_booking_availability;

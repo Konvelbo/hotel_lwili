@@ -160,6 +160,8 @@ export const recordManualPayment = mutation({
       },
     )
 
+    const guest = await ctx.db.get(booking.guestId)
+
     await recordAuditLog(ctx, {
       hotelId: args.hotelId,
       actorUserId: user._id,
@@ -168,6 +170,7 @@ export const recordManualPayment = mutation({
       action: 'record_manual_payment',
       after: {
         bookingCode: booking.bookingCode,
+        guestName: guest?.fullName,
         amountXof: amount,
         method: args.method,
         receiptNumber,
@@ -228,6 +231,8 @@ export const sendPaymentInvoiceByEmail = mutation({
       },
     )
 
+    const booking = await ctx.db.get(payment.bookingId)
+
     await recordAuditLog(ctx, {
       hotelId: args.hotelId,
       actorUserId: user._id,
@@ -235,6 +240,7 @@ export const sendPaymentInvoiceByEmail = mutation({
       entityId: payment._id,
       action: 'send_payment_invoice_email',
       after: {
+        bookingCode: booking?.bookingCode,
         invoiceNumber: payment.invoiceNumber ?? payment.receiptNumber,
         overrideEmail,
       },
@@ -377,6 +383,22 @@ export const confirmOnlinePaymentAndEmitInvoice = internalMutation({
         sendEmail: true,
       },
     )
+
+    const guest = await ctx.db.get(booking.guestId)
+    await recordAuditLog(ctx, {
+      hotelId: hotel._id,
+      entityType: 'payment',
+      entityId: paymentId,
+      action: 'confirm_online_payment',
+      after: {
+        bookingCode: booking.bookingCode,
+        guestName: guest?.fullName,
+        amountXof: amount,
+        method: args.method,
+        provider: args.provider,
+        invoiceNumber,
+      },
+    })
 
     return { paymentId, invoiceNumber, receiptNumber }
   },

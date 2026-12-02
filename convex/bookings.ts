@@ -385,7 +385,16 @@ export const createPublicBooking = mutation({
       entityType: 'booking',
       entityId: bookingId,
       action: 'public_create',
-      after: { bookingCode, roomNumber: chosenRoom.roomNumber, totalXof: quote.totalXof },
+      after: {
+        bookingCode,
+        guestName: cleanFullName,
+        roomTypeName: roomType.nameFr,
+        roomNumber: chosenRoom.roomNumber,
+        checkIn: args.checkIn,
+        checkOut: args.checkOut,
+        nights,
+        totalXof: quote.totalXof,
+      },
     })
 
     return {
@@ -430,7 +439,7 @@ export const expireHoldIfUnpaid = internalMutation({
       entityId: booking._id,
       action: 'auto_expire_hold',
       before: { status: 'pending' },
-      after: { status: 'expired' },
+      after: { status: 'expired', bookingCode: booking.bookingCode },
     })
   },
 })
@@ -546,6 +555,9 @@ export const processOverdueCheckIns = internalMutation({
             before: { status: booking.status },
             after: {
               status: 'no_show',
+              bookingCode: booking.bookingCode,
+              guestName: guest?.fullName ?? 'Voyageur',
+              roomNumber: room?.roomNumber,
               deadlineDateIso: evalState.deadlineDateIso,
               deadlineHour: evalState.deadlineHour,
             },
@@ -599,6 +611,8 @@ export const processOverdueCheckIns = internalMutation({
             entityId: booking._id,
             action: 'no_show_reminder_sent',
             after: {
+              bookingCode: booking.bookingCode,
+              guestName: guest?.fullName ?? 'Voyageur',
               guestEmail: guest?.email ?? null,
               deadlineDateIso: evalState.deadlineDateIso,
               deadlineHour: evalState.deadlineHour,

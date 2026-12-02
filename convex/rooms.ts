@@ -225,7 +225,7 @@ export const updateRoomOperationalStatus = mutation({
       entityId: room._id,
       action: 'update_room_status',
       before: { status: room.status },
-      after: { status: args.status },
+      after: { roomNumber: room.roomNumber, status: args.status },
     })
 
     return { ok: true }
@@ -284,7 +284,12 @@ export const setRoomTypeOccupancy = mutation({
       entityType: 'roomType',
       entityId: roomType._id,
       action: args.occupied ? 'mark_category_occupied' : 'mark_category_free',
-      after: { slug: roomType.slug, updatedCount, status: targetStatus },
+      after: {
+        slug: roomType.slug,
+        nameFr: roomType.nameFr,
+        updatedCount,
+        status: targetStatus,
+      },
     })
 
     return { ok: true, updatedCount }
@@ -324,7 +329,7 @@ export const setRoomTypePublished = mutation({
       entityId: roomType._id,
       action: args.isPublished ? 'publish_room_type' : 'hide_room_type',
       before: { isPublished: roomType.isPublished },
-      after: { isPublished: args.isPublished },
+      after: { nameFr: roomType.nameFr, isPublished: args.isPublished },
     })
 
     return { ok: true }

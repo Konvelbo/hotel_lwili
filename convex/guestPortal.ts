@@ -290,7 +290,14 @@ export const cancelGuestBooking = mutation({
       entityId: booking._id,
       action: 'guest_self_cancel',
       before: { status: booking.status },
-      after: { status: 'cancelled', reason: args.reason },
+      after: {
+        status: 'cancelled',
+        bookingCode: booking.bookingCode,
+        guestName: resolved.guest.fullName,
+        checkIn: booking.checkIn,
+        checkOut: booking.checkOut,
+        reason: args.reason,
+      },
     })
 
     return { ok: true, status: 'cancelled' as const }
@@ -373,7 +380,12 @@ export const confirmGuestLateArrival = mutation({
       entityType: 'booking',
       entityId: booking._id,
       action: 'guest_confirm_late_arrival',
-      after: { lateArrivalNote: cleanNote },
+      after: {
+        bookingCode: booking.bookingCode,
+        guestName: guest.fullName,
+        roomNumber: room?.roomNumber,
+        lateArrivalNote: cleanNote,
+      },
     })
 
     return { ok: true, lateArrivalConfirmedAt: now }
