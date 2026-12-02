@@ -14,6 +14,10 @@ import { Footer } from '#/components/sections/footer'
 import { Button } from '@/components/ui/button'
 import { VitrineCtaLink } from '@/components/common/VitrineCtaLink'
 import {
+  EditorialHeroBackdrop,
+  EditorialTitleWord,
+} from '@/components/common/EditorialHeroBackdrop'
+import {
   LWILI_FAQ,
   LWILI_SERVICES,
 } from '@/components/services/lwili-services-data'
@@ -34,31 +38,35 @@ function ServicesPage() {
       <Navbar isVisible={true} />
 
       <header className="relative overflow-hidden border-b border-stone-800 bg-[#141210] pt-28 pb-14 text-white sm:pt-36 sm:pb-16">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-center bg-repeat opacity-15"
-          style={{
-            backgroundImage: "url('/images/lwili-pattern.webp')",
-            backgroundSize: '260px auto',
-          }}
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#141210]/85 via-[#141210]/90 to-[#141210]"
-        />
+        <EditorialHeroBackdrop />
         <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12">
-          <nav aria-label="Fil d'Ariane" className="mb-3 flex items-center gap-2 font-sans text-xs text-stone-300">
+          <nav
+            aria-label="Fil d'Ariane"
+            className="lwili-ch-slide-r mb-3 flex items-center gap-2 font-sans text-xs text-stone-300"
+            style={{ animationDelay: '80ms' }}
+          >
             <Link className="hover:text-white transition-colors" to="/">
               Accueil
             </Link>
             <span aria-hidden="true" className="text-stone-500">/</span>
             <span className="text-amber-300">Services &amp; FAQ</span>
           </nav>
-          <h1 className="font-serif text-4xl font-normal tracking-[-0.015em] text-white sm:text-5xl lg:text-6xl">
-            Services, FAQ &amp;{' '}
-            <span className="text-amber-300">Conditions</span>
+          <h1 className="font-serif text-4xl font-normal leading-[1.14] tracking-[-0.015em] text-white sm:text-5xl lg:text-6xl">
+            <EditorialTitleWord delayMs={120}>Services,</EditorialTitleWord>{' '}
+            <EditorialTitleWord delayMs={240}>FAQ &amp;</EditorialTitleWord>{' '}
+            <EditorialTitleWord
+              accent
+              delayMs={360}
+              underline
+              underlineDelayMs={560}
+            >
+              Conditions
+            </EditorialTitleWord>
           </h1>
-          <p className="mt-4 max-w-[60ch] text-sm font-normal leading-relaxed text-stone-200 sm:text-base">
+          <p
+            className="lwili-ch-rise mt-5 max-w-[60ch] text-sm font-normal leading-relaxed text-stone-200 sm:text-base"
+            style={{ animationDelay: '420ms' }}
+          >
             Tout ce qu’il faut savoir pour préparer votre séjour à la Résidence
             Hôtel Lwili, au cœur du quartier Dapoya à Ouagadougou.
           </p>

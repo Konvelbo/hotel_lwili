@@ -4,6 +4,10 @@ import { Footer } from '#/components/sections/footer'
 import { HotelCalendar } from '@/components/comp-542'
 import { Button } from '@/components/ui/button'
 import { VitrineCtaLink } from '@/components/common/VitrineCtaLink'
+import {
+  EditorialHeroBackdrop,
+  EditorialTitleWord,
+} from '@/components/common/EditorialHeroBackdrop'
 import { usePublicVitrineConfig } from '@/lib/use-public-vitrine-config'
 import { buildWhatsAppUrl } from '@/lib/whatsapp'
 import { ArrowUpRight, MessageCircle, ShieldCheck } from 'lucide-react'
@@ -23,39 +27,41 @@ function CalendrierPage() {
     <div className="min-h-screen bg-[#faf8f5] font-sans text-[#181513]">
       <Navbar isVisible={true} />
 
-      {/* En-tête éditorial sombre (harmonie avec /chambres & lisibilité Navbar blanche) */}
+      {/* En-tête éditorial sombre (chorégraphie architecturale GPU identique à /chambres) */}
       <header className="relative overflow-hidden border-b border-stone-800 bg-[#141210] pt-28 pb-14 text-white sm:pt-36 sm:pb-16">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-center bg-repeat opacity-15"
-          style={{
-            backgroundImage: "url('/images/lwili-pattern.webp')",
-            backgroundSize: '260px auto',
-          }}
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#141210]/85 via-[#141210]/90 to-[#141210]"
-        />
+        <EditorialHeroBackdrop />
 
         <div className="relative z-10 mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
           <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
             <div className="max-w-3xl">
-              <nav aria-label="Fil d'Ariane" className="mb-3 flex items-center gap-2 font-sans text-xs text-stone-300">
+              <nav
+                aria-label="Fil d'Ariane"
+                className="lwili-ch-slide-r mb-3 flex items-center gap-2 font-sans text-xs text-stone-300"
+                style={{ animationDelay: '80ms' }}
+              >
                 <Link className="hover:text-white transition-colors" to="/">
                   Accueil
                 </Link>
                 <span aria-hidden="true" className="text-stone-500">/</span>
                 <span className="text-amber-300">Calendrier</span>
               </nav>
-              <h1 className="font-serif text-4xl font-normal leading-[1.1] tracking-[-0.015em] text-white sm:text-5xl lg:text-6xl">
-                Calendrier des{' '}
+              <h1 className="font-serif text-4xl font-normal leading-[1.14] tracking-[-0.015em] text-white sm:text-5xl lg:text-6xl">
+                <EditorialTitleWord delayMs={120}>Calendrier</EditorialTitleWord>{' '}
+                <EditorialTitleWord delayMs={240}>des</EditorialTitleWord>{' '}
                 <br className="hidden lg:inline" />
-                <span className="font-normal text-amber-300">
+                <EditorialTitleWord
+                  accent
+                  delayMs={360}
+                  underline
+                  underlineDelayMs={560}
+                >
                   disponibilités
-                </span>
+                </EditorialTitleWord>
               </h1>
-              <p className="mt-4 max-w-lg font-sans text-sm font-normal leading-relaxed text-stone-200 sm:text-[15.5px]">
+              <p
+                className="lwili-ch-rise mt-5 max-w-lg font-sans text-sm font-normal leading-relaxed text-stone-200 sm:text-base"
+                style={{ animationDelay: '420ms' }}
+              >
                 Consultez l’occupation de nos bungalows en terre cuite, suites
                 prestige et chambres Faso Dan Fani. Sélectionnez une date
                 d’arrivée directement sur le calendrier pour réserver au
@@ -64,7 +70,15 @@ function CalendrierPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <div className="rounded-none border border-white/15 bg-white/5 px-4 py-2.5 text-xs text-stone-200">
+              <div
+                className="lwili-ch-shutter-up relative rounded-none border border-white/15 bg-white/5 px-4 py-2.5 text-xs text-stone-200"
+                style={{ animationDelay: '380ms' }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="lwili-ch-search-rule-x pointer-events-none absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-[#fcd34d] via-[#b45309] to-transparent"
+                  style={{ animationDelay: '540ms' }}
+                />
                 <span className="block text-xs uppercase tracking-[0.1em] text-stone-300">
                   Horaires standards
                 </span>
@@ -74,16 +88,33 @@ function CalendrierPage() {
                 </span>
               </div>
               {cta.calendrierHeader.enabled && (
-                <Button asChild variant="terracotta" className="group h-[54px] px-6">
-                  <VitrineCtaLink
-                    href={cta.calendrierHeader.href}
-                    whatsappPhone={hotel.whatsappPhone}
-                    whatsappMessage={cta.floatingWhatsApp.message}
+                <div
+                  className="lwili-ch-shutter-right inline-flex"
+                  style={{ animationDelay: '500ms' }}
+                >
+                  <Button
+                    asChild
+                    variant="terracotta"
+                    className="group relative h-[54px] overflow-hidden rounded-none px-6"
                   >
-                    <span>{cta.calendrierHeader.label}</span>
-                    <ArrowUpRight className="ml-1.5 h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                  </VitrineCtaLink>
-                </Button>
+                    <VitrineCtaLink
+                      href={cta.calendrierHeader.href}
+                      whatsappPhone={hotel.whatsappPhone}
+                      whatsappMessage={cta.floatingWhatsApp.message}
+                      className="inline-flex items-center gap-1.5"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="lwili-ch-cta-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-1/2 bg-gradient-to-r from-transparent via-amber-200/35 to-transparent"
+                        style={{ animationDelay: '1080ms' }}
+                      />
+                      <span className="relative z-10">
+                        {cta.calendrierHeader.label}
+                      </span>
+                      <ArrowUpRight className="relative z-10 h-4 w-4 transition-transform duration-300 ease-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    </VitrineCtaLink>
+                  </Button>
+                </div>
               )}
             </div>
           </div>

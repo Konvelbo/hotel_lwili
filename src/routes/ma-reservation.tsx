@@ -18,6 +18,10 @@ import {
 import { api } from '../../convex/_generated/api'
 import { Navbar } from '../components/navigation/Navbar'
 import { Footer } from '#/components/sections/footer'
+import {
+  EditorialHeroBackdrop,
+  EditorialTitleWord,
+} from '@/components/common/EditorialHeroBackdrop'
 import { Button } from '@/components/ui/button'
 import { formatXof } from '@/lib/booking/pricing'
 import {
@@ -334,22 +338,12 @@ function MaReservationPage() {
       <Navbar isVisible={true} />
 
       <header className="relative overflow-hidden border-b border-stone-800 bg-[#141210] pt-28 pb-12 text-white sm:pt-36 sm:pb-14">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-center bg-repeat opacity-15"
-          style={{
-            backgroundImage: "url('/images/lwili-pattern.webp')",
-            backgroundSize: '260px auto',
-          }}
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#141210]/85 via-[#141210]/90 to-[#141210]"
-        />
+        <EditorialHeroBackdrop />
         <div className="relative z-10 mx-auto max-w-4xl px-4 sm:px-8">
           <nav
             aria-label="Fil d'Ariane"
-            className="mb-3 flex items-center gap-2 font-sans text-xs text-stone-300"
+            className="lwili-ch-slide-r mb-3 flex items-center gap-2 font-sans text-xs text-stone-300"
+            style={{ animationDelay: '80ms' }}
           >
             <Link className="transition-colors hover:text-white" to="/">
               Accueil
@@ -359,10 +353,21 @@ function MaReservationPage() {
             </span>
             <span className="text-amber-300">Ma réservation</span>
           </nav>
-          <h1 className="font-serif text-4xl font-normal text-white sm:text-5xl">
-            Ma <span className="text-amber-300">réservation</span>
+          <h1 className="font-serif text-4xl font-normal leading-[1.14] text-white sm:text-5xl">
+            <EditorialTitleWord delayMs={120}>Ma</EditorialTitleWord>{' '}
+            <EditorialTitleWord
+              accent
+              delayMs={240}
+              underline
+              underlineDelayMs={460}
+            >
+              réservation
+            </EditorialTitleWord>
           </h1>
-          <p className="mt-3 max-w-lg text-sm font-normal leading-relaxed text-stone-200">
+          <p
+            className="lwili-ch-rise mt-4 max-w-lg text-sm font-normal leading-relaxed text-stone-200"
+            style={{ animationDelay: '380ms' }}
+          >
             Suivi sans compte avec votre code de réservation : retrouvez le
             statut de votre séjour, votre solde restant ou annulez selon nos
             conditions.

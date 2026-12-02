@@ -589,6 +589,35 @@ body {
   animation: lwili-chambres-icon-pop 640ms cubic-bezier(0.34, 1.45, 0.64, 1) both;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .lwili-ch-pattern-in {
+    animation: none;
+    opacity: 0.16;
+  }
+  .lwili-ch-sunbeam-in {
+    animation: none;
+    opacity: 0.7;
+  }
+  .lwili-ch-rule-x,
+  .lwili-ch-search-rule-x,
+  .lwili-ch-slide-r,
+  .lwili-ch-word-up,
+  .lwili-ch-rise,
+  .lwili-ch-shutter-up,
+  .lwili-ch-shutter-right,
+  .lwili-ch-shutter-down,
+  .lwili-ch-icon-pop {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    clip-path: none;
+  }
+  .lwili-ch-cta-sheen {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 /* ==========================================================================
    OSMO PARALLAX SCROLLING COMPONENT STYLES
    ========================================================================== */

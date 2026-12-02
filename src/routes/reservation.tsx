@@ -4,6 +4,10 @@ import { useMutation } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import { Navbar } from '../components/navigation/Navbar'
 import { Footer } from '#/components/sections/footer'
+import {
+  EditorialHeroBackdrop,
+  EditorialTitleWord,
+} from '@/components/common/EditorialHeroBackdrop'
 import { FunnelStepIndicator } from '@/components/booking/funnel/FunnelStepIndicator'
 import { Step1StayAndRoom } from '@/components/booking/funnel/Step1StayAndRoom'
 import { Step2GuestAndPayment } from '@/components/booking/funnel/Step2GuestAndPayment'
@@ -433,24 +437,14 @@ function ReservationPage() {
     <div className="min-h-screen bg-[#faf8f5] font-sans text-[#181513]">
       <Navbar isVisible={true} />
 
-      {/* En-tête sombre éditorial */}
+      {/* En-tête sombre éditorial (chorégraphie architecturale GPU identique à /chambres) */}
       <header className="relative overflow-hidden border-b border-stone-800 bg-[#141210] pt-28 pb-12 text-white sm:pt-36 sm:pb-14">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-center bg-repeat opacity-15"
-          style={{
-            backgroundImage: "url('/images/lwili-pattern.webp')",
-            backgroundSize: '260px auto',
-          }}
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#141210]/85 via-[#141210]/90 to-[#141210]"
-        />
+        <EditorialHeroBackdrop />
         <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12">
           <nav
             aria-label="Fil d'Ariane"
-            className="mb-3 flex items-center gap-2 font-sans text-xs text-stone-300"
+            className="lwili-ch-slide-r mb-3 flex items-center gap-2 font-sans text-xs text-stone-300"
+            style={{ animationDelay: '80ms' }}
           >
             <Link className="transition-colors hover:text-white" to="/">
               Accueil
@@ -466,11 +460,37 @@ function ReservationPage() {
             </span>
             <span className="text-[#fcd34d]">Réservation directe</span>
           </nav>
-          <h1 className="font-serif text-4xl font-normal tracking-[-0.015em] text-white text-balance sm:text-5xl">
-            Finalisez votre{' '}
-            <span className="text-[#fcd34d]">séjour à Ouagadougou</span>
+          <h1 className="font-serif text-4xl font-normal leading-[1.14] tracking-[-0.015em] text-white text-balance sm:text-5xl">
+            <EditorialTitleWord delayMs={120}>Finalisez</EditorialTitleWord>{' '}
+            <EditorialTitleWord delayMs={220}>votre</EditorialTitleWord>{' '}
+            <EditorialTitleWord
+              accent
+              className="text-[#fcd34d]"
+              delayMs={320}
+            >
+              séjour
+            </EditorialTitleWord>{' '}
+            <EditorialTitleWord
+              accent
+              className="text-[#fcd34d]"
+              delayMs={390}
+            >
+              à
+            </EditorialTitleWord>{' '}
+            <EditorialTitleWord
+              accent
+              className="text-[#fcd34d]"
+              delayMs={460}
+              underline
+              underlineDelayMs={640}
+            >
+              Ouagadougou
+            </EditorialTitleWord>
           </h1>
-          <p className="mt-3 max-w-[60ch] text-sm font-normal leading-relaxed text-stone-200 sm:text-base">
+          <p
+            className="lwili-ch-rise mt-4 max-w-[60ch] text-sm font-normal leading-relaxed text-stone-200 sm:text-base"
+            style={{ animationDelay: '480ms' }}
+          >
             Réservation directe sans compte ni commission (0 %). Disponibilité
             vérifiée en direct, tarification transparente en FCFA (XOF) et
             confirmation instantanée avec code de suivi.
