@@ -6,10 +6,10 @@ import {
   barY,
   d3Curve,
   defineChart,
-  group,
   lineY,
 } from '@tanstack/charts'
 import { crosshair } from '@tanstack/charts/crosshair'
+import { decorative } from '@tanstack/charts/mark/decorative'
 import { Chart } from '@tanstack/charts/react/tooltip'
 import { scaleBand } from '@tanstack/charts/scales/band'
 import { scaleLinear } from '@tanstack/charts/scales/linear'
@@ -36,6 +36,8 @@ interface AdminRevenueChartCardProps {
   todayIso: string
 }
 
+type RevenueMetric = 'booked' | 'collected'
+
 const GRANULARITY_OPTIONS: readonly {
   value: RevenueGranularity
   label: string
@@ -48,56 +50,53 @@ const GRANULARITY_OPTIONS: readonly {
 
 const CHART_SURFACE_STYLE: CSSProperties = {
   color: '#181513',
-  ['--ts-chart-tooltip-background' as string]: '#ffffff',
-  ['--ts-chart-tooltip-color' as string]: '#181513',
-  ['--ts-chart-tooltip-border' as string]: '1px solid #181513',
-  ['--ts-chart-tooltip-border-radius' as string]: '0px',
-  ['--ts-chart-tooltip-shadow' as string]:
-    '0 14px 28px -10px rgba(24, 21, 19, 0.18)',
-  ['--ts-chart-tooltip-padding' as string]: '12px 14px',
-  ['--ts-chart-tooltip-font' as string]:
-    "12px/1.45 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-  ['--ts-chart-tooltip-max-width' as string]: '280px',
 }
 
-interface GroupedRevenueBarRow {
-  barKey: string
-  label: string
-  series: 'Réservé' | 'Encaissé'
-  amountXof: number
-  point: RevenuePoint
-}
-
-function renderRevenueTooltip(datum: RevenuePoint) {
+function renderRevenueTooltip(
+  datum: RevenuePoint,
+  activeMetric: RevenueMetric,
+) {
   const remaining = Math.max(0, datum.bookedXof - datum.collectedXof)
   return (
-    <div className="min-w-[215px] space-y-2 text-xs text-[#181513]">
-      <p className="border-b border-stone-200 pb-1.5 font-semibold text-[#181513]">
+    <div className="w-[258px] border border-stone-700 bg-[#141210] px-4 py-3 font-sans text-xs text-white shadow-[0_18px_36px_-10px_rgba(20,18,16,0.45)]">
+      <p className="border-b border-white/15 pb-2 font-semibold tracking-[0.01em] text-[#faf8f5]">
         {datum.fullLabel}
       </p>
-      <div className="space-y-1.5 tabular-nums">
-        <div className="flex items-center justify-between gap-4">
-          <span className="inline-flex items-center gap-1.5 text-[#57534e]">
-            <span className="h-2 w-2 bg-[#b45309]" />
+      <div className="mt-2.5 space-y-1.5 tabular-nums">
+        <div
+          className={
+            activeMetric === 'booked'
+              ? 'flex items-center justify-between gap-3 bg-white/[0.07] px-2 py-1.5'
+              : 'flex items-center justify-between gap-3 px-2 py-1'
+          }
+        >
+          <span className="inline-flex items-center gap-2 text-stone-300">
+            <span className="h-2.5 w-2.5 shrink-0 bg-[#d97706]" />
             <span>Réservé ({datum.bookingsCount})</span>
           </span>
-          <strong className="font-semibold text-[#181513]">
+          <strong className="whitespace-nowrap font-semibold text-white">
             {formatXof(datum.bookedXof)}
           </strong>
         </div>
-        <div className="flex items-center justify-between gap-4">
-          <span className="inline-flex items-center gap-1.5 text-[#57534e]">
-            <span className="h-2 w-2 bg-[#047857]" />
+        <div
+          className={
+            activeMetric === 'collected'
+              ? 'flex items-center justify-between gap-3 bg-white/[0.07] px-2 py-1.5'
+              : 'flex items-center justify-between gap-3 px-2 py-1'
+          }
+        >
+          <span className="inline-flex items-center gap-2 text-stone-300">
+            <span className="h-2.5 w-2.5 shrink-0 bg-[#34d399]" />
             <span>Encaissé ({datum.paymentsCount})</span>
           </span>
-          <strong className="font-semibold text-[#047857]">
+          <strong className="whitespace-nowrap font-semibold text-[#6ee7b7]">
             {formatXof(datum.collectedXof)}
           </strong>
         </div>
         {remaining > 0 && (
-          <div className="flex items-center justify-between gap-4 border-t border-stone-200 pt-1.5 text-[11px] text-[#57534e]">
+          <div className="flex items-center justify-between gap-3 border-t border-white/15 px-2 pt-2 text-[11px] text-stone-300">
             <span>Solde à encaisser</span>
-            <span className="font-medium text-[#92400e]">
+            <span className="whitespace-nowrap font-semibold text-[#fcd34d]">
               {formatXof(remaining)}
             </span>
           </div>
@@ -124,6 +123,7 @@ export function AdminRevenueChartCard({
 }: AdminRevenueChartCardProps) {
   const [granularity, setGranularity] = useState<RevenueGranularity>('month')
   const [chartMode, setChartMode] = useState<'area' | 'bar'>('area')
+  const [activeMetric, setActiveMetric] = useState<RevenueMetric>('booked')
   const [focusedPoint, setFocusedPoint] = useState<RevenuePoint | null>(null)
 
   const series = useMemo(
@@ -136,66 +136,60 @@ export function AdminRevenueChartCard({
     [series.points],
   )
 
-  const groupedBarRows = useMemo<GroupedRevenueBarRow[]>(() => {
-    const rows: GroupedRevenueBarRow[] = []
-    for (const pt of series.points) {
-      rows.push({
-        barKey: `${pt.key}-booked`,
-        label: pt.label,
-        series: 'Réservé',
-        amountXof: pt.bookedXof,
-        point: pt,
-      })
-      rows.push({
-        barKey: `${pt.key}-collected`,
-        label: pt.label,
-        series: 'Encaissé',
-        amountXof: pt.collectedXof,
-        point: pt,
-      })
-    }
-    return rows
-  }, [series.points])
+  const activeColor = activeMetric === 'booked' ? '#b45309' : '#047857'
+  const secondaryColor = activeMetric === 'booked' ? '#047857' : '#b45309'
+  const activeField: 'bookedXof' | 'collectedXof' =
+    activeMetric === 'booked' ? 'bookedXof' : 'collectedXof'
+  const secondaryField: 'bookedXof' | 'collectedXof' =
+    activeMetric === 'booked' ? 'collectedXof' : 'bookedXof'
 
   const areaChartDefinition = useMemo(() => {
     const smoothCurve = d3Curve(curveMonotoneX)
     const domainLabels = series.points.map((p) => p.label)
+    const gradientId =
+      activeMetric === 'booked'
+        ? 'lwili-revenue-terracotta'
+        : 'lwili-revenue-emerald'
+
     return defineChart({
       marks: [
-        areaY(series.points, {
-          id: 'booked-area',
-          x: 'label',
-          y: 'bookedXof',
-          fill: 'url(#lwili-revenue-terracotta)',
-          fillOpacity: 1,
-          curve: smoothCurve,
-        }),
+        decorative(
+          areaY(series.points, {
+            id: 'primary-revenue-area',
+            x: 'label',
+            y: activeField,
+            fill: `url(#${gradientId})`,
+            fillOpacity: 1,
+            curve: smoothCurve,
+          }),
+        ),
+        decorative(
+          lineY(series.points, {
+            id: 'secondary-revenue-line',
+            x: 'label',
+            y: secondaryField,
+            stroke: secondaryColor,
+            strokeWidth: 1.5,
+            strokeOpacity: 0.5,
+            strokeDasharray: '4 4',
+            lineCap: 'butt',
+            curve: smoothCurve,
+          }),
+        ),
         lineY(series.points, {
-          id: 'booked-line',
+          id: 'primary-revenue-line',
           x: 'label',
-          y: 'bookedXof',
+          y: activeField,
           key: 'key',
-          stroke: '#b45309',
+          stroke: activeColor,
           strokeWidth: 2.25,
-          lineCap: 'butt',
-          points: true,
-          curve: smoothCurve,
-        }),
-        lineY(series.points, {
-          id: 'collected-line',
-          x: 'label',
-          y: 'collectedXof',
-          key: (row) => `${row.key}-collected`,
-          stroke: '#047857',
-          strokeWidth: 2,
-          strokeDasharray: '5 3',
           lineCap: 'butt',
           points: true,
           curve: smoothCurve,
         }),
         crosshair({
           x: {
-            stroke: '#b45309',
+            stroke: activeColor,
             strokeOpacity: 0.45,
             strokeWidth: 1,
             strokeDasharray: '3 3',
@@ -205,12 +199,15 @@ export function AdminRevenueChartCard({
       ],
       scales: {
         x: {
-          scale: () => scalePoint<string>().domain(domainLabels).padding(0.24),
+          scale: scalePoint<string>().domain(domainLabels).padding(0.28),
+          axis: {
+            line: { stroke: '#d6d3d1', strokeWidth: 1 },
+          },
         },
         y: {
-          scale: () => scaleLinear().domain([0, upperBound]),
+          scale: scaleLinear().domain([0, upperBound]),
           nice: true,
-          grid: true,
+          grid: { stroke: '#e7e5e4', strokeWidth: 1 },
           axis: {
             ticks: {
               count: 4,
@@ -221,66 +218,109 @@ export function AdminRevenueChartCard({
       },
       gradients: [
         {
-          id: 'lwili-revenue-terracotta',
+          id: gradientId,
           x1: 0,
           y1: 0,
           x2: 0,
           y2: 1,
           stops: [
-            { offset: 0, color: '#b45309', opacity: 0.24 },
-            { offset: 1, color: '#b45309', opacity: 0.02 },
+            { offset: 0, color: activeColor, opacity: 0.24 },
+            { offset: 1, color: activeColor, opacity: 0.02 },
           ],
         },
       ],
+      margin: { top: 14 },
       clip: true,
       theme: {
         foreground: '#181513',
         muted: '#57534e',
-        grid: '#d6d3d1',
+        grid: '#e7e5e4',
         background: 'transparent',
-        palette: ['#b45309', '#047857'],
+        palette: [activeColor, secondaryColor],
       },
-      focus: 'group-x',
+      focus: 'nearest-x',
+      focusRing: {
+        radius: 5,
+        fill: '#ffffff',
+        stroke: activeColor,
+        strokeWidth: 2.5,
+      },
       maxFocusDistance: Number.POSITIVE_INFINITY,
       svgAnimation: true,
-      tooltip: { use: tooltip },
+      tooltip: {
+        use: tooltip,
+        placement: ['right', 'left'],
+        offset: 18,
+        anchor: (points, { plot }) => {
+          const primary = points[0]
+          if (!primary) return null
+          const minY = plot.y + 76
+          const maxY = Math.max(minY, plot.y + plot.height - 76)
+          return {
+            x: primary.x,
+            y: Math.max(minY, Math.min(primary.y, maxY)),
+          }
+        },
+      },
     })
-  }, [series.points, upperBound])
+  }, [
+    activeColor,
+    activeField,
+    activeMetric,
+    secondaryColor,
+    secondaryField,
+    series.points,
+    upperBound,
+  ])
 
   const barChartDefinition = useMemo(() => {
     const domainLabels = series.points.map((p) => p.label)
+    const maxThickness = granularity === 'year' ? 52 : 36
+
     return defineChart({
       marks: [
-        barY(groupedBarRows, {
-          id: 'revenue-bars',
-          x: 'label',
-          y: 'amountXof',
-          z: 'series',
-          key: 'barKey',
-          layout: group({ padding: 0.14 }),
-          fill: (row) => (row.series === 'Réservé' ? '#b45309' : '#047857'),
-          radius: 0,
-          maxThickness: 22,
-        }),
         crosshair({
           x: {
             band: {
-              fill: '#b45309',
-              fillOpacity: 0.07,
+              fill: '#181513',
+              fillOpacity: 0.045,
               radius: 0,
             },
           },
           y: false,
         }),
+        barY(series.points, {
+          id: 'revenue-bars',
+          x: 'label',
+          y: activeField,
+          key: 'key',
+          fill: activeColor,
+          fillOpacity: 0.9,
+          radius: 0,
+          maxThickness,
+          states: [
+            {
+              when: { focus: 'primary' },
+              style: { fillOpacity: 1 },
+            },
+            {
+              when: { focus: 'unmatched' },
+              style: { fillOpacity: 0.45 },
+            },
+          ],
+        }),
       ],
       scales: {
         x: {
-          scale: () => scaleBand<string>().domain(domainLabels).padding(0.26),
+          scale: scaleBand<string>().domain(domainLabels).padding(0.32),
+          axis: {
+            line: { stroke: '#d6d3d1', strokeWidth: 1 },
+          },
         },
         y: {
-          scale: () => scaleLinear().domain([0, upperBound]),
+          scale: scaleLinear().domain([0, upperBound]),
           nice: true,
-          grid: true,
+          grid: { stroke: '#e7e5e4', strokeWidth: 1 },
           axis: {
             ticks: {
               count: 4,
@@ -289,19 +329,35 @@ export function AdminRevenueChartCard({
           },
         },
       },
+      margin: { top: 14 },
       theme: {
         foreground: '#181513',
         muted: '#57534e',
-        grid: '#d6d3d1',
+        grid: '#e7e5e4',
         background: 'transparent',
-        palette: ['#b45309', '#047857'],
+        palette: [activeColor],
       },
-      focus: 'group-x',
+      focus: 'nearest-x',
+      focusRing: false,
       maxFocusDistance: Number.POSITIVE_INFINITY,
       svgAnimation: true,
-      tooltip: { use: tooltip },
+      tooltip: {
+        use: tooltip,
+        placement: ['right', 'left'],
+        offset: Math.round(maxThickness / 2) + 12,
+        anchor: (points, { plot }) => {
+          const primary = points[0]
+          if (!primary) return null
+          const minY = plot.y + 76
+          const maxY = Math.max(minY, plot.y + plot.height - 76)
+          return {
+            x: primary.x,
+            y: Math.max(minY, Math.min(primary.y + 28, maxY)),
+          }
+        },
+      },
     })
-  }, [groupedBarRows, series.points, upperBound])
+  }, [activeColor, activeField, granularity, series.points, upperBound])
 
   const displayedBookedXof = focusedPoint
     ? focusedPoint.bookedXof
@@ -403,10 +459,19 @@ export function AdminRevenueChartCard({
         </div>
       </div>
 
-      {/* Bandeau métriques animées (@number-flow/react) — séparation tonale 1px sans cartes imbriquées */}
+      {/* Bandeau métriques interactives (@number-flow/react) — cliquez Réservé / Encaissé pour basculer la série */}
       <NumberFlowGroup>
-        <div className="grid grid-cols-1 divide-y divide-stone-200 border-y border-stone-200 bg-[#fbf9f6] md:grid-cols-3 md:divide-x md:divide-y-0">
-          <div className="px-5 py-4 sm:px-6">
+        <div className="grid grid-cols-1 divide-y divide-stone-200 border-y border-stone-200 bg-[#faf8f5] md:grid-cols-3 md:divide-x md:divide-y-0">
+          <button
+            aria-pressed={activeMetric === 'booked'}
+            className={
+              activeMetric === 'booked'
+                ? 'cursor-pointer bg-white px-5 py-4 text-left shadow-[inset_0_-3px_0_0_#b45309] transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#b45309] sm:px-6'
+                : 'cursor-pointer bg-[#faf8f5] px-5 py-4 text-left transition-colors hover:bg-white/80 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#b45309] sm:px-6'
+            }
+            onClick={() => setActiveMetric('booked')}
+            type="button"
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                 <span className="h-2.5 w-2.5 shrink-0 bg-[#b45309]" />
@@ -414,7 +479,7 @@ export function AdminRevenueChartCard({
                   {focusedPoint ? 'Réservé (sélection)' : 'Revenus réservés'}
                 </span>
               </span>
-              {!focusedPoint && series.deltaBookedPct !== null && (
+              {!focusedPoint && series.deltaBookedPct !== null ? (
                 <span
                   className={
                     series.deltaBookedPct >= 0
@@ -432,7 +497,11 @@ export function AdminRevenueChartCard({
                     {series.deltaBookedPct} %
                   </span>
                 </span>
-              )}
+              ) : activeMetric === 'booked' ? (
+                <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#b45309]">
+                  Affiché
+                </span>
+              ) : null}
             </div>
             <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#181513]">
               <NumberFlow
@@ -446,9 +515,18 @@ export function AdminRevenueChartCard({
                 ? `${focusedPoint.bookingsCount} réservation${focusedPoint.bookingsCount > 1 ? 's' : ''}`
                 : `${series.totalBookingsCount} réservation${series.totalBookingsCount > 1 ? 's' : ''} sur la période`}
             </p>
-          </div>
+          </button>
 
-          <div className="px-5 py-4 sm:px-6">
+          <button
+            aria-pressed={activeMetric === 'collected'}
+            className={
+              activeMetric === 'collected'
+                ? 'cursor-pointer bg-white px-5 py-4 text-left shadow-[inset_0_-3px_0_0_#047857] transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#047857] sm:px-6'
+                : 'cursor-pointer bg-[#faf8f5] px-5 py-4 text-left transition-colors hover:bg-white/80 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#047857] sm:px-6'
+            }
+            onClick={() => setActiveMetric('collected')}
+            type="button"
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                 <span className="h-2.5 w-2.5 shrink-0 bg-[#047857]" />
@@ -472,9 +550,9 @@ export function AdminRevenueChartCard({
                 ? `${focusedPoint.paymentsCount} paiement${focusedPoint.paymentsCount > 1 ? 's' : ''} validé${focusedPoint.paymentsCount > 1 ? 's' : ''}`
                 : `${series.totalPaymentsCount} paiement${series.totalPaymentsCount > 1 ? 's' : ''} confirmé${series.totalPaymentsCount > 1 ? 's' : ''}`}
             </p>
-          </div>
+          </button>
 
-          <div className="px-5 py-4 sm:px-6">
+          <div className="bg-[#fbf9f6] px-5 py-4 sm:px-6">
             <span className="block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
               {series.currentBucketLabel}
             </span>
@@ -496,13 +574,13 @@ export function AdminRevenueChartCard({
       </NumberFlowGroup>
 
       {/* Surface graphique interactive (@tanstack/charts) */}
-      <div className="px-3 pt-5 pb-4 sm:px-6" style={CHART_SURFACE_STYLE}>
+      <div className="px-3 pt-4 pb-4 sm:px-6" style={CHART_SURFACE_STYLE}>
         {chartMode === 'area' ? (
           <Chart
             ariaLabel={`Graphique en courbe des revenus par ${GRANULARITY_OPTIONS.find((g) => g.value === granularity)?.label.toLowerCase() ?? 'période'}`}
             definition={areaChartDefinition}
-            height={290}
-            idPrefix={`lwili-revenue-area-${granularity}`}
+            height={305}
+            idPrefix={`lwili-revenue-area-${granularity}-${activeMetric}`}
             initialWidth={760}
             onFocusChange={(point) => {
               setFocusedPoint(point ? point.datum : null)
@@ -510,45 +588,65 @@ export function AdminRevenueChartCard({
             renderTooltipBody={({ primaryPoint, points }) => {
               const activePoint = primaryPoint ?? points[0]
               if (!activePoint) return null
-              return renderRevenueTooltip(activePoint.datum)
+              return renderRevenueTooltip(activePoint.datum, activeMetric)
             }}
           />
         ) : (
           <Chart
             ariaLabel={`Graphique en barres des revenus par ${GRANULARITY_OPTIONS.find((g) => g.value === granularity)?.label.toLowerCase() ?? 'période'}`}
             definition={barChartDefinition}
-            height={290}
+            height={305}
             idPrefix={`lwili-revenue-bar-${granularity}`}
             initialWidth={760}
             onFocusChange={(point) => {
-              setFocusedPoint(point ? point.datum.point : null)
+              setFocusedPoint(point ? point.datum : null)
             }}
             renderTooltipBody={({ primaryPoint, points }) => {
               const activePoint = primaryPoint ?? points[0]
               if (!activePoint) return null
-              return renderRevenueTooltip(activePoint.datum.point)
+              return renderRevenueTooltip(activePoint.datum, activeMetric)
             }}
           />
         )}
       </div>
 
-      {/* Légende & indication état vide */}
+      {/* Légende & indication interactive */}
       <div className="flex flex-col justify-between gap-2 border-t border-stone-200 bg-[#faf8f5] px-5 py-3 text-xs text-[#57534e] sm:flex-row sm:items-center sm:px-6">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
-          <span className="inline-flex items-center gap-2">
+          <button
+            className={
+              activeMetric === 'booked'
+                ? 'inline-flex cursor-pointer items-center gap-2 font-medium text-[#181513]'
+                : 'inline-flex cursor-pointer items-center gap-2 text-[#57534e] transition-colors hover:text-[#181513]'
+            }
+            onClick={() => setActiveMetric('booked')}
+            type="button"
+          >
             <span className="h-2.5 w-2.5 bg-[#b45309]" />
             <span>Revenus réservés (confirmés &amp; séjours)</span>
-          </span>
-          <span className="inline-flex items-center gap-2">
+          </button>
+          <button
+            className={
+              activeMetric === 'collected'
+                ? 'inline-flex cursor-pointer items-center gap-2 font-medium text-[#181513]'
+                : 'inline-flex cursor-pointer items-center gap-2 text-[#57534e] transition-colors hover:text-[#181513]'
+            }
+            onClick={() => setActiveMetric('collected')}
+            type="button"
+          >
             <span className="h-2.5 w-2.5 bg-[#047857]" />
             <span>Revenus encaissés (caisse &amp; en ligne)</span>
-          </span>
+          </button>
         </div>
-        {!hasAnyRevenue && (
+        {!hasAnyRevenue ? (
           <span>
             Aucun revenu enregistré sur cette période — les chiffres
             s’actualisent en direct dès qu’une réservation ou un paiement est
             validé.
+          </span>
+        ) : (
+          <span className="text-[11px] text-[#57534e]">
+            Cliquez sur Réservé ou Encaissé pour basculer la série
           </span>
         )}
       </div>
