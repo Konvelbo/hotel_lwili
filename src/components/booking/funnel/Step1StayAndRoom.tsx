@@ -404,15 +404,47 @@ export function Step1StayAndRoom({
           className="space-y-4 border-t border-stone-200 pt-7"
           ref={calendarPopoverRef}
         >
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <h3 className="font-serif text-xl font-normal text-[#181513]">
               Dates &amp; voyageurs
             </h3>
-            <span className="text-xs font-medium text-[#57534e] tabular-nums">
-              {nightsCount > 0
-                ? `${formatShortFrenchDate(state.checkIn)} – ${formatShortFrenchDate(state.checkOut)} · ${nightsCount} nuit${nightsCount > 1 ? 's' : ''} · ${totalGuests} voyageur${totalGuests > 1 ? 's' : ''}`
-                : 'Sélectionnez au moins 1 nuit'}
-            </span>
+            {nightsCount > 0 ? (
+              <div
+                aria-live="polite"
+                className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-none border border-[#141210] bg-[#141210] px-4 py-2 text-xs text-white tabular-nums sm:text-sm"
+                data-funnel-stay-summary="true"
+              >
+                <CalendarDays
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-[#fcd34d]"
+                />
+                <span className="font-medium text-white">
+                  {formatShortFrenchDate(state.checkIn)} –{' '}
+                  {formatShortFrenchDate(state.checkOut)}
+                </span>
+                <span aria-hidden="true" className="text-stone-500">
+                  ·
+                </span>
+                <span className="font-semibold text-[#fcd34d]">
+                  {nightsCount} nuit{nightsCount > 1 ? 's' : ''}
+                </span>
+                <span aria-hidden="true" className="text-stone-500">
+                  ·
+                </span>
+                <span className="font-medium text-stone-100">
+                  {totalGuests} voyageur{totalGuests > 1 ? 's' : ''}
+                </span>
+              </div>
+            ) : (
+              <div
+                aria-live="polite"
+                className="inline-flex items-center gap-2 rounded-none border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-[#9f1239]"
+                data-funnel-stay-summary="true"
+              >
+                <AlertCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                <span>Sélectionnez au moins 1 nuit</span>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
