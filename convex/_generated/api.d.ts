@@ -19,6 +19,7 @@ import type * as lib_auth from "../lib/auth.js";
 import type * as lib_booking_availability from "../lib/booking/availability.js";
 import type * as lib_booking_bookingCode from "../lib/booking/bookingCode.js";
 import type * as lib_booking_dates from "../lib/booking/dates.js";
+import type * as lib_booking_noShowPolicy from "../lib/booking/noShowPolicy.js";
 import type * as lib_booking_pricing from "../lib/booking/pricing.js";
 import type * as lib_booking_statusMachine from "../lib/booking/statusMachine.js";
 import type * as lib_invoice_buildDgiInvoicePdf from "../lib/invoice/buildDgiInvoicePdf.js";
@@ -55,6 +56,7 @@ declare const fullApi: ApiFromModules<{
   "lib/booking/availability": typeof lib_booking_availability;
   "lib/booking/bookingCode": typeof lib_booking_bookingCode;
   "lib/booking/dates": typeof lib_booking_dates;
+  "lib/booking/noShowPolicy": typeof lib_booking_noShowPolicy;
   "lib/booking/pricing": typeof lib_booking_pricing;
   "lib/booking/statusMachine": typeof lib_booking_statusMachine;
   "lib/invoice/buildDgiInvoicePdf": typeof lib_invoice_buildDgiInvoicePdf;

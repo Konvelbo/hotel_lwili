@@ -8,6 +8,7 @@ import {
 } from './lib/auth'
 import { recordAuditLog } from './lib/audit'
 import { generateAdminPortalSlug } from './lib/booking/bookingCode'
+import { resolveNoShowPolicy } from './lib/booking/noShowPolicy'
 import { resolveActivePortalRecipients } from './team'
 
 /**
@@ -317,6 +318,13 @@ export const getAdminPortalSnapshot = query({
           totalXof: b.totalXof,
           amountPaidXof: b.amountPaidXof,
           internalNotes: b.internalNotes || b.specialRequests || '',
+          noShowReminderSentAt: b.noShowReminderSentAt,
+          noShowReminderError: b.noShowReminderError,
+          lateArrivalConfirmedAt: b.lateArrivalConfirmedAt,
+          lateArrivalNote: b.lateArrivalNote,
+          lateArrivalConfirmedBy: b.lateArrivalConfirmedBy,
+          noShowMarkedAt: b.noShowMarkedAt,
+          noShowAutoProcessed: b.noShowAutoProcessed,
           createdAt: b.createdAt,
         }
       })
@@ -409,6 +417,8 @@ export const getAdminPortalSnapshot = query({
       }
     })
 
+    const noShowPolicy = resolveNoShowPolicy(hotel)
+
     return {
       hotelId: hotel._id,
       currentUserRole: role,
@@ -423,6 +433,11 @@ export const getAdminPortalSnapshot = query({
       lateCancelPenaltyPct: hotel.lateCancelPenaltyPct,
       depositPercent: hotel.depositPercent,
       touristTaxPerNightXof: hotel.touristTaxPerNightXof,
+      autoCancelNoShowEnabled: noShowPolicy.autoCancelNoShowEnabled,
+      noShowGraceDays: noShowPolicy.noShowGraceDays,
+      noShowReminderHour: noShowPolicy.noShowReminderHour,
+      noShowCutoffHour: noShowPolicy.noShowCutoffHour,
+      autoCancelPaidBookings: noShowPolicy.autoCancelPaidBookings,
       adminPortalSlug: hotel.adminPortalSlug,
       roomTypes: roomTypes.map((rt) => {
         const baseRate = baseRateByTypeId.get(rt._id)
@@ -471,6 +486,11 @@ export const updateHotelSettings = mutation({
     lateCancelPenaltyPct: v.optional(v.number()),
     depositPercent: v.optional(v.number()),
     touristTaxPerNightXof: v.optional(v.number()),
+    autoCancelNoShowEnabled: v.optional(v.boolean()),
+    noShowGraceDays: v.optional(v.number()),
+    noShowReminderHour: v.optional(v.number()),
+    noShowCutoffHour: v.optional(v.number()),
+    autoCancelPaidBookings: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const { user } = await requireHotelRole(ctx, args.hotelId, [
@@ -494,6 +514,28 @@ export const updateHotelSettings = mutation({
       patch.depositPercent = Math.min(100, Math.max(0, Math.round(args.depositPercent)))
     if (args.touristTaxPerNightXof !== undefined)
       patch.touristTaxPerNightXof = Math.max(0, Math.round(args.touristTaxPerNightXof))
+    if (
+      args.autoCancelNoShowEnabled !== undefined ||
+      args.noShowGraceDays !== undefined ||
+      args.noShowReminderHour !== undefined ||
+      args.noShowCutoffHour !== undefined ||
+      args.autoCancelPaidBookings !== undefined
+    ) {
+      const normalizedNoShow = resolveNoShowPolicy({
+        autoCancelNoShowEnabled:
+          args.autoCancelNoShowEnabled ?? hotel.autoCancelNoShowEnabled,
+        noShowGraceDays: args.noShowGraceDays ?? hotel.noShowGraceDays,
+        noShowReminderHour: args.noShowReminderHour ?? hotel.noShowReminderHour,
+        noShowCutoffHour: args.noShowCutoffHour ?? hotel.noShowCutoffHour,
+        autoCancelPaidBookings:
+          args.autoCancelPaidBookings ?? hotel.autoCancelPaidBookings,
+      })
+      patch.autoCancelNoShowEnabled = normalizedNoShow.autoCancelNoShowEnabled
+      patch.noShowGraceDays = normalizedNoShow.noShowGraceDays
+      patch.noShowReminderHour = normalizedNoShow.noShowReminderHour
+      patch.noShowCutoffHour = normalizedNoShow.noShowCutoffHour
+      patch.autoCancelPaidBookings = normalizedNoShow.autoCancelPaidBookings
+    }
 
     await ctx.db.patch(hotel._id, patch)
 

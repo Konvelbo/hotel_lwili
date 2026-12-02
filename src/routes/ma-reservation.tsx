@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
+  Clock,
   Download,
   FileText,
   Loader2,
@@ -23,20 +24,36 @@ import {
   canTransitionBookingStatus,
   type BookingStatus,
 } from '@/lib/booking/status-machine'
+import {
+  evaluateBookingNoShowState,
+  formatOuagaHour,
+  type BookingNoShowEvaluation,
+} from '@/lib/booking/no-show-policy'
 import { LWILI_HOTEL_CONFIG } from '@/lib/booking/lwili-catalog'
 import {
   cancelLocalDemoBooking,
   findLocalDemoBooking,
 } from '@/lib/booking/local-demo-store'
+import { formatUserError } from '@/lib/format-error'
 import { buildWhatsAppUrl } from '@/lib/whatsapp'
 
 export const Route = createFileRoute('/ma-reservation')({
   component: MaReservationPage,
   validateSearch: (
     search: Record<string, unknown>,
-  ): { code?: string; contact?: string } => ({
+  ): {
+    code?: string
+    contact?: string
+    token?: string
+    intent?: 'late_arrival' | 'cancel'
+  } => ({
     code: typeof search.code === 'string' ? search.code : undefined,
     contact: typeof search.contact === 'string' ? search.contact : undefined,
+    token: typeof search.token === 'string' ? search.token : undefined,
+    intent:
+      search.intent === 'late_arrival' || search.intent === 'cancel'
+        ? search.intent
+        : undefined,
   }),
 })
 
@@ -54,6 +71,9 @@ interface NormalizedGuestBooking {
   totalXof: number
   amountPaidXof: number
   source: 'convex' | 'local_demo'
+  noShowGrace?: BookingNoShowEvaluation
+  lateArrivalConfirmedAt?: number
+  lateArrivalNote?: string
   invoices?: Array<{
     paymentId: string
     invoiceNumber: string
@@ -68,16 +88,28 @@ function MaReservationPage() {
   const [codeInput, setCodeInput] = useState(search.code || '')
   const [contactInput, setContactInput] = useState(search.contact || '')
   const [submittedLookup, setSubmittedLookup] = useState<{
-    code: string
-    contact: string
-  } | null>(() =>
-    search.code && search.contact
-      ? { code: search.code.trim().toUpperCase(), contact: search.contact.trim() }
-      : null,
-  )
+    code?: string
+    contact?: string
+    token?: string
+  } | null>(() => {
+    if (search.token) {
+      return { token: search.token.trim() }
+    }
+    if (search.code && search.contact) {
+      return {
+        code: search.code.trim().toUpperCase(),
+        contact: search.contact.trim(),
+      }
+    }
+    return null
+  })
   const [cancelConfirmed, setCancelConfirmed] = useState(false)
   const [cancelError, setCancelError] = useState<string | null>(null)
   const [isCancelling, setIsCancelling] = useState(false)
+  const [lateArrivalNoteInput, setLateArrivalNoteInput] = useState('')
+  const [lateArrivalSuccess, setLateArrivalSuccess] = useState(false)
+  const [lateArrivalError, setLateArrivalError] = useState<string | null>(null)
+  const [isConfirmingLateArrival, setIsConfirmingLateArrival] = useState(false)
   const [localRefreshTick, setLocalRefreshTick] = useState(0)
 
   const convexUrl = ((import.meta as any).env?.VITE_CONVEX_URL as string) || ''
@@ -93,6 +125,7 @@ function MaReservationPage() {
           hotelSlug: LWILI_HOTEL_CONFIG.slug,
           bookingCode: submittedLookup.code,
           contact: submittedLookup.contact,
+          token: submittedLookup.token,
         }
       : 'skip',
   )
@@ -100,12 +133,18 @@ function MaReservationPage() {
   const cancelGuestBookingMutation = useMutation(
     api.guestPortal.cancelGuestBooking,
   )
+  const confirmLateArrivalMutation = useMutation(
+    api.guestPortal.confirmGuestLateArrival,
+  )
 
   const isLoading =
     hasLiveConvex && submittedLookup !== null && convexBooking === undefined
 
   const localFallbackBooking =
-    submittedLookup && (!hasLiveConvex || convexBooking === null)
+    submittedLookup &&
+    submittedLookup.code &&
+    submittedLookup.contact &&
+    (!hasLiveConvex || convexBooking === null)
       ? (() => {
           void localRefreshTick
           return findLocalDemoBooking(
@@ -130,6 +169,9 @@ function MaReservationPage() {
         totalXof: convexBooking.totalXof,
         amountPaidXof: convexBooking.amountPaidXof,
         source: 'convex',
+        noShowGrace: convexBooking.noShowGrace,
+        lateArrivalConfirmedAt: convexBooking.lateArrivalConfirmedAt,
+        lateArrivalNote: convexBooking.lateArrivalNote,
         invoices: convexBooking.invoices ?? [],
       }
     : localFallbackBooking
@@ -147,6 +189,12 @@ function MaReservationPage() {
           totalXof: localFallbackBooking.totalXof,
           amountPaidXof: localFallbackBooking.amountPaidXof,
           source: 'local_demo',
+          noShowGrace: evaluateBookingNoShowState({
+            status: localFallbackBooking.status,
+            checkIn: localFallbackBooking.checkIn,
+            checkOut: localFallbackBooking.checkOut,
+            amountPaidXof: localFallbackBooking.amountPaidXof,
+          }),
         }
       : null
 
@@ -154,6 +202,8 @@ function MaReservationPage() {
     e.preventDefault()
     setCancelConfirmed(false)
     setCancelError(null)
+    setLateArrivalSuccess(false)
+    setLateArrivalError(null)
     setSubmittedLookup({
       code: codeInput.trim().toUpperCase(),
       contact: contactInput.trim(),
@@ -169,8 +219,9 @@ function MaReservationPage() {
       if (booking.source === 'convex') {
         await cancelGuestBookingMutation({
           hotelSlug: LWILI_HOTEL_CONFIG.slug,
-          bookingCode: booking.bookingCode,
+          bookingCode: submittedLookup.code ?? booking.bookingCode,
           contact: submittedLookup.contact,
+          token: submittedLookup.token,
           reason: 'Annulation demandée depuis « Ma réservation »',
         })
         setCancelConfirmed(true)
@@ -183,12 +234,40 @@ function MaReservationPage() {
       }
     } catch (err) {
       setCancelError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible d’annuler cette réservation pour le moment.',
+        formatUserError(
+          err,
+          'Impossible d’annuler cette réservation pour le moment.',
+        ),
       )
     } finally {
       setIsCancelling(false)
+    }
+  }
+
+  const handleConfirmLateArrival = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    if (!booking || !submittedLookup || booking.source !== 'convex') return
+    setLateArrivalError(null)
+    setIsConfirmingLateArrival(true)
+
+    try {
+      await confirmLateArrivalMutation({
+        hotelSlug: LWILI_HOTEL_CONFIG.slug,
+        bookingCode: submittedLookup.code ?? booking.bookingCode,
+        contact: submittedLookup.contact,
+        token: submittedLookup.token,
+        note: lateArrivalNoteInput.trim() || undefined,
+      })
+      setLateArrivalSuccess(true)
+    } catch (err) {
+      setLateArrivalError(
+        formatUserError(
+          err,
+          'Impossible d’enregistrer votre confirmation d’arrivée tardive.',
+        ),
+      )
+    } finally {
+      setIsConfirmingLateArrival(false)
     }
   }
 
@@ -336,13 +415,16 @@ function MaReservationPage() {
               </div>
               <span
                 className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.1em] ${
-                  booking.status === 'cancelled' || booking.status === 'expired'
+                  booking.status === 'cancelled' ||
+                  booking.status === 'expired' ||
+                  booking.status === 'no_show'
                     ? 'border-rose-300 bg-rose-50 text-rose-800'
                     : 'border-emerald-700/30 bg-emerald-50 text-emerald-800'
                 }`}
               >
                 {booking.status === 'cancelled' ||
-                booking.status === 'expired' ? (
+                booking.status === 'expired' ||
+                booking.status === 'no_show' ? (
                   <XCircle className="h-3.5 w-3.5" />
                 ) : (
                   <CheckCircle2 className="h-3.5 w-3.5" />
@@ -350,6 +432,101 @@ function MaReservationPage() {
                 <span>{BOOKING_STATUS_LABELS_FR[booking.status]}</span>
               </span>
             </div>
+
+            {/* Bandeau délai de grâce (arrivée manquée J+1) + confirmation arrivée tardive */}
+            {(booking.status === 'pending' || booking.status === 'confirmed') &&
+              (booking.noShowGrace?.isOverdue ||
+                search.intent === 'late_arrival' ||
+                Boolean(booking.lateArrivalConfirmedAt)) && (
+                <div
+                  className={
+                    booking.lateArrivalConfirmedAt || lateArrivalSuccess
+                      ? 'border border-[#047857]/30 bg-emerald-50 p-5 text-xs text-emerald-950'
+                      : 'border border-[#b45309]/40 bg-[#fffbeb] p-5 text-xs text-[#181513]'
+                  }
+                >
+                  {booking.lateArrivalConfirmedAt || lateArrivalSuccess ? (
+                    <div className="flex items-start gap-3">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#047857]" />
+                      <div className="space-y-1">
+                        <p className="font-semibold text-emerald-950">
+                          Arrivée tardive confirmée — votre chambre est maintenue
+                        </p>
+                        <p className="text-emerald-900">
+                          Notre réception a été prévenue et a désactivé la
+                          clôture automatique de votre dossier.
+                          {booking.lateArrivalNote
+                            ? ` Note enregistrée : « ${booking.lateArrivalNote} ».`
+                            : ''}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <form
+                      className="space-y-3"
+                      onSubmit={handleConfirmLateArrival}
+                    >
+                      <div className="flex items-start gap-3">
+                        <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" />
+                        <div className="space-y-1">
+                          <p className="text-sm font-semibold text-[#181513]">
+                            {booking.noShowGrace?.isOverdue
+                              ? `Votre arrivée était prévue le ${booking.checkIn}`
+                              : 'Signaler une arrivée tardive'}
+                          </p>
+                          <p className="leading-relaxed text-[#57534e]">
+                            {booking.noShowGrace?.isProtectedByPayment
+                              ? 'Votre réservation bénéficie d’un acompte réglé : confirmez votre nouvelle heure d’arrivée afin que notre réception prépare votre accueil.'
+                              : booking.noShowGrace?.isOverdue
+                                ? `Sans confirmation avant le ${booking.noShowGrace.deadlineDateIso} à ${formatOuagaHour(booking.noShowGrace.deadlineHour)} (Ouagadougou), votre dossier sera automatiquement clôturé en non-présentation et la chambre remise en vente.`
+                                : 'Indiquez votre heure d’arrivée estimée pour prévenir la réception et maintenir votre chambre.'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-2.5 sm:flex-row">
+                        <input
+                          className="h-11 flex-1 rounded-none border border-stone-300 bg-white px-3.5 text-sm text-[#181513] placeholder:text-[#57534e] focus:border-[#b45309] focus:outline-none"
+                          onChange={(e) =>
+                            setLateArrivalNoteInput(e.target.value)
+                          }
+                          placeholder="Ex : Vol retardé, j’arrive ce soir vers 19h30 (facultatif)"
+                          type="text"
+                          value={lateArrivalNoteInput}
+                        />
+                        <Button
+                          className="h-11 shrink-0"
+                          disabled={
+                            isConfirmingLateArrival ||
+                            booking.source !== 'convex'
+                          }
+                          type="submit"
+                          variant="terracotta"
+                        >
+                          {isConfirmingLateArrival
+                            ? 'Enregistrement...'
+                            : 'Confirmer mon arrivée tardive'}
+                        </Button>
+                      </div>
+
+                      {lateArrivalError && (
+                        <p className="text-xs font-medium text-[#9f1239]">
+                          {lateArrivalError}
+                        </p>
+                      )}
+                    </form>
+                  )}
+                </div>
+              )}
+
+            {booking.status === 'no_show' && (
+              <div className="border border-rose-300 bg-rose-50 p-4 text-xs text-rose-900">
+                Ce dossier a été clôturé en <strong>non-présentation</strong>{' '}
+                faute de nouvelles à l’issue du délai de grâce, et la chambre a
+                été remise en disponibilité. Contactez notre réception sur
+                WhatsApp si vous souhaitez reprogrammer votre séjour.
+              </div>
+            )}
 
             {cancelConfirmed && (
               <div className="border border-emerald-700/20 bg-emerald-50 p-4 text-xs text-emerald-950">

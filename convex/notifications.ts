@@ -103,6 +103,10 @@ export const sendBookingConfirmationEmails = internalAction({
     const waClientLink = `https://wa.me/${waDigits}?text=${encodeURIComponent(
       `Bonjour ${args.hotelName}, je viens de réserver sous le code ${args.bookingCode} (${args.checkIn} au ${args.checkOut}).`,
     )}`
+    const siteBase = resolveSafeBaseUrl() || 'http://localhost:3001'
+    const manageBookingUrl = `${siteBase}/ma-reservation?code=${encodeURIComponent(
+      args.bookingCode,
+    )}&contact=${encodeURIComponent(args.guestEmail || args.guestPhone)}`
 
     // 1) Email client (si email fourni)
     if (args.guestEmail) {
@@ -124,19 +128,22 @@ export const sendBookingConfirmationEmails = internalAction({
           subject: `[${args.bookingCode}] Confirmation de votre demande — ${args.hotelName}`,
           html: `
             <div style="font-family: sans-serif; color: #181513; max-width: 600px; margin: 0 auto; border: 1px solid #e7e5e4; padding: 24px;">
-              <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #b45309; margin: 0 0 8px;">${args.hotelName} · Ouagadougou</p>
-              <h1 style="font-family: Georgia, serif; font-size: 24px; font-weight: normal; margin: 0 0 16px;">Merci ${args.guestName}, votre réservation est enregistrée</h1>
+              <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #b45309; margin: 0 0 8px;">${escapeHtml(args.hotelName)} · Ouagadougou</p>
+              <h1 style="font-family: Georgia, serif; font-size: 24px; font-weight: normal; margin: 0 0 16px;">Merci ${escapeHtml(args.guestName)}, votre réservation est enregistrée</h1>
               <p style="background: #faf8f5; border: 1px solid #d6d3d1; padding: 14px; font-size: 15px;">
-                Code de réservation : <strong>${args.bookingCode}</strong>
+                Code de réservation : <strong>${escapeHtml(args.bookingCode)}</strong>
               </p>
               <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin: 16px 0;">
-                <tr><td style="padding: 6px 0; color: #57534e;">Hébergement</td><td style="text-align: right;"><strong>${args.roomTypeName}</strong> (${args.roomNumber})</td></tr>
+                <tr><td style="padding: 6px 0; color: #57534e;">Hébergement</td><td style="text-align: right;"><strong>${escapeHtml(args.roomTypeName)}</strong> (${escapeHtml(args.roomNumber)})</td></tr>
                 <tr><td style="padding: 6px 0; color: #57534e;">Arrivée / Départ</td><td style="text-align: right;">${args.checkIn} → ${args.checkOut} (${args.nights} nuit${args.nights > 1 ? 's' : ''})</td></tr>
-                <tr><td style="padding: 6px 0; color: #57534e;">Règlement</td><td style="text-align: right;">${args.paymentChoiceLabel}</td></tr>
+                <tr><td style="padding: 6px 0; color: #57534e;">Règlement</td><td style="text-align: right;">${escapeHtml(args.paymentChoiceLabel)}</td></tr>
                 <tr><td style="padding: 10px 0 0; border-top: 1px solid #e7e5e4;"><strong>Total</strong></td><td style="padding: 10px 0 0; border-top: 1px solid #e7e5e4; text-align: right;"><strong>${formattedTotal}</strong></td></tr>
               </table>
-              <p style="font-size: 13px; color: #57534e;">Besoin de préciser votre heure d’arrivée ou réserver la navette aéroport ?</p>
-              <a href="${waClientLink}" style="display: inline-block; background: #181513; color: #ffffff; text-decoration: none; padding: 12px 20px; font-size: 12px; letter-spacing: 1px; text-transform: uppercase;">Contacter la réception sur WhatsApp</a>
+              <p style="font-size: 13px; color: #57534e; margin-bottom: 16px;">Besoin de suivre votre dossier, signaler un retard ou annuler votre réservation ?</p>
+              <div style="margin-bottom: 12px;">
+                <a href="${manageBookingUrl}" style="display: inline-block; background: #b45309; color: #ffffff; text-decoration: none; padding: 12px 20px; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; margin-right: 8px; margin-bottom: 8px;">Gérer ou annuler ma réservation</a>
+                <a href="${waClientLink}" style="display: inline-block; background: #181513; color: #ffffff; text-decoration: none; padding: 12px 20px; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px;">Contacter la réception sur WhatsApp</a>
+              </div>
             </div>
           `,
         })
@@ -692,5 +699,330 @@ export const sendTeamBroadcastEmail = action({
       sentTo,
       failed,
     }
+  },
+})
+
+/** Enregistre un éventuel échec d'envoi de relance No-Show sur la réservation. */
+export const recordNoShowReminderError = internalMutation({
+  args: {
+    bookingId: v.id('bookings'),
+    errorText: v.optional(v.string()),
+  },
+  handler: async (ctx, { bookingId, errorText }) => {
+    await ctx.db.patch(bookingId, {
+      noShowReminderError: errorText,
+      updatedAt: Date.now(),
+    })
+  },
+})
+
+/**
+ * Envoie l'email de relance pendant la journée de grâce (J+1) au client non arrivé,
+ * avec boutons d'action en 1 clic (Confirmer arrivée tardive / Annuler / WhatsApp).
+ * Alerte également la direction si le client n'a pas d'email ou si un acompte a été payé.
+ */
+export const sendNoShowGraceReminderEmail = internalAction({
+  args: {
+    hotelId: v.id('hotels'),
+    hotelName: v.string(),
+    hotelEmail: v.string(),
+    hotelWhatsapp: v.string(),
+    bookingId: v.id('bookings'),
+    bookingCode: v.string(),
+    actionToken: v.string(),
+    guestName: v.string(),
+    guestPhone: v.string(),
+    guestEmail: v.optional(v.string()),
+    roomTypeName: v.string(),
+    roomNumber: v.string(),
+    checkIn: v.string(),
+    checkOut: v.string(),
+    nights: v.number(),
+    totalXof: v.number(),
+    amountPaidXof: v.number(),
+    deadlineDateIso: v.string(),
+    deadlineHour: v.number(),
+    isProtectedByPayment: v.boolean(),
+    portalBaseUrl: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const apiKey = process.env.RESEND_API_KEY
+    const fromAddress =
+      process.env.RESEND_FROM_EMAIL || `${args.hotelName} <onboarding@resend.dev>`
+    const managerRecipient = process.env.HOTEL_ALERT_EMAIL || args.hotelEmail
+    const siteBase = resolveSafeBaseUrl(args.portalBaseUrl) || 'http://localhost:3001'
+    const deadlineHourStr = `${String(args.deadlineHour).padStart(2, '0')}h00`
+
+    const confirmUrl = `${siteBase}/ma-reservation?token=${encodeURIComponent(
+      args.actionToken,
+    )}&intent=late_arrival`
+    const cancelUrl = `${siteBase}/ma-reservation?token=${encodeURIComponent(
+      args.actionToken,
+    )}&intent=cancel`
+
+    const waDigits = args.hotelWhatsapp.replace(/[^\d]/g, '')
+    const waLink = `https://wa.me/${waDigits}?text=${encodeURIComponent(
+      `Bonjour ${args.hotelName}, concernant ma réservation ${args.bookingCode} prévue le ${args.checkIn} : je confirme mon arrivée tardive.`,
+    )}`
+
+    // 1) Relance au client s'il dispose d'une adresse email
+    if (args.guestEmail) {
+      if (!apiKey) {
+        const err = 'RESEND_API_KEY non configuré (mode local).'
+        await ctx.runMutation(internal.notifications.logNotification, {
+          hotelId: args.hotelId,
+          bookingId: args.bookingId,
+          channel: 'email',
+          recipient: args.guestEmail,
+          eventKey: 'no_show_grace_reminder',
+          status: 'queued',
+          errorText: err,
+        })
+        await ctx.runMutation(internal.notifications.recordNoShowReminderError, {
+          bookingId: args.bookingId,
+          errorText: err,
+        })
+      } else {
+        const deadlineMessage = args.isProtectedByPayment
+          ? `Merci de confirmer votre nouvelle heure d’arrivée ou de contacter notre réception dès que possible afin que nous maintenions votre chambre.`
+          : `Sans nouvelles de votre part avant le <strong>${args.deadlineDateIso} à ${deadlineHourStr}</strong> (heure de Ouagadougou), votre réservation sera automatiquement clôturée en non-présentation et la chambre remise à disposition.`
+
+        const res = await sendViaResend({
+          apiKey,
+          from: fromAddress,
+          to: args.guestEmail,
+          replyTo: args.hotelEmail,
+          subject: `[${args.bookingCode}] Votre arrivée à ${args.hotelName} — confirmez avant ${deadlineHourStr}`,
+          html: `
+            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #181513; max-width: 620px; margin: 0 auto; border: 1px solid #d6d3d1; background: #ffffff;">
+              <div style="background: #141210; color: #ffffff; padding: 24px 28px; border-bottom: 2px solid #b45309;">
+                <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #fcd34d; margin: 0 0 6px;">${escapeHtml(args.hotelName)} · Suivi d’arrivée</p>
+                <h1 style="font-family: Georgia, serif; font-size: 22px; font-weight: normal; margin: 0;">Nous vous attendons toujours, ${escapeHtml(args.guestName)}</h1>
+              </div>
+
+              <div style="padding: 26px 28px;">
+                <p style="font-size: 14px; line-height: 1.6; margin: 0 0 14px;">
+                  Votre arrivée était prévue le <strong>${args.checkIn}</strong> pour un séjour jusqu’au <strong>${args.checkOut}</strong> (${args.nights} nuit${args.nights > 1 ? 's' : ''}) en <strong>${escapeHtml(args.roomTypeName)}</strong> (${escapeHtml(args.roomNumber)}).
+                </p>
+
+                <div style="background: #fffbeb; border: 1px solid #f59e0b; padding: 14px 16px; font-size: 13px; line-height: 1.6; color: #78350f; margin-bottom: 20px;">
+                  ${deadlineMessage}
+                </div>
+
+                <div style="margin: 22px 0;">
+                  <a href="${confirmUrl}" style="display: inline-block; background: #b45309; color: #ffffff; text-decoration: none; padding: 13px 20px; font-size: 12px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; margin-right: 10px; margin-bottom: 10px;">Je confirme mon arrivée tardive</a>
+                  <a href="${cancelUrl}" style="display: inline-block; background: #ffffff; color: #9f1239; border: 1px solid #9f1239; text-decoration: none; padding: 12px 18px; font-size: 12px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 10px;">Annuler ma réservation</a>
+                </div>
+
+                <p style="font-size: 13px; color: #57534e; margin: 18px 0 12px;">
+                  Vous préférez nous prévenir rapidement par message ?
+                </p>
+                <a href="${waLink}" style="display: inline-block; background: #181513; color: #ffffff; text-decoration: none; padding: 11px 18px; font-size: 12px; letter-spacing: 1px; text-transform: uppercase;">Écrire à la réception sur WhatsApp</a>
+
+                <p style="font-size: 12px; color: #57534e; border-top: 1px solid #e7e5e4; padding-top: 14px; margin-top: 22px;">
+                  Dossier <strong>${escapeHtml(args.bookingCode)}</strong> · Total : ${formatXof(args.totalXof)} · Réglé : ${formatXof(args.amountPaidXof)}.
+                </p>
+              </div>
+            </div>
+          `,
+        })
+
+        await ctx.runMutation(internal.notifications.logNotification, {
+          hotelId: args.hotelId,
+          bookingId: args.bookingId,
+          channel: 'email',
+          recipient: args.guestEmail,
+          eventKey: 'no_show_grace_reminder',
+          status: res.ok ? 'sent' : 'failed',
+          errorText: res.error,
+        })
+        await ctx.runMutation(internal.notifications.recordNoShowReminderError, {
+          bookingId: args.bookingId,
+          errorText: res.ok ? undefined : res.error,
+        })
+      }
+    }
+
+    // 2) Alerte interne au gérant si pas d'email client ou réservation prépayée protégée
+    if (managerRecipient && (!args.guestEmail || args.isProtectedByPayment) && apiKey) {
+      const reasonTitle = !args.guestEmail
+        ? 'Client sans adresse email — relance WhatsApp/Téléphone requise'
+        : 'Réservation prépayée non présentée — validation manuelle requise'
+      await sendViaResend({
+        apiKey,
+        from: fromAddress,
+        to: managerRecipient,
+        subject: `[Alerte Arrivée J+1] ${args.bookingCode} — ${args.guestName}`,
+        html: `
+          <div style="font-family: sans-serif; color: #181513; max-width: 600px; margin: 0 auto; border: 1px solid #d6d3d1; padding: 24px;">
+            <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #b45309; margin: 0 0 8px;">${escapeHtml(args.hotelName)} · Alerte réception</p>
+            <h2 style="font-family: Georgia, serif; font-size: 20px; font-weight: normal; margin: 0 0 12px;">${reasonTitle}</h2>
+            <p style="font-size: 14px; line-height: 1.6;">
+              Le client <strong>${escapeHtml(args.guestName)}</strong> (${escapeHtml(args.guestPhone)}) n’a pas encore été enregistré en check-in pour le dossier <strong>${escapeHtml(args.bookingCode)}</strong> (chambre ${escapeHtml(args.roomNumber)}, séjour ${args.checkIn} → ${args.checkOut}).
+            </p>
+            <p style="font-size: 13px; color: #57534e;">
+              Montant payé : <strong>${formatXof(args.amountPaidXof)}</strong> / ${formatXof(args.totalXof)}.<br />
+              Connectez-vous au portail d’administration pour confirmer son arrivée (Check-in), maintenir la chambre ou clôturer le dossier.
+            </p>
+          </div>
+        `,
+      })
+    }
+  },
+})
+
+/**
+ * Envoie la confirmation de clôture automatique en non-présentation (No-Show)
+ * au client (si email présent) et au gérant.
+ */
+export const sendNoShowAutoCancelledEmails = internalAction({
+  args: {
+    hotelId: v.id('hotels'),
+    hotelName: v.string(),
+    hotelEmail: v.string(),
+    hotelWhatsapp: v.string(),
+    bookingId: v.id('bookings'),
+    bookingCode: v.string(),
+    guestName: v.string(),
+    guestPhone: v.string(),
+    guestEmail: v.optional(v.string()),
+    roomTypeName: v.string(),
+    roomNumber: v.string(),
+    checkIn: v.string(),
+    checkOut: v.string(),
+    totalXof: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const apiKey = process.env.RESEND_API_KEY
+    const fromAddress =
+      process.env.RESEND_FROM_EMAIL || `${args.hotelName} <onboarding@resend.dev>`
+    const managerRecipient = process.env.HOTEL_ALERT_EMAIL || args.hotelEmail
+    const waDigits = args.hotelWhatsapp.replace(/[^\d]/g, '')
+    const waLink = `https://wa.me/${waDigits}?text=${encodeURIComponent(
+      `Bonjour ${args.hotelName}, ma réservation ${args.bookingCode} a été clôturée en non-présentation et je souhaite vérifier vos disponibilités.`,
+    )}`
+
+    if (args.guestEmail) {
+      if (!apiKey) {
+        await ctx.runMutation(internal.notifications.logNotification, {
+          hotelId: args.hotelId,
+          bookingId: args.bookingId,
+          channel: 'email',
+          recipient: args.guestEmail,
+          eventKey: 'no_show_auto_cancelled',
+          status: 'queued',
+          errorText: 'RESEND_API_KEY non configuré (mode local).',
+        })
+      } else {
+        const res = await sendViaResend({
+          apiKey,
+          from: fromAddress,
+          to: args.guestEmail,
+          replyTo: args.hotelEmail,
+          subject: `[${args.bookingCode}] Réservation clôturée (non-présentation) — ${args.hotelName}`,
+          html: `
+            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #181513; max-width: 600px; margin: 0 auto; border: 1px solid #d6d3d1; background: #ffffff;">
+              <div style="background: #141210; color: #ffffff; padding: 22px 28px; border-bottom: 2px solid #9f1239;">
+                <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #fcd34d; margin: 0 0 6px;">${escapeHtml(args.hotelName)} · Ouagadougou</p>
+                <h1 style="font-family: Georgia, serif; font-size: 21px; font-weight: normal; margin: 0;">Votre réservation a été libérée</h1>
+              </div>
+              <div style="padding: 24px 28px;">
+                <p style="font-size: 14px; line-height: 1.6; margin: 0 0 14px;">
+                  Bonjour <strong>${escapeHtml(args.guestName)}</strong>,
+                </p>
+                <p style="font-size: 14px; line-height: 1.6; color: #44403c; margin: 0 0 18px;">
+                  Sans nouvelles de votre part à l’issue du délai de grâce suivant votre date d’arrivée prévue le <strong>${args.checkIn}</strong>, votre dossier <strong>${escapeHtml(args.bookingCode)}</strong> (${escapeHtml(args.roomTypeName)}, séjour ${args.checkIn} → ${args.checkOut}) a été clôturé en <strong>non-présentation</strong> et la chambre a été remise en disponibilité.
+                </p>
+                <p style="font-size: 13px; color: #57534e; margin-bottom: 16px;">
+                  Si vos plans ont changé ou si vous souhaitez reprogrammer votre séjour, notre réception reste joignable sur WhatsApp.
+                </p>
+                <a href="${waLink}" style="display: inline-block; background: #181513; color: #ffffff; text-decoration: none; padding: 11px 18px; font-size: 12px; letter-spacing: 1px; text-transform: uppercase;">Contacter la réception sur WhatsApp</a>
+              </div>
+            </div>
+          `,
+        })
+        await ctx.runMutation(internal.notifications.logNotification, {
+          hotelId: args.hotelId,
+          bookingId: args.bookingId,
+          channel: 'email',
+          recipient: args.guestEmail,
+          eventKey: 'no_show_auto_cancelled',
+          status: res.ok ? 'sent' : 'failed',
+          errorText: res.error,
+        })
+      }
+    }
+
+    if (managerRecipient && apiKey) {
+      await sendViaResend({
+        apiKey,
+        from: fromAddress,
+        to: managerRecipient,
+        subject: `[No-Show auto] Chambre ${args.roomNumber} libérée (${args.bookingCode})`,
+        html: `
+          <div style="font-family: sans-serif; color: #181513; max-width: 600px; margin: 0 auto; border: 1px solid #d6d3d1; padding: 24px;">
+            <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #9f1239; margin: 0 0 8px;">${escapeHtml(args.hotelName)} · Libération automatique</p>
+            <h2 style="font-family: Georgia, serif; font-size: 20px; font-weight: normal; margin: 0 0 12px;">Chambre ${escapeHtml(args.roomNumber)} remise en vente</h2>
+            <p style="font-size: 14px; line-height: 1.6;">
+              Le dossier <strong>${escapeHtml(args.bookingCode)}</strong> de <strong>${escapeHtml(args.guestName)}</strong> (${escapeHtml(args.guestPhone)}, ${args.checkIn} → ${args.checkOut}, ${formatXof(args.totalXof)}) a été automatiquement marqué en <strong>Non-présentation</strong> en fin de délai de grâce. Les nuits restantes ont été libérées sur le planning.
+            </p>
+          </div>
+        `,
+      })
+    }
+  },
+})
+
+/**
+ * Alerte la direction/réception dès qu'un client confirme son arrivée tardive
+ * depuis son lien email ou la page « Ma réservation ».
+ */
+export const sendLateArrivalConfirmedAlert = internalAction({
+  args: {
+    hotelId: v.id('hotels'),
+    hotelName: v.string(),
+    hotelEmail: v.string(),
+    bookingId: v.id('bookings'),
+    bookingCode: v.string(),
+    guestName: v.string(),
+    guestPhone: v.string(),
+    roomNumber: v.string(),
+    checkIn: v.string(),
+    checkOut: v.string(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const apiKey = process.env.RESEND_API_KEY
+    const fromAddress =
+      process.env.RESEND_FROM_EMAIL || `${args.hotelName} <onboarding@resend.dev>`
+    const managerRecipient = process.env.HOTEL_ALERT_EMAIL || args.hotelEmail
+    if (!managerRecipient || !apiKey) return
+
+    const res = await sendViaResend({
+      apiKey,
+      from: fromAddress,
+      to: managerRecipient,
+      subject: `[Arrivée tardive confirmée] ${args.bookingCode} — ${args.guestName}`,
+      html: `
+        <div style="font-family: sans-serif; color: #181513; max-width: 600px; margin: 0 auto; border: 1px solid #d6d3d1; padding: 24px;">
+          <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #047857; margin: 0 0 8px;">${escapeHtml(args.hotelName)} · Confirmation client</p>
+          <h2 style="font-family: Georgia, serif; font-size: 20px; font-weight: normal; margin: 0 0 12px;">Chambre ${escapeHtml(args.roomNumber)} maintenue (${escapeHtml(args.bookingCode)})</h2>
+          <p style="font-size: 14px; line-height: 1.6;">
+            <strong>${escapeHtml(args.guestName)}</strong> (${escapeHtml(args.guestPhone)}) vient de confirmer son arrivée tardive pour le séjour ${args.checkIn} → ${args.checkOut}. La libération automatique a été désactivée pour ce dossier.
+          </p>
+          ${args.note ? `<p style="background: #faf8f5; border-left: 3px solid #047857; padding: 10px 14px; font-size: 13px;">Message du client : ${escapeHtml(args.note)}</p>` : ''}
+        </div>
+      `,
+    })
+
+    await ctx.runMutation(internal.notifications.logNotification, {
+      hotelId: args.hotelId,
+      bookingId: args.bookingId,
+      channel: 'email',
+      recipient: managerRecipient,
+      eventKey: 'late_arrival_confirmed',
+      status: res.ok ? 'sent' : 'failed',
+      errorText: res.error,
+    })
   },
 })

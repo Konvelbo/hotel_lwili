@@ -28,7 +28,7 @@ export const ALLOWED_STATUS_TRANSITIONS: Record<
   BookingStatus,
   readonly BookingStatus[]
 > = {
-  pending: ['confirmed', 'cancelled', 'expired'],
+  pending: ['confirmed', 'checked_in', 'cancelled', 'expired', 'no_show'],
   confirmed: ['checked_in', 'cancelled', 'no_show'],
   checked_in: ['checked_out'],
   checked_out: [],

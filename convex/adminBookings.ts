@@ -1,5 +1,6 @@
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { mutation } from './_generated/server'
+import { internal } from './_generated/api'
 import { bookingSourceValidator, bookingStatusValidator } from './schema'
 import { requireHotelRole } from './lib/auth'
 import {
@@ -14,6 +15,10 @@ import {
 } from './lib/booking/statusMachine'
 import { countNights } from './lib/booking/dates'
 import { generateBookingCode, generateFallbackBookingCode } from './lib/booking/bookingCode'
+import {
+  evaluateBookingNoShowState,
+  generateNoShowActionToken,
+} from './lib/booking/noShowPolicy'
 
 /**
  * Création d'une réservation manuelle (téléphone / sur place / WhatsApp) depuis l'admin.
@@ -108,6 +113,7 @@ export const createManualBooking = mutation({
         freeCancelHours: hotel.freeCancelHours,
         lateCancelPenaltyPct: hotel.lateCancelPenaltyPct,
       }),
+      noShowActionToken: generateNoShowActionToken(),
       createdByUserId: user._id,
       createdAt: now,
       updatedAt: now,
@@ -176,7 +182,12 @@ export const transitionBookingStatus = mutation({
       status: args.nextStatus,
       cancelledAt: args.nextStatus === 'cancelled' ? now : booking.cancelledAt,
       cancellationReason:
-        args.nextStatus === 'cancelled' ? args.reason : booking.cancellationReason,
+        args.nextStatus === 'cancelled' || args.nextStatus === 'no_show'
+          ? (args.reason ?? booking.cancellationReason)
+          : booking.cancellationReason,
+      noShowMarkedAt: args.nextStatus === 'no_show' ? now : booking.noShowMarkedAt,
+      noShowAutoProcessed:
+        args.nextStatus === 'no_show' ? false : booking.noShowAutoProcessed,
       updatedAt: now,
     })
 
@@ -281,5 +292,167 @@ export const deleteBlock = mutation({
     })
 
     return { ok: true }
+  },
+})
+
+/**
+ * Permet à la réception ou au gérant de maintenir une réservation en retard d'arrivée
+ * (désactive l'annulation automatique No-Show après confirmation téléphone/WhatsApp).
+ */
+export const confirmLateArrivalByStaff = mutation({
+  args: {
+    hotelId: v.id('hotels'),
+    bookingId: v.id('bookings'),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireHotelRole(ctx, args.hotelId, [
+      'receptionist',
+      'manager',
+      'super_admin',
+    ])
+
+    const booking = await ctx.db.get(args.bookingId)
+    if (!booking || booking.hotelId !== args.hotelId) {
+      throw new ConvexError('Réservation introuvable pour cet établissement.')
+    }
+    if (booking.status !== 'pending' && booking.status !== 'confirmed') {
+      throw new ConvexError(
+        'Seule une réservation en attente ou confirmée peut être maintenue en arrivée tardive.',
+      )
+    }
+
+    const now = Date.now()
+    const cleanNote = args.note?.trim() || 'Confirmée par la réception'
+    await ctx.db.patch(booking._id, {
+      lateArrivalConfirmedAt: now,
+      lateArrivalNote: cleanNote,
+      lateArrivalConfirmedBy: 'staff',
+      updatedAt: now,
+    })
+
+    await recordAuditLog(ctx, {
+      hotelId: args.hotelId,
+      actorUserId: user._id,
+      entityType: 'booking',
+      entityId: booking._id,
+      action: 'staff_confirm_late_arrival',
+      after: { lateArrivalNote: cleanNote },
+    })
+
+    return { ok: true }
+  },
+})
+
+/**
+ * Permet à la réception d'envoyer ou renvoyer immédiatement l'email de relance
+ * d'arrivée manquée (J+1) avec boutons 1-clic au client.
+ */
+export const sendManualNoShowReminder = mutation({
+  args: {
+    hotelId: v.id('hotels'),
+    bookingId: v.id('bookings'),
+    portalBaseUrl: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireHotelRole(ctx, args.hotelId, [
+      'receptionist',
+      'manager',
+      'super_admin',
+    ])
+
+    const [hotel, booking] = await Promise.all([
+      ctx.db.get(args.hotelId),
+      ctx.db.get(args.bookingId),
+    ])
+    if (!hotel || !booking || booking.hotelId !== args.hotelId) {
+      throw new ConvexError('Réservation ou établissement introuvable.')
+    }
+    if (booking.status !== 'pending' && booking.status !== 'confirmed') {
+      throw new ConvexError(
+        'Impossible de relancer une réservation déjà traitée ou clôturée.',
+      )
+    }
+
+    const guest = await ctx.db.get(booking.guestId)
+    if (!guest?.email) {
+      throw new ConvexError(
+        'Ce client n’a pas d’adresse email enregistrée. Utilisez la relance WhatsApp ou téléphone.',
+      )
+    }
+
+    const bookingRooms = await ctx.db
+      .query('bookingRooms')
+      .withIndex('by_booking', (q) => q.eq('bookingId', booking._id))
+      .collect()
+    const firstRoomLink = bookingRooms[0]
+    const [room, roomType] = firstRoomLink
+      ? await Promise.all([
+          ctx.db.get(firstRoomLink.roomId),
+          ctx.db.get(firstRoomLink.roomTypeId),
+        ])
+      : [null, null]
+
+    const now = Date.now()
+    const actionToken = booking.noShowActionToken || generateNoShowActionToken()
+    const evalState = evaluateBookingNoShowState(
+      {
+        status: booking.status,
+        checkIn: booking.checkIn,
+        checkOut: booking.checkOut,
+        amountPaidXof: booking.amountPaidXof,
+        noShowReminderSentAt: booking.noShowReminderSentAt,
+        lateArrivalConfirmedAt: booking.lateArrivalConfirmedAt,
+        noShowMarkedAt: booking.noShowMarkedAt,
+      },
+      hotel,
+      now,
+    )
+
+    await ctx.db.patch(booking._id, {
+      noShowActionToken: actionToken,
+      noShowReminderSentAt: now,
+      noShowReminderError: undefined,
+      updatedAt: now,
+    })
+
+    await ctx.scheduler.runAfter(
+      0,
+      internal.notifications.sendNoShowGraceReminderEmail,
+      {
+        hotelId: hotel._id,
+        hotelName: hotel.name,
+        hotelEmail: hotel.email,
+        hotelWhatsapp: hotel.whatsappPhone,
+        bookingId: booking._id,
+        bookingCode: booking.bookingCode,
+        actionToken,
+        guestName: guest.fullName,
+        guestPhone: guest.phone,
+        guestEmail: guest.email,
+        roomTypeName: roomType?.nameFr ?? 'Hébergement Hôtel Lwili',
+        roomNumber: room?.roomNumber ?? '—',
+        checkIn: booking.checkIn,
+        checkOut: booking.checkOut,
+        nights: booking.nights,
+        totalXof: booking.totalXof,
+        amountPaidXof: booking.amountPaidXof,
+        deadlineDateIso: evalState.deadlineDateIso,
+        deadlineHour: evalState.deadlineHour,
+        isProtectedByPayment: evalState.isProtectedByPayment,
+        portalBaseUrl: args.portalBaseUrl,
+      },
+    )
+
+    await recordAuditLog(ctx, {
+      hotelId: args.hotelId,
+      actorUserId: user._id,
+      entityType: 'booking',
+      entityId: booking._id,
+      action: 'staff_send_no_show_reminder',
+      after: { recipient: guest.email },
+    })
+
+    return { ok: true, sentTo: guest.email }
   },
 })

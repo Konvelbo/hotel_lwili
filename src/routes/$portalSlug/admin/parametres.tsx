@@ -1,7 +1,8 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Check,
+  Clock,
   Copy,
   KeyRound,
   RefreshCw,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { adminStoreActions, useAdminStore } from '@/lib/admin/admin-store'
+import { DEFAULT_NO_SHOW_POLICY } from '@/lib/booking/no-show-policy'
 
 export const Route = createFileRoute('/$portalSlug/admin/parametres')({
   component: AdminParametresPage,
@@ -35,8 +37,67 @@ function AdminParametresPage() {
   )
   const [depositPercent, setDepositPercent] = useState(store.depositPercent)
   const [touristTax, setTouristTax] = useState(store.touristTaxPerNightXof)
+  const [autoCancelNoShowEnabled, setAutoCancelNoShowEnabled] = useState(
+    store.autoCancelNoShowEnabled ??
+      DEFAULT_NO_SHOW_POLICY.autoCancelNoShowEnabled,
+  )
+  const [noShowGraceDays, setNoShowGraceDays] = useState(
+    store.noShowGraceDays ?? DEFAULT_NO_SHOW_POLICY.noShowGraceDays,
+  )
+  const [noShowReminderHour, setNoShowReminderHour] = useState(
+    store.noShowReminderHour ?? DEFAULT_NO_SHOW_POLICY.noShowReminderHour,
+  )
+  const [noShowCutoffHour, setNoShowCutoffHour] = useState(
+    store.noShowCutoffHour ?? DEFAULT_NO_SHOW_POLICY.noShowCutoffHour,
+  )
+  const [autoCancelPaidBookings, setAutoCancelPaidBookings] = useState(
+    store.autoCancelPaidBookings ??
+      DEFAULT_NO_SHOW_POLICY.autoCancelPaidBookings,
+  )
   const [savedNotice, setSavedNotice] = useState(false)
   const [copiedUrl, setCopiedUrl] = useState(false)
+
+  useEffect(() => {
+    setHotelName(store.hotelName)
+    setHotelPhone(store.hotelPhone)
+    setHotelWhatsapp(store.hotelWhatsapp)
+    setHotelEmail(store.hotelEmail)
+    setFreeCancelHours(store.freeCancelHours)
+    setLateCancelPenaltyPct(store.lateCancelPenaltyPct)
+    setDepositPercent(store.depositPercent)
+    setTouristTax(store.touristTaxPerNightXof)
+    setAutoCancelNoShowEnabled(
+      store.autoCancelNoShowEnabled ??
+        DEFAULT_NO_SHOW_POLICY.autoCancelNoShowEnabled,
+    )
+    setNoShowGraceDays(
+      store.noShowGraceDays ?? DEFAULT_NO_SHOW_POLICY.noShowGraceDays,
+    )
+    setNoShowReminderHour(
+      store.noShowReminderHour ?? DEFAULT_NO_SHOW_POLICY.noShowReminderHour,
+    )
+    setNoShowCutoffHour(
+      store.noShowCutoffHour ?? DEFAULT_NO_SHOW_POLICY.noShowCutoffHour,
+    )
+    setAutoCancelPaidBookings(
+      store.autoCancelPaidBookings ??
+        DEFAULT_NO_SHOW_POLICY.autoCancelPaidBookings,
+    )
+  }, [
+    store.hotelName,
+    store.hotelPhone,
+    store.hotelWhatsapp,
+    store.hotelEmail,
+    store.freeCancelHours,
+    store.lateCancelPenaltyPct,
+    store.depositPercent,
+    store.touristTaxPerNightXof,
+    store.autoCancelNoShowEnabled,
+    store.noShowGraceDays,
+    store.noShowReminderHour,
+    store.noShowCutoffHour,
+    store.autoCancelPaidBookings,
+  ])
 
   const currentAdminUrl =
     typeof window !== 'undefined'
@@ -54,6 +115,11 @@ function AdminParametresPage() {
       lateCancelPenaltyPct,
       depositPercent,
       touristTaxPerNightXof: touristTax,
+      autoCancelNoShowEnabled,
+      noShowGraceDays,
+      noShowReminderHour,
+      noShowCutoffHour,
+      autoCancelPaidBookings,
     })
     setSavedNotice(true)
     setTimeout(() => setSavedNotice(false), 2500)
@@ -283,6 +349,105 @@ function AdminParametresPage() {
                 type="number"
                 value={touristTax}
               />
+            </div>
+          </div>
+
+          {/* Section Gestion automatique des non-présentations (No-Show J+1) */}
+          <div className="space-y-4 border-t border-stone-200 pt-5">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-[#b45309]" />
+              <h3 className="font-serif text-lg font-normal text-[#181513]">
+                Non-présentations (No-Show) &amp; délai de grâce
+              </h3>
+            </div>
+            <p className="text-xs leading-relaxed text-[#57534e]">
+              Si un client ne se présente pas le jour prévu, un email de relance
+              avec boutons 1-clic (confirmer l’arrivée tardive ou annuler) lui
+              est envoyé automatiquement pendant le délai de grâce avant la
+              libération de la chambre (heure de Ouagadougou UTC+0).
+            </p>
+
+            <div className="space-y-2.5 border border-stone-200 bg-[#faf8f5] p-4 text-xs">
+              <label className="flex min-h-[36px] cursor-pointer items-start gap-3">
+                <input
+                  checked={autoCancelNoShowEnabled}
+                  className="mt-0.5 h-4 w-4 accent-[#b45309]"
+                  onChange={(e) => setAutoCancelNoShowEnabled(e.target.checked)}
+                  type="checkbox"
+                />
+                <span>
+                  <strong className="block text-[#181513]">
+                    Activer la clôture automatique en Non-présentation
+                  </strong>
+                  <span className="text-[#57534e]">
+                    Libère automatiquement les nuits restantes en fin de délai
+                    de grâce sans confirmation du client.
+                  </span>
+                </span>
+              </label>
+
+              <label className="flex min-h-[36px] cursor-pointer items-start gap-3 border-t border-stone-200 pt-2.5">
+                <input
+                  checked={!autoCancelPaidBookings}
+                  className="mt-0.5 h-4 w-4 accent-[#047857]"
+                  onChange={(e) => setAutoCancelPaidBookings(!e.target.checked)}
+                  type="checkbox"
+                />
+                <span>
+                  <strong className="block text-[#181513]">
+                    Protéger les réservations avec acompte ou paiement reçu
+                  </strong>
+                  <span className="text-[#57534e]">
+                    Recommandé : envoie la relance email et alerte le gérant
+                    sans jamais annuler automatiquement une réservation déjà
+                    payée.
+                  </span>
+                </span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
+                  Jours de grâce (J+N)
+                </label>
+                <input
+                  className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                  max={7}
+                  min={1}
+                  onChange={(e) => setNoShowGraceDays(Number(e.target.value))}
+                  type="number"
+                  value={noShowGraceDays}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
+                  Heure relance email (h)
+                </label>
+                <input
+                  className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                  max={20}
+                  min={6}
+                  onChange={(e) =>
+                    setNoShowReminderHour(Number(e.target.value))
+                  }
+                  type="number"
+                  value={noShowReminderHour}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
+                  Heure coupure No-Show (h)
+                </label>
+                <input
+                  className="h-11 w-full rounded-none border border-stone-300 bg-[#faf8f5] px-3.5 text-sm tabular-nums text-[#181513] focus:border-[#b45309] focus:bg-white focus:outline-none"
+                  max={23}
+                  min={12}
+                  onChange={(e) => setNoShowCutoffHour(Number(e.target.value))}
+                  type="number"
+                  value={noShowCutoffHour}
+                />
+              </div>
             </div>
           </div>
 

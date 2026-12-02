@@ -53,6 +53,11 @@ export interface AdminStoreSnapshot {
   lateCancelPenaltyPct: number
   depositPercent: number
   touristTaxPerNightXof: number
+  autoCancelNoShowEnabled?: boolean
+  noShowGraceDays?: number
+  noShowReminderHour?: number
+  noShowCutoffHour?: number
+  autoCancelPaidBookings?: boolean
   adminPortalSlug: string
   roomTypes?: AdminRoomTypeSummary[]
   rooms: AdminPhysicalRoom[]
@@ -82,6 +87,11 @@ export interface ConvexAdminHandlers {
     bookingId: string,
     nextStatus: BookingStatus,
   ) => Promise<void>
+  confirmLateArrivalByStaff: (
+    bookingId: string,
+    note?: string,
+  ) => Promise<void>
+  sendManualNoShowReminder: (bookingId: string) => Promise<{ sentTo: string }>
   createBlock: (input: {
     roomId: string
     startDate: string
@@ -148,6 +158,11 @@ export interface ConvexAdminHandlers {
         | 'lateCancelPenaltyPct'
         | 'depositPercent'
         | 'touristTaxPerNightXof'
+        | 'autoCancelNoShowEnabled'
+        | 'noShowGraceDays'
+        | 'noShowReminderHour'
+        | 'noShowCutoffHour'
+        | 'autoCancelPaidBookings'
       >
     >,
   ) => Promise<void>
@@ -413,6 +428,11 @@ function buildInitialSnapshot(): AdminStoreSnapshot {
     lateCancelPenaltyPct: LWILI_HOTEL_CONFIG.lateCancelPenaltyPct,
     depositPercent: LWILI_HOTEL_CONFIG.depositPercent,
     touristTaxPerNightXof: LWILI_HOTEL_CONFIG.touristTaxPerNightXof,
+    autoCancelNoShowEnabled: true,
+    noShowGraceDays: 1,
+    noShowReminderHour: 9,
+    noShowCutoffHour: 22,
+    autoCancelPaidBookings: false,
     adminPortalSlug: getActiveAdminPortalSlug(),
     roomTypes: LWILI_ROOM_TYPES.map((rt) => ({
       id: rt.slug,
@@ -1036,6 +1056,11 @@ export const adminStoreActions = {
         | 'lateCancelPenaltyPct'
         | 'depositPercent'
         | 'touristTaxPerNightXof'
+        | 'autoCancelNoShowEnabled'
+        | 'noShowGraceDays'
+        | 'noShowReminderHour'
+        | 'noShowCutoffHour'
+        | 'autoCancelPaidBookings'
       >
     >,
   ) {
@@ -1046,6 +1071,50 @@ export const adminStoreActions = {
     state = { ...state, ...patch }
     appendAudit('Gérant', 'Paramètres hôtel mis à jour', state.hotelName)
     emit()
+  },
+
+  async confirmLateArrivalByStaff(bookingId: string, note?: string) {
+    if (convexHandlers) {
+      await convexHandlers.confirmLateArrivalByStaff(bookingId, note)
+      return
+    }
+    const target = state.bookings.find((b) => b.id === bookingId)
+    if (!target) return
+    const cleanNote = note?.trim() || 'Confirmée par la réception'
+    state = {
+      ...state,
+      bookings: state.bookings.map((b) =>
+        b.id === bookingId
+          ? {
+              ...b,
+              lateArrivalConfirmedAt: Date.now(),
+              lateArrivalNote: cleanNote,
+              lateArrivalConfirmedBy: 'staff',
+            }
+          : b,
+      ),
+    }
+    appendAudit('Réception', 'Arrivée tardive maintenue', target.bookingCode)
+    emit()
+  },
+
+  async sendManualNoShowReminder(bookingId: string): Promise<{ sentTo: string }> {
+    if (convexHandlers) {
+      return await convexHandlers.sendManualNoShowReminder(bookingId)
+    }
+    const target = state.bookings.find((b) => b.id === bookingId)
+    if (!target?.guestEmail) {
+      throw new Error('Ce client n’a pas d’adresse email enregistrée.')
+    }
+    state = {
+      ...state,
+      bookings: state.bookings.map((b) =>
+        b.id === bookingId ? { ...b, noShowReminderSentAt: Date.now() } : b,
+      ),
+    }
+    appendAudit('Réception', 'Relance email J+1 envoyée', target.bookingCode)
+    emit()
+    return { sentTo: target.guestEmail }
   },
 
   /** Variante B : régénère instantanément le préfixe secret `/$portalSlug/admin`. */

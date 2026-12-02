@@ -1,5 +1,7 @@
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { mutation, query } from './_generated/server'
+import { internal } from './_generated/api'
+import type { MutationCtx, QueryCtx } from './_generated/server'
 import { enforceRateLimit } from './lib/rateLimit'
 import { releaseBookingRoomNights } from './lib/occupancy'
 import { recordAuditLog } from './lib/audit'
@@ -7,6 +9,7 @@ import {
   assertValidStatusTransition,
   calculateCancellationOutcome,
 } from './lib/booking/statusMachine'
+import { evaluateBookingNoShowState } from './lib/booking/noShowPolicy'
 
 function normalizeEmail(value: string): string {
   return value.trim().toLowerCase()
@@ -54,40 +57,73 @@ function matchesGuestContact(
   )
 }
 
+async function resolveVerifiedGuestBooking(
+  ctx: QueryCtx | MutationCtx,
+  args: {
+    hotelSlug: string
+    bookingCode?: string
+    contact?: string
+    token?: string
+  },
+) {
+  const hotel = await ctx.db
+    .query('hotels')
+    .withIndex('by_slug', (q) => q.eq('slug', args.hotelSlug))
+    .unique()
+
+  if (!hotel || !hotel.isActive) return null
+
+  const cleanToken = args.token?.trim()
+  if (cleanToken) {
+    const bookingByToken = await ctx.db
+      .query('bookings')
+      .withIndex('by_no_show_token', (q) => q.eq('noShowActionToken', cleanToken))
+      .first()
+    if (!bookingByToken || bookingByToken.hotelId !== hotel._id) return null
+    const guest = await ctx.db.get(bookingByToken.guestId)
+    if (!guest) return null
+    return { hotel, booking: bookingByToken, guest }
+  }
+
+  if (!args.bookingCode?.trim() || !args.contact?.trim()) return null
+
+  const code = normalizeBookingCode(args.bookingCode, hotel.bookingCodePrefix)
+  const booking = await ctx.db
+    .query('bookings')
+    .withIndex('by_hotel_code', (q) =>
+      q.eq('hotelId', hotel._id).eq('bookingCode', code),
+    )
+    .unique()
+
+  if (!booking) return null
+
+  const guest = await ctx.db.get(booking.guestId)
+  if (!guest) return null
+
+  if (!matchesGuestContact(args.contact, guest.phone, guest.email)) {
+    return null
+  }
+
+  return { hotel, booking, guest }
+}
+
 /**
  * Page publique « Ma réservation » : accès sécurisé sans compte avec
- * le code de réservation (ex: LWL-4821) + téléphone ou email du client.
+ * le code de réservation (ex: LWL-4821) + téléphone/email, OU via le jeton
+ * sécurisé reçu dans l'email de relance d'arrivée (J+1).
  */
 export const lookupGuestBooking = query({
   args: {
     hotelSlug: v.string(),
-    bookingCode: v.string(),
-    contact: v.string(),
+    bookingCode: v.optional(v.string()),
+    contact: v.optional(v.string()),
+    token: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const hotel = await ctx.db
-      .query('hotels')
-      .withIndex('by_slug', (q) => q.eq('slug', args.hotelSlug))
-      .unique()
+    const resolved = await resolveVerifiedGuestBooking(ctx, args)
+    if (!resolved) return null
 
-    if (!hotel || !hotel.isActive) return null
-
-    const code = normalizeBookingCode(args.bookingCode, hotel.bookingCodePrefix)
-    const booking = await ctx.db
-      .query('bookings')
-      .withIndex('by_hotel_code', (q) =>
-        q.eq('hotelId', hotel._id).eq('bookingCode', code),
-      )
-      .unique()
-
-    if (!booking) return null
-
-    const guest = await ctx.db.get(booking.guestId)
-    if (!guest) return null
-
-    if (!matchesGuestContact(args.contact, guest.phone, guest.email)) {
-      return null
-    }
+    const { hotel, booking, guest } = resolved
 
     const [bookingRooms, bookingExtras, bookingPayments] = await Promise.all([
       ctx.db
@@ -152,6 +188,20 @@ export const lookupGuestBooking = query({
         cancelPolicy.lateCancelPenaltyPct ?? hotel.lateCancelPenaltyPct,
     })
 
+    const noShowGrace = evaluateBookingNoShowState(
+      {
+        status: booking.status,
+        checkIn: booking.checkIn,
+        checkOut: booking.checkOut,
+        amountPaidXof: booking.amountPaidXof,
+        noShowReminderSentAt: booking.noShowReminderSentAt,
+        lateArrivalConfirmedAt: booking.lateArrivalConfirmedAt,
+        noShowMarkedAt: booking.noShowMarkedAt,
+      },
+      hotel,
+      Date.now(),
+    )
+
     return {
       bookingId: booking._id,
       bookingCode: booking.bookingCode,
@@ -171,6 +221,11 @@ export const lookupGuestBooking = query({
       amountPaidXof: booking.amountPaidXof,
       balanceRemainingXof: Math.max(0, booking.totalXof - booking.amountPaidXof),
       cancellationPreview,
+      noShowGrace,
+      lateArrivalConfirmedAt: booking.lateArrivalConfirmedAt,
+      lateArrivalNote: booking.lateArrivalNote,
+      noShowReminderSentAt: booking.noShowReminderSentAt,
+      noShowMarkedAt: booking.noShowMarkedAt,
       dateChangeRequest: booking.dateChangeRequest,
       invoices,
     }
@@ -178,54 +233,49 @@ export const lookupGuestBooking = query({
 })
 
 /**
- * Annulation autonome depuis « Ma réservation » (avec calcul de pénalité figé + libération immédiate des nuits).
+ * Annulation autonome depuis « Ma réservation » ou via le lien email (libération immédiate des nuits).
  */
 export const cancelGuestBooking = mutation({
   args: {
     hotelSlug: v.string(),
-    bookingCode: v.string(),
-    contact: v.string(),
+    bookingCode: v.optional(v.string()),
+    contact: v.optional(v.string()),
+    token: v.optional(v.string()),
     reason: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const code = args.bookingCode.trim().toUpperCase()
+    const rateKey =
+      args.token?.trim() || args.bookingCode?.trim().toUpperCase() || 'unknown'
     await enforceRateLimit(ctx, {
-      key: `guest_cancel:${code}`,
+      key: `guest_cancel:${rateKey}`,
       maxRequests: 5,
       windowMs: 15 * 60 * 1000,
     })
 
-    const hotel = await ctx.db
-      .query('hotels')
-      .withIndex('by_slug', (q) => q.eq('slug', args.hotelSlug))
-      .unique()
-    if (!hotel) throw new Error('Établissement introuvable.')
-
-    const normalizedCode = normalizeBookingCode(
-      args.bookingCode,
-      hotel.bookingCodePrefix,
-    )
-    const booking = await ctx.db
-      .query('bookings')
-      .withIndex('by_hotel_code', (q) =>
-        q.eq('hotelId', hotel._id).eq('bookingCode', normalizedCode),
+    const resolved = await resolveVerifiedGuestBooking(ctx, args)
+    if (!resolved) {
+      throw new ConvexError(
+        'Réservation introuvable ou coordonnées ne correspondant pas à ce dossier.',
       )
-      .unique()
-    if (!booking) throw new Error('Réservation introuvable.')
-
-    const guest = await ctx.db.get(booking.guestId)
-    if (!guest) throw new Error('Client introuvable.')
-
-    if (!matchesGuestContact(args.contact, guest.phone, guest.email)) {
-      throw new Error('Coordonnées ne correspondant pas à cette réservation.')
     }
 
-    assertValidStatusTransition(booking.status, 'cancelled')
+    const { hotel, booking } = resolved
+
+    try {
+      assertValidStatusTransition(booking.status, 'cancelled')
+    } catch (err) {
+      throw new ConvexError(
+        err instanceof Error
+          ? err.message
+          : 'Cette réservation ne peut plus être annulée.',
+      )
+    }
 
     await ctx.db.patch(booking._id, {
       status: 'cancelled',
       cancelledAt: Date.now(),
-      cancellationReason: args.reason?.trim() || 'Annulation demandée par le client',
+      cancellationReason:
+        args.reason?.trim() || 'Annulation demandée par le client',
       updatedAt: Date.now(),
     })
 
@@ -241,5 +291,88 @@ export const cancelGuestBooking = mutation({
     })
 
     return { ok: true, status: 'cancelled' as const }
+  },
+})
+
+/**
+ * Confirmation d'arrivée tardive par le client (depuis le lien email J+1 ou « Ma réservation »).
+ * Désactive immédiatement la clôture automatique en No-Show et alerte la réception.
+ */
+export const confirmGuestLateArrival = mutation({
+  args: {
+    hotelSlug: v.string(),
+    bookingCode: v.optional(v.string()),
+    contact: v.optional(v.string()),
+    token: v.optional(v.string()),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const rateKey =
+      args.token?.trim() || args.bookingCode?.trim().toUpperCase() || 'unknown'
+    await enforceRateLimit(ctx, {
+      key: `guest_late_arrival:${rateKey}`,
+      maxRequests: 8,
+      windowMs: 15 * 60 * 1000,
+    })
+
+    const resolved = await resolveVerifiedGuestBooking(ctx, args)
+    if (!resolved) {
+      throw new ConvexError(
+        'Réservation introuvable ou lien de confirmation expiré.',
+      )
+    }
+
+    const { hotel, booking, guest } = resolved
+
+    if (booking.status !== 'pending' && booking.status !== 'confirmed') {
+      throw new ConvexError(
+        'Ce dossier n’est plus en attente d’arrivée (déjà enregistré, annulé ou clôturé).',
+      )
+    }
+
+    const now = Date.now()
+    const cleanNote =
+      args.note?.trim() || 'Arrivée tardive confirmée par le client'
+
+    await ctx.db.patch(booking._id, {
+      lateArrivalConfirmedAt: now,
+      lateArrivalNote: cleanNote,
+      lateArrivalConfirmedBy: 'guest',
+      updatedAt: now,
+    })
+
+    const bookingRooms = await ctx.db
+      .query('bookingRooms')
+      .withIndex('by_booking', (q) => q.eq('bookingId', booking._id))
+      .collect()
+    const room = bookingRooms[0] ? await ctx.db.get(bookingRooms[0].roomId) : null
+
+    await ctx.scheduler.runAfter(
+      0,
+      internal.notifications.sendLateArrivalConfirmedAlert,
+      {
+        hotelId: hotel._id,
+        hotelName: hotel.name,
+        hotelEmail: hotel.email,
+        bookingId: booking._id,
+        bookingCode: booking.bookingCode,
+        guestName: guest.fullName,
+        guestPhone: guest.phone,
+        roomNumber: room?.roomNumber ?? '—',
+        checkIn: booking.checkIn,
+        checkOut: booking.checkOut,
+        note: cleanNote,
+      },
+    )
+
+    await recordAuditLog(ctx, {
+      hotelId: hotel._id,
+      entityType: 'booking',
+      entityId: booking._id,
+      action: 'guest_confirm_late_arrival',
+      after: { lateArrivalNote: cleanNote },
+    })
+
+    return { ok: true, lateArrivalConfirmedAt: now }
   },
 })

@@ -13,6 +13,7 @@ import {
   BOOKING_SOURCE_LABELS_FR,
   type AdminBookingItem,
 } from '@/lib/admin/types'
+import { AdminOverdueArrivalsCard } from '@/components/admin/AdminOverdueArrivalsCard'
 import { PLANNING_STATUS_STYLES } from '@/components/admin/planning/status-styles'
 import { QuickCreateModal } from '@/components/admin/planning/QuickCreateModal'
 import { BookingQuickActionModal } from '@/components/admin/planning/BookingQuickActionModal'
@@ -60,6 +61,9 @@ function AdminReservationsPage() {
           <span>Réservation manuelle</span>
         </Button>
       </div>
+
+      {/* Alertes arrivées en retard (délai de grâce J+1) */}
+      <AdminOverdueArrivalsCard />
 
       {/* Filtres & recherche */}
       <div className="flex flex-col gap-3 border border-stone-200 bg-white p-4 sm:flex-row sm:items-center">

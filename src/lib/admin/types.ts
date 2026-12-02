@@ -138,6 +138,13 @@ export interface AdminBookingItem {
   totalXof: number
   amountPaidXof: number
   internalNotes: string
+  noShowReminderSentAt?: number
+  noShowReminderError?: string
+  lateArrivalConfirmedAt?: number
+  lateArrivalNote?: string
+  lateArrivalConfirmedBy?: 'guest' | 'staff'
+  noShowMarkedAt?: number
+  noShowAutoProcessed?: boolean
   createdAt: number
 }
 

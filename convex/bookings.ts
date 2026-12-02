@@ -7,6 +7,10 @@ import { recordAuditLog } from './lib/audit'
 import { calculateStayPricing } from './lib/booking/pricing'
 import { generateBookingCode, generateFallbackBookingCode } from './lib/booking/bookingCode'
 import { countNights, getTodayInOuagadougou } from './lib/booking/dates'
+import {
+  evaluateBookingNoShowState,
+  generateNoShowActionToken,
+} from './lib/booking/noShowPolicy'
 
 declare const process: { env?: Record<string, string | undefined> }
 
@@ -283,6 +287,7 @@ export const createPublicBooking = mutation({
         lateCancelPenaltyPct: hotel.lateCancelPenaltyPct,
         checkInTime: hotel.checkInTime,
       }),
+      noShowActionToken: generateNoShowActionToken(),
       holdExpiresAt,
       createdAt: now,
       updatedAt: now,
@@ -412,5 +417,185 @@ export const expireHoldIfUnpaid = internalMutation({
       before: { status: 'pending' },
       after: { status: 'expired' },
     })
+  },
+})
+
+/**
+ * Cron horaire : détecte les clients non présentés après leur date d'arrivée (J+1).
+ * 1. Dès l'heure de relance (ex. 09h00 Ouagadougou à J+1) : envoie l'email de relance
+ *    avec liens 1-clic (Confirmer arrivée tardive / Annuler / WhatsApp).
+ * 2. À l'heure limite de fin de grâce (ex. 22h00 Ouagadougou à J+1) : sans confirmation
+ *    d'arrivée tardive et hors réservation prépayée protégée, passe automatiquement en
+ *    `no_show`, libère toutes les nuits restantes et notifie client + gérant.
+ */
+export const processOverdueCheckIns = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now()
+    const hotels = await ctx.db.query('hotels').collect()
+    let remindersQueued = 0
+    let autoMarkedNoShow = 0
+
+    for (const hotel of hotels) {
+      if (!hotel.isActive) continue
+
+      const [pendingBookings, confirmedBookings] = await Promise.all([
+        ctx.db
+          .query('bookings')
+          .withIndex('by_hotel_status', (q) =>
+            q.eq('hotelId', hotel._id).eq('status', 'pending'),
+          )
+          .collect(),
+        ctx.db
+          .query('bookings')
+          .withIndex('by_hotel_status', (q) =>
+            q.eq('hotelId', hotel._id).eq('status', 'confirmed'),
+          )
+          .collect(),
+      ])
+
+      const candidates = [...pendingBookings, ...confirmedBookings]
+
+      for (const booking of candidates) {
+        const evalState = evaluateBookingNoShowState(
+          {
+            status: booking.status,
+            checkIn: booking.checkIn,
+            checkOut: booking.checkOut,
+            amountPaidXof: booking.amountPaidXof,
+            noShowReminderSentAt: booking.noShowReminderSentAt,
+            lateArrivalConfirmedAt: booking.lateArrivalConfirmedAt,
+            noShowMarkedAt: booking.noShowMarkedAt,
+          },
+          hotel,
+          now,
+        )
+
+        if (!evalState.shouldAutoMarkNoShow && !evalState.shouldSendReminder) {
+          continue
+        }
+
+        const [guest, bookingRooms] = await Promise.all([
+          ctx.db.get(booking.guestId),
+          ctx.db
+            .query('bookingRooms')
+            .withIndex('by_booking', (q) => q.eq('bookingId', booking._id))
+            .collect(),
+        ])
+        const firstRoomLink = bookingRooms[0]
+        const [room, roomType] = firstRoomLink
+          ? await Promise.all([
+              ctx.db.get(firstRoomLink.roomId),
+              ctx.db.get(firstRoomLink.roomTypeId),
+            ])
+          : [null, null]
+
+        if (evalState.shouldAutoMarkNoShow) {
+          await ctx.db.patch(booking._id, {
+            status: 'no_show',
+            noShowMarkedAt: now,
+            noShowAutoProcessed: true,
+            cancellationReason:
+              'Non-présentation : aucune nouvelle à l’issue du délai de grâce (J+1).',
+            updatedAt: now,
+          })
+
+          await releaseBookingRoomNights(ctx, booking._id)
+
+          await ctx.scheduler.runAfter(
+            0,
+            internal.notifications.sendNoShowAutoCancelledEmails,
+            {
+              hotelId: hotel._id,
+              hotelName: hotel.name,
+              hotelEmail: hotel.email,
+              hotelWhatsapp: hotel.whatsappPhone,
+              bookingId: booking._id,
+              bookingCode: booking.bookingCode,
+              guestName: guest?.fullName ?? 'Voyageur',
+              guestPhone: guest?.phone ?? '',
+              guestEmail: guest?.email,
+              roomTypeName: roomType?.nameFr ?? 'Hébergement Hôtel Lwili',
+              roomNumber: room?.roomNumber ?? '—',
+              checkIn: booking.checkIn,
+              checkOut: booking.checkOut,
+              totalXof: booking.totalXof,
+            },
+          )
+
+          await recordAuditLog(ctx, {
+            hotelId: hotel._id,
+            entityType: 'booking',
+            entityId: booking._id,
+            action: 'auto_no_show_release',
+            before: { status: booking.status },
+            after: {
+              status: 'no_show',
+              deadlineDateIso: evalState.deadlineDateIso,
+              deadlineHour: evalState.deadlineHour,
+            },
+          })
+
+          autoMarkedNoShow += 1
+          continue
+        }
+
+        if (evalState.shouldSendReminder) {
+          const actionToken =
+            booking.noShowActionToken || generateNoShowActionToken()
+
+          await ctx.db.patch(booking._id, {
+            noShowActionToken: actionToken,
+            noShowReminderSentAt: now,
+            noShowReminderError: undefined,
+            updatedAt: now,
+          })
+
+          await ctx.scheduler.runAfter(
+            0,
+            internal.notifications.sendNoShowGraceReminderEmail,
+            {
+              hotelId: hotel._id,
+              hotelName: hotel.name,
+              hotelEmail: hotel.email,
+              hotelWhatsapp: hotel.whatsappPhone,
+              bookingId: booking._id,
+              bookingCode: booking.bookingCode,
+              actionToken,
+              guestName: guest?.fullName ?? 'Voyageur',
+              guestPhone: guest?.phone ?? '',
+              guestEmail: guest?.email,
+              roomTypeName: roomType?.nameFr ?? 'Hébergement Hôtel Lwili',
+              roomNumber: room?.roomNumber ?? '—',
+              checkIn: booking.checkIn,
+              checkOut: booking.checkOut,
+              nights: booking.nights,
+              totalXof: booking.totalXof,
+              amountPaidXof: booking.amountPaidXof,
+              deadlineDateIso: evalState.deadlineDateIso,
+              deadlineHour: evalState.deadlineHour,
+              isProtectedByPayment: evalState.isProtectedByPayment,
+            },
+          )
+
+          await recordAuditLog(ctx, {
+            hotelId: hotel._id,
+            entityType: 'booking',
+            entityId: booking._id,
+            action: 'no_show_reminder_sent',
+            after: {
+              guestEmail: guest?.email ?? null,
+              deadlineDateIso: evalState.deadlineDateIso,
+              deadlineHour: evalState.deadlineHour,
+              isProtectedByPayment: evalState.isProtectedByPayment,
+            },
+          })
+
+          remindersQueued += 1
+        }
+      }
+    }
+
+    return { remindersQueued, autoMarkedNoShow }
   },
 })

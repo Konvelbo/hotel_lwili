@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AdminAddRoomModal } from '@/components/admin/AdminAddRoomModal'
+import { AdminOverdueArrivalsCard } from '@/components/admin/AdminOverdueArrivalsCard'
 import { AdminRevenueChartCard } from '@/components/admin/AdminRevenueChartCard'
 import { formatXof } from '@/lib/booking/pricing'
 import { computeAdminDashboardKpis } from '@/lib/admin/kpi'
@@ -150,6 +151,9 @@ function AdminDashboardPage() {
           </span>
         </div>
       </section>
+
+      {/* Alertes prioritaires d'arrivées en retard (délai de grâce J+1 No-Show) */}
+      <AdminOverdueArrivalsCard />
 
       {/* Graphique interactif des revenus XOF (Jour / Semaine / Mois / Année) */}
       <AdminRevenueChartCard

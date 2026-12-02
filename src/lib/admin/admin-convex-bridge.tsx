@@ -55,6 +55,12 @@ export function AdminConvexBridge({
 
   const createManualBookingMut = useMutation(api.adminBookings.createManualBooking)
   const transitionStatusMut = useMutation(api.adminBookings.transitionBookingStatus)
+  const confirmLateArrivalByStaffMut = useMutation(
+    api.adminBookings.confirmLateArrivalByStaff,
+  )
+  const sendManualNoShowReminderMut = useMutation(
+    api.adminBookings.sendManualNoShowReminder,
+  )
   const createBlockMut = useMutation(api.adminBookings.createBlock)
   const deleteBlockMut = useMutation(api.adminBookings.deleteBlock)
   const recordPaymentMut = useMutation(api.payments.recordManualPayment)
@@ -285,6 +291,11 @@ export function AdminConvexBridge({
       lateCancelPenaltyPct: snapshot.lateCancelPenaltyPct,
       depositPercent: snapshot.depositPercent,
       touristTaxPerNightXof: snapshot.touristTaxPerNightXof,
+      autoCancelNoShowEnabled: snapshot.autoCancelNoShowEnabled,
+      noShowGraceDays: snapshot.noShowGraceDays,
+      noShowReminderHour: snapshot.noShowReminderHour,
+      noShowCutoffHour: snapshot.noShowCutoffHour,
+      autoCancelPaidBookings: snapshot.autoCancelPaidBookings,
       adminPortalSlug: snapshot.adminPortalSlug,
       roomTypes: snapshot.roomTypes,
       rooms: snapshot.rooms,
@@ -327,6 +338,22 @@ export function AdminConvexBridge({
           bookingId: bookingId as Id<'bookings'>,
           nextStatus,
         })
+      },
+      async confirmLateArrivalByStaff(bookingId, note) {
+        await confirmLateArrivalByStaffMut({
+          hotelId,
+          bookingId: bookingId as Id<'bookings'>,
+          note,
+        })
+      },
+      async sendManualNoShowReminder(bookingId) {
+        const res = await sendManualNoShowReminderMut({
+          hotelId,
+          bookingId: bookingId as Id<'bookings'>,
+          portalBaseUrl:
+            typeof window !== 'undefined' ? window.location.origin : undefined,
+        })
+        return { sentTo: res.sentTo }
       },
       async createBlock(input) {
         await createBlockMut({
@@ -545,6 +572,11 @@ export function AdminConvexBridge({
           lateCancelPenaltyPct: patch.lateCancelPenaltyPct,
           depositPercent: patch.depositPercent,
           touristTaxPerNightXof: patch.touristTaxPerNightXof,
+          autoCancelNoShowEnabled: patch.autoCancelNoShowEnabled,
+          noShowGraceDays: patch.noShowGraceDays,
+          noShowReminderHour: patch.noShowReminderHour,
+          noShowCutoffHour: patch.noShowCutoffHour,
+          autoCancelPaidBookings: patch.autoCancelPaidBookings,
         })
       },
       async rotateAdminPortalSlug() {
@@ -565,6 +597,8 @@ export function AdminConvexBridge({
     hotelId,
     createManualBookingMut,
     transitionStatusMut,
+    confirmLateArrivalByStaffMut,
+    sendManualNoShowReminderMut,
     createBlockMut,
     deleteBlockMut,
     recordPaymentMut,

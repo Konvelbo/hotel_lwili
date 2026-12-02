@@ -59,6 +59,12 @@ export default defineSchema({
     allowPayOnArrival: v.boolean(),
     allowOverbooking: v.boolean(), // false par défaut
     bookingCodePrefix: v.string(), // ex: "LWL"
+    // Gestion automatique des non-présentations (délai de grâce J+1 + relance email)
+    autoCancelNoShowEnabled: v.optional(v.boolean()),
+    noShowGraceDays: v.optional(v.number()), // défaut : 1 jour
+    noShowReminderHour: v.optional(v.number()), // défaut : 9 (09h00 Ouagadougou)
+    noShowCutoffHour: v.optional(v.number()), // défaut : 22 (22h00 Ouagadougou)
+    autoCancelPaidBookings: v.optional(v.boolean()), // défaut : false (protège acomptes)
     // Variante B : route admin discrète /$portalSlug/admin (renouvelée automatiquement tous les 7 jours)
     adminPortalSlug: v.string(),
     adminPortalRotatedAt: v.number(),
@@ -321,6 +327,17 @@ export default defineSchema({
     holdExpiresAt: v.optional(v.number()),
     cancelledAt: v.optional(v.number()),
     cancellationReason: v.optional(v.string()),
+    // Suivi du délai de grâce en cas d'arrivée manquée (No-Show J+1)
+    noShowActionToken: v.optional(v.string()),
+    noShowReminderSentAt: v.optional(v.number()),
+    noShowReminderError: v.optional(v.string()),
+    lateArrivalConfirmedAt: v.optional(v.number()),
+    lateArrivalNote: v.optional(v.string()),
+    lateArrivalConfirmedBy: v.optional(
+      v.union(v.literal('guest'), v.literal('staff')),
+    ),
+    noShowMarkedAt: v.optional(v.number()),
+    noShowAutoProcessed: v.optional(v.boolean()),
     dateChangeRequest: v.optional(
       v.object({
         requestedCheckIn: v.string(),
@@ -342,7 +359,8 @@ export default defineSchema({
     .index('by_hotel_status', ['hotelId', 'status'])
     .index('by_hotel_checkin', ['hotelId', 'checkIn'])
     .index('by_guest', ['guestId'])
-    .index('by_pending_hold', ['status', 'holdExpiresAt']),
+    .index('by_pending_hold', ['status', 'holdExpiresAt'])
+    .index('by_no_show_token', ['noShowActionToken']),
 
   bookingRooms: defineTable({
     hotelId: v.id('hotels'),
