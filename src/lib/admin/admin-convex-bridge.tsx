@@ -300,6 +300,7 @@ export function AdminConvexBridge({
       noShowReminderHour: snapshot.noShowReminderHour,
       noShowCutoffHour: snapshot.noShowCutoffHour,
       autoCancelPaidBookings: snapshot.autoCancelPaidBookings,
+      ctaConfigJson: snapshot.ctaConfigJson,
       adminPortalSlug: snapshot.adminPortalSlug,
       roomTypes: snapshot.roomTypes,
       rooms: snapshot.rooms,
@@ -618,6 +619,7 @@ export function AdminConvexBridge({
           noShowReminderHour: patch.noShowReminderHour,
           noShowCutoffHour: patch.noShowCutoffHour,
           autoCancelPaidBookings: patch.autoCancelPaidBookings,
+          ctaConfigJson: patch.ctaConfigJson,
         })
       },
       async rotateAdminPortalSlug() {

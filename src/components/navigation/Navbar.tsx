@@ -15,6 +15,8 @@ import {
   subscribeSmoothScroll,
 } from "@/lib/smoothScroll"
 import { markIntroCompleted } from "@/lib/introState"
+import { VitrineCtaLink } from "@/components/common/VitrineCtaLink"
+import { usePublicVitrineConfig } from "@/lib/use-public-vitrine-config"
 import {
   DROPDOWNS,
   MOBILE_NAV_LINKS,
@@ -94,6 +96,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
   { isVisible = true, isAnimated = false },
   forwardedRef,
 ) {
+  const { hotel, cta } = usePublicVitrineConfig()
   const localRef = useRef<HTMLElement>(null)
   const navRef = (forwardedRef as React.RefObject<HTMLElement>) || localRef
 
@@ -1296,22 +1299,26 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
             </nav>
 
             <div data-nav-item className="flex items-center gap-3">
-              <Link
-                ref={ctaRef}
-                to="/chambres"
-                onMouseEnter={() => animateCtaHover(true)}
-                onMouseLeave={() => animateCtaHover(false)}
-                onFocus={() => animateCtaHover(true)}
-                onBlur={() => animateCtaHover(false)}
-                className="lwili-nav-cta inline-flex h-10 items-center border bg-white/10 px-4 text-xs font-medium uppercase tracking-[0.12em] text-white rounded-none"
-              >
-                <span
-                  ref={ctaFillRef}
-                  aria-hidden="true"
-                  className="lwili-nav-cta-fill"
-                />
-                <span>Réserver</span>
-              </Link>
+              {cta.navbarDesktop.enabled && (
+                <VitrineCtaLink
+                  ref={ctaRef}
+                  href={cta.navbarDesktop.href}
+                  whatsappPhone={hotel.whatsappPhone}
+                  whatsappMessage={cta.floatingWhatsApp.message}
+                  onMouseEnter={() => animateCtaHover(true)}
+                  onMouseLeave={() => animateCtaHover(false)}
+                  onFocus={() => animateCtaHover(true)}
+                  onBlur={() => animateCtaHover(false)}
+                  className="lwili-nav-cta inline-flex h-10 items-center border bg-white/10 px-4 text-xs font-medium uppercase tracking-[0.12em] text-white rounded-none"
+                >
+                  <span
+                    ref={ctaFillRef}
+                    aria-hidden="true"
+                    className="lwili-nav-cta-fill"
+                  />
+                  <span>{cta.navbarDesktop.label}</span>
+                </VitrineCtaLink>
+              )}
 
               <button
                 type="button"
@@ -1496,16 +1503,20 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
               )
             })}
 
-            <div data-mobile-item className="pt-4">
-              <Link
-                to="/chambres"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex h-12 w-full items-center justify-center gap-2 bg-[#b45309] text-white text-xs font-medium uppercase tracking-[0.12em] rounded-none"
-              >
-                <span>Réserver un séjour directement</span>
-                <ArrowUpRight className="w-4 h-4" />
-              </Link>
-            </div>
+            {cta.navbarMobile.enabled && (
+              <div data-mobile-item className="pt-4">
+                <VitrineCtaLink
+                  href={cta.navbarMobile.href}
+                  whatsappPhone={hotel.whatsappPhone}
+                  whatsappMessage={cta.floatingWhatsApp.message}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex h-12 w-full items-center justify-center gap-2 bg-[#b45309] text-white text-xs font-medium uppercase tracking-[0.12em] rounded-none"
+                >
+                  <span>{cta.navbarMobile.label}</span>
+                  <ArrowUpRight className="w-4 h-4" />
+                </VitrineCtaLink>
+              </div>
+            )}
           </nav>
         )}
       </div>

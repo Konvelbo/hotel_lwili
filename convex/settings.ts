@@ -448,6 +448,7 @@ export const getAdminPortalSnapshot = query({
       noShowReminderHour: noShowPolicy.noShowReminderHour,
       noShowCutoffHour: noShowPolicy.noShowCutoffHour,
       autoCancelPaidBookings: noShowPolicy.autoCancelPaidBookings,
+      ctaConfigJson: hotel.ctaConfigJson,
       adminPortalSlug: hotel.adminPortalSlug,
       roomTypes: roomTypes
         .slice()
@@ -504,6 +505,7 @@ export const updateHotelSettings = mutation({
     noShowReminderHour: v.optional(v.number()),
     noShowCutoffHour: v.optional(v.number()),
     autoCancelPaidBookings: v.optional(v.boolean()),
+    ctaConfigJson: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { user } = await requireHotelRole(ctx, args.hotelId, [
@@ -548,6 +550,25 @@ export const updateHotelSettings = mutation({
       patch.noShowReminderHour = normalizedNoShow.noShowReminderHour
       patch.noShowCutoffHour = normalizedNoShow.noShowCutoffHour
       patch.autoCancelPaidBookings = normalizedNoShow.autoCancelPaidBookings
+    }
+    if (args.ctaConfigJson !== undefined) {
+      const trimmedJson = args.ctaConfigJson.trim()
+      if (trimmedJson.length > 24000) {
+        throw new ConvexError('Configuration CTA trop volumineuse.')
+      }
+      if (trimmedJson.length === 0) {
+        patch.ctaConfigJson = undefined
+      } else {
+        try {
+          const parsed = JSON.parse(trimmedJson)
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error('invalid')
+          }
+          patch.ctaConfigJson = JSON.stringify(parsed)
+        } catch {
+          throw new ConvexError('Format JSON de configuration CTA invalide.')
+        }
+      }
     }
 
     await ctx.db.patch(hotel._id, patch)

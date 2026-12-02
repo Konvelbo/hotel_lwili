@@ -3,6 +3,9 @@ import { Navbar } from '../components/navigation/Navbar'
 import { Footer } from '#/components/sections/footer'
 import { HotelCalendar } from '@/components/comp-542'
 import { Button } from '@/components/ui/button'
+import { VitrineCtaLink } from '@/components/common/VitrineCtaLink'
+import { usePublicVitrineConfig } from '@/lib/use-public-vitrine-config'
+import { buildWhatsAppUrl } from '@/lib/whatsapp'
 import { ArrowUpRight, MessageCircle, ShieldCheck } from 'lucide-react'
 
 export const Route = createFileRoute('/calendrier')({
@@ -14,6 +17,7 @@ export const Route = createFileRoute('/calendrier')({
 
 function CalendrierPage() {
   const { chambre } = Route.useSearch()
+  const { hotel, cta } = usePublicVitrineConfig()
 
   return (
     <div className="min-h-screen bg-[#faf8f5] font-sans text-[#181513]">
@@ -65,15 +69,22 @@ function CalendrierPage() {
                   Horaires standards
                 </span>
                 <span className="text-sm font-semibold tabular-nums text-white">
-                  Arrivée 14h00 · Départ 12h00
+                  Arrivée {hotel.checkInTime.replace(':', 'h')} · Départ{' '}
+                  {hotel.checkOutTime.replace(':', 'h')}
                 </span>
               </div>
-              <Button asChild variant="terracotta">
-                <Link to="/chambres">
-                  <span>Réserver un séjour</span>
-                  <ArrowUpRight className="ml-1.5 h-4 w-4" />
-                </Link>
-              </Button>
+              {cta.calendrierHeader.enabled && (
+                <Button asChild variant="terracotta" className="group h-[54px] px-6">
+                  <VitrineCtaLink
+                    href={cta.calendrierHeader.href}
+                    whatsappPhone={hotel.whatsappPhone}
+                    whatsappMessage={cta.floatingWhatsApp.message}
+                  >
+                    <span>{cta.calendrierHeader.label}</span>
+                    <ArrowUpRight className="ml-1.5 h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </VitrineCtaLink>
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -106,16 +117,21 @@ function CalendrierPage() {
             <Button asChild variant="outline">
               <Link to="/chambres">Explorer les chambres</Link>
             </Button>
-            <Button asChild variant="default">
-              <a
-                href="https://wa.me/22670000000?text=Bonjour%20R%C3%A9sidence%20H%C3%B4tel%20Lwili%2C%20je%20souhaite%20v%C3%A9rifier%20une%20disponibilit%C3%A9%20au%20calendrier."
-                rel="noreferrer"
-                target="_blank"
-              >
-                <MessageCircle className="mr-2 h-4 w-4" />
-                <span>WhatsApp Réception</span>
-              </a>
-            </Button>
+            {cta.calendrierGroupWhatsApp.enabled && (
+              <Button asChild variant="default">
+                <a
+                  href={buildWhatsAppUrl(
+                    cta.calendrierGroupWhatsApp.message,
+                    hotel.whatsappPhone,
+                  )}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  <MessageCircle className="mr-2 h-4 w-4" />
+                  <span>{cta.calendrierGroupWhatsApp.label}</span>
+                </a>
+              </Button>
+            )}
           </div>
         </section>
       </main>

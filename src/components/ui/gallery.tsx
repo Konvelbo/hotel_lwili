@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
-import { Link } from "@tanstack/react-router";
 import gsap from "gsap";
 import { predecodeImagesIdle } from "@/lib/imagePredecode";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { VitrineCtaLink } from "@/components/common/VitrineCtaLink";
+import { usePublicVitrineConfig } from "@/lib/use-public-vitrine-config";
 import { ArrowUpRight } from "lucide-react";
 
 const useIsoLayoutEffect =
@@ -18,6 +19,7 @@ export interface PhotoGalleryProps {
   title?: string;
   highlightWord?: string;
   description?: string;
+  ctaEnabled?: boolean;
   buttonText?: string;
   buttonLink?: string;
 }
@@ -122,9 +124,11 @@ export const PhotoGallery = ({
   title = "L'Expérience",
   highlightWord = "Lwili",
   description = "Une immersion visuelle au cœur de notre oasis ouagalaise. Manipulez et faites glisser librement les clichés pour explorer l'intimité de nos espaces.",
-  buttonText = "Réserver votre Séjour",
-  buttonLink = "/chambres",
+  ctaEnabled = true,
+  buttonText = "Réserver votre séjour",
+  buttonLink = "/reservation",
 }: PhotoGalleryProps) => {
+  const { hotel, cta } = usePublicVitrineConfig();
   const sectionRef = useRef<HTMLElement>(null);
   const slotRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -242,21 +246,21 @@ export const PhotoGallery = ({
             Attrapez et faites glisser n'importe quelle photo pour la déplacer
           </span>
 
-          <div className="mt-2">
-            <Button asChild size="lg">
-              {buttonLink.startsWith("/") ? (
-                <Link to={buttonLink} className="inline-flex items-center gap-2">
+          {ctaEnabled && (
+            <div className="mt-2">
+              <Button asChild size="lg" variant="terracotta" className="group">
+                <VitrineCtaLink
+                  href={buttonLink}
+                  whatsappPhone={hotel.whatsappPhone}
+                  whatsappMessage={cta.floatingWhatsApp.message}
+                  className="inline-flex items-center gap-2"
+                >
                   <span>{buttonText}</span>
-                  <ArrowUpRight className="w-4 h-4" />
-                </Link>
-              ) : (
-                <a href={buttonLink} className="inline-flex items-center gap-2">
-                  <span>{buttonText}</span>
-                  <ArrowUpRight className="w-4 h-4" />
-                </a>
-              )}
-            </Button>
-          </div>
+                  <ArrowUpRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </VitrineCtaLink>
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </section>

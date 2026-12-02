@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { AdminCtaConfigSection } from '@/components/admin/AdminCtaConfigSection'
 import { adminStoreActions, useAdminStore } from '@/lib/admin/admin-store'
 import { DEFAULT_NO_SHOW_POLICY } from '@/lib/booking/no-show-policy'
 
@@ -492,6 +493,15 @@ function AdminParametresPage() {
           </div>
         </section>
       </div>
+
+      {/* Configuration centralisée des CTA sur toute la vitrine publique */}
+      <AdminCtaConfigSection
+        ctaConfigJson={store.ctaConfigJson}
+        hotelWhatsapp={hotelWhatsapp || store.hotelWhatsapp}
+        onSaveCtaConfig={async (ctaConfigJson) => {
+          await adminStoreActions.updateHotelSettings({ ctaConfigJson })
+        }}
+      />
     </div>
   )
 }

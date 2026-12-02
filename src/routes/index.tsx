@@ -1,5 +1,7 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { AvailabilitySearchBar } from '@/components/booking/AvailabilitySearchBar'
+import { VitrineCtaLink } from '@/components/common/VitrineCtaLink'
+import { usePublicVitrineConfig } from '@/lib/use-public-vitrine-config'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   getLenisInstance,
@@ -71,6 +73,7 @@ const PARALLAX_IMAGES: ParallaxImage[] = [
 
 function HomePage() {
   const navigate = useNavigate()
+  const { hotel, cta } = usePublicVitrineConfig()
   const navbarRef = useRef<HTMLElement>(null)
   const heroWrapperRef = useRef<HTMLDivElement>(null)
   const heroInnerRef = useRef<HTMLDivElement>(null)
@@ -277,12 +280,17 @@ function HomePage() {
                 Réservation directe sans commission · Meilleur tarif garanti.
               </p>
             </div>
-            <Link
-              to="/calendrier"
-              className="text-xs font-sans font-medium uppercase tracking-[0.12em] text-stone-700 hover:text-[#b45309] underline underline-offset-4"
-            >
-              Ouvrir le calendrier mensuel →
-            </Link>
+            {cta.homeAvailabilityLink.enabled && (
+              <VitrineCtaLink
+                href={cta.homeAvailabilityLink.href}
+                whatsappPhone={hotel.whatsappPhone}
+                whatsappMessage={cta.floatingWhatsApp.message}
+                className="inline-flex items-center gap-1.5 text-xs font-sans font-medium uppercase tracking-[0.12em] text-stone-700 hover:text-[#b45309] underline underline-offset-4"
+              >
+                <span>{cta.homeAvailabilityLink.label}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </VitrineCtaLink>
+            )}
           </div>
           <AvailabilitySearchBar
             onSearch={(values) => {
@@ -317,15 +325,19 @@ function HomePage() {
               fraîcheur naturelle des toitures de chaume coniques et la noblesse
               de l’artisanat burkinabé.
             </p>
-            <div className="pt-2">
-              <Link
-                to="/chambres"
-                className="inline-flex items-center gap-2 px-6 py-3.5 bg-[#181513] text-white hover:bg-stone-800 transition-colors font-medium text-xs font-sans uppercase tracking-[0.12em] rounded-none shadow-sm"
-              >
-                <span>Explorer les chambres &amp; pavillons</span>
-                <ArrowUpRight className="w-4 h-4" />
-              </Link>
-            </div>
+            {cta.homeArchitecture.enabled && (
+              <div className="pt-2">
+                <VitrineCtaLink
+                  href={cta.homeArchitecture.href}
+                  whatsappPhone={hotel.whatsappPhone}
+                  whatsappMessage={cta.floatingWhatsApp.message}
+                  className="group inline-flex items-center gap-2 px-6 py-3.5 bg-[#181513] text-white hover:bg-[#b45309] transition-colors font-medium text-xs font-sans uppercase tracking-[0.12em] rounded-none shadow-sm"
+                >
+                  <span>{cta.homeArchitecture.label}</span>
+                  <ArrowUpRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </VitrineCtaLink>
+              </div>
+            )}
           </div>
 
           <div className="lg:col-span-6 grid grid-cols-2 gap-8 border-l border-stone-200 pl-0 lg:pl-12">
@@ -379,6 +391,19 @@ function HomePage() {
             et nos patios verdoyants à travers une traversée visuelle immersive
             en profondeur.
           </p>
+          {cta.homeImmersion.enabled && (
+            <div className="mt-8 flex justify-center">
+              <VitrineCtaLink
+                href={cta.homeImmersion.href}
+                whatsappPhone={hotel.whatsappPhone}
+                whatsappMessage={cta.floatingWhatsApp.message}
+                className="group inline-flex h-11 items-center gap-2 rounded-none border border-amber-300/45 bg-white/5 px-6 font-sans text-xs font-medium uppercase tracking-[0.12em] text-white transition-colors hover:border-[#b45309] hover:bg-[#b45309]"
+              >
+                <span>{cta.homeImmersion.label}</span>
+                <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              </VitrineCtaLink>
+            </div>
+          )}
         </div>
 
         <ZoomParallax images={PARALLAX_IMAGES} />
@@ -442,15 +467,15 @@ function HomePage() {
         secondaryAlt="Pagne traditionnel burkinabè Lwili Peendé aux colombes sacrées"
         animation="none"
         primaryCTA={{
-          ctaEnabled: true,
-          text: 'Découvrir nos Chambres',
-          link: '/chambres',
-          variant: 'default',
+          ctaEnabled: cta.homeHeritagePrimary.enabled,
+          text: cta.homeHeritagePrimary.label,
+          link: cta.homeHeritagePrimary.href,
+          variant: 'terracotta',
         }}
         secondaryCTA={{
-          ctaEnabled: true,
-          text: 'Réserver un Séjour',
-          link: '/chambres',
+          ctaEnabled: cta.homeHeritageSecondary.enabled,
+          text: cta.homeHeritageSecondary.label,
+          link: cta.homeHeritageSecondary.href,
           variant: 'outline',
         }}
         variant="standard"
@@ -463,7 +488,12 @@ function HomePage() {
       <ClientReviewsSection />
 
       {/* 6. SECTION L'EXPÉRIENCE LWILI (GALERIE PHOTO INTERACTIVE) */}
-      <PhotoGallery id="experience-lwili" />
+      <PhotoGallery
+        id="experience-lwili"
+        ctaEnabled={cta.homeExperience.enabled}
+        buttonText={cta.homeExperience.label}
+        buttonLink={cta.homeExperience.href}
+      />
 
       {/* FOOTER ÉDITORIAL & RIDEAU GRAVÉ LWILI HOTEL */}
       <Footer />

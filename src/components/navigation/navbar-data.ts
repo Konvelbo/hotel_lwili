@@ -76,25 +76,25 @@ export const DROPDOWNS: Record<"hotel" | "chambres", DropdownSection> = {
       {
         title: "Suite Prestige Parentale",
         href: "/chambres",
-        search: { chambre: "suite-prestige-1" },
+        search: { chambre: "suite-1" },
         desc: "Voilages et tête de lit sculptée",
       },
       {
         title: "Bungalow Confort Authentique",
         href: "/chambres",
-        search: { chambre: "bungalow-rond-chaume" },
+        search: { chambre: "bungalow-1" },
         desc: "Fraîcheur des briques apparentes",
       },
       {
         title: "Chambre Charme Faso Dan Fani",
         href: "/chambres",
-        search: { chambre: "chambre-faso-dan-fani" },
+        search: { chambre: "chambre-1" },
         desc: "Textiles traditionnels tissés main",
       },
       {
         title: "Chambre Double Twin",
         href: "/chambres",
-        search: { chambre: "chambre-twin-confort" },
+        search: { chambre: "chambre-twin-1" },
         desc: "Deux lits séparés grand confort",
       },
       {

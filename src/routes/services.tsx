@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
+  ArrowUpRight,
   ChevronDown,
   MapPin,
   MessageCircle,
@@ -11,11 +12,12 @@ import {
 import { Navbar } from '../components/navigation/Navbar'
 import { Footer } from '#/components/sections/footer'
 import { Button } from '@/components/ui/button'
+import { VitrineCtaLink } from '@/components/common/VitrineCtaLink'
 import {
   LWILI_FAQ,
   LWILI_SERVICES,
 } from '@/components/services/lwili-services-data'
-import { LWILI_HOTEL_CONFIG } from '@/lib/booking/lwili-catalog'
+import { usePublicVitrineConfig } from '@/lib/use-public-vitrine-config'
 import { buildWhatsAppUrl } from '@/lib/whatsapp'
 import { cn } from '@/lib/utils'
 
@@ -25,6 +27,7 @@ export const Route = createFileRoute('/services')({
 
 function ServicesPage() {
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0)
+  const { hotel, cta } = usePublicVitrineConfig()
 
   return (
     <div className="min-h-screen bg-[#faf8f5] font-sans text-[#181513]">
@@ -74,9 +77,19 @@ function ServicesPage() {
                 Prestations incluses et services personnalisés à la résidence.
               </p>
             </div>
-            <Button asChild variant="terracotta">
-              <Link to="/chambres">Réserver un séjour</Link>
-            </Button>
+            {cta.servicesHeader.enabled && (
+              <Button asChild variant="terracotta" className="group">
+                <VitrineCtaLink
+                  href={cta.servicesHeader.href}
+                  whatsappPhone={hotel.whatsappPhone}
+                  whatsappMessage={cta.floatingWhatsApp.message}
+                  className="inline-flex items-center gap-2"
+                >
+                  <span>{cta.servicesHeader.label}</span>
+                  <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </VitrineCtaLink>
+              </Button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -160,13 +173,13 @@ function ServicesPage() {
               <ul className="mt-4 space-y-2.5 text-xs leading-relaxed text-stone-700 sm:text-sm">
                 <li>
                   • <strong>Annulation gratuite</strong> jusqu’à{' '}
-                  {LWILI_HOTEL_CONFIG.freeCancelHours}h avant l’arrivée (14h00
-                  UTC).
+                  {hotel.freeCancelHours}h avant l’arrivée (
+                  {hotel.checkInTime.replace(':', 'h')} UTC).
                 </li>
                 <li>
                   • <strong>Annulation tardive</strong> (&lt;{' '}
-                  {LWILI_HOTEL_CONFIG.freeCancelHours}h) : pénalité de{' '}
-                  {LWILI_HOTEL_CONFIG.lateCancelPenaltyPct} % du montant total.
+                  {hotel.freeCancelHours}h) : pénalité de{' '}
+                  {hotel.lateCancelPenaltyPct} % du montant total.
                 </li>
                 <li>
                   • <strong>Tarif figé</strong> : le prix confirmé sur votre
@@ -182,7 +195,7 @@ function ServicesPage() {
 
             <div className="border border-stone-200 bg-white p-6">
               <h3 className="font-serif text-2xl font-normal text-[#181513]">
-                {LWILI_HOTEL_CONFIG.name}
+                {hotel.name}
               </h3>
               <p className="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-[#b45309]">
                 Contact &amp; Accès Dapoya
@@ -190,15 +203,25 @@ function ServicesPage() {
               <div className="mt-4 space-y-3 text-xs text-stone-700 sm:text-sm">
                 <p className="flex items-start gap-2.5">
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" />
-                  <span>{LWILI_HOTEL_CONFIG.address}</span>
+                  <span>{hotel.address}</span>
                 </p>
                 <p className="flex items-center gap-2.5 tabular-nums">
                   <Phone className="h-4 w-4 shrink-0 text-[#b45309]" />
-                  <span>{LWILI_HOTEL_CONFIG.phone}</span>
+                  <a
+                    href={`tel:${hotel.phone.replace(/\s+/g, '')}`}
+                    className="hover:text-[#b45309] transition-colors"
+                  >
+                    {hotel.phone}
+                  </a>
                 </p>
                 <p className="flex items-center gap-2.5">
                   <Mail className="h-4 w-4 shrink-0 text-[#b45309]" />
-                  <span>{LWILI_HOTEL_CONFIG.email}</span>
+                  <a
+                    href={`mailto:${hotel.email}`}
+                    className="hover:text-[#b45309] transition-colors"
+                  >
+                    {hotel.email}
+                  </a>
                 </p>
               </div>
               <div className="mt-5 flex flex-wrap gap-3">
@@ -206,8 +229,9 @@ function ServicesPage() {
                   <a
                     href={buildWhatsAppUrl(
                       'Bonjour Résidence Hôtel Lwili, j’ai une question sur vos services.',
+                      hotel.whatsappPhone,
                     )}
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     target="_blank"
                   >
                     <MessageCircle className="mr-2 h-4 w-4" />

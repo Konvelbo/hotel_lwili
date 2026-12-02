@@ -41,6 +41,7 @@ import {
   buildBookingModificationWhatsAppMessage,
   buildWhatsAppUrl,
 } from '@/lib/whatsapp'
+import { usePublicVitrineConfig } from '@/lib/use-public-vitrine-config'
 
 export const Route = createFileRoute('/ma-reservation')({
   component: MaReservationPage,
@@ -94,6 +95,7 @@ interface NormalizedGuestBooking {
 
 function MaReservationPage() {
   const search = Route.useSearch()
+  const { hotel } = usePublicVitrineConfig()
   const [codeInput, setCodeInput] = useState(search.code || '')
   const [contactInput, setContactInput] = useState(search.contact || '')
   const [submittedLookup, setSubmittedLookup] = useState<{
@@ -726,6 +728,7 @@ function MaReservationPage() {
                   <a
                     href={buildWhatsAppUrl(
                       `Bonjour Résidence Hôtel Lwili, question concernant ma réservation ${booking.bookingCode}.`,
+                      hotel.whatsappPhone,
                     )}
                     rel="noreferrer"
                     target="_blank"
@@ -878,8 +881,9 @@ function MaReservationPage() {
                             requestedArrivalTime: modArrivalTime,
                             details: modDetails,
                           }),
+                          hotel.whatsappPhone,
                         )}
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         target="_blank"
                       >
                         <Send className="mr-2 h-3.5 w-3.5" />
@@ -896,7 +900,7 @@ function MaReservationPage() {
           Vous n’avez pas encore réservé ?{' '}
           <Link
             className="font-medium text-[#b45309] underline underline-offset-4"
-            to="/chambres"
+            to="/reservation"
           >
             Réserver directement sans commission →
           </Link>

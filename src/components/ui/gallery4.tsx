@@ -1,10 +1,12 @@
 "use client";
 
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 
 import { Button } from "@/components/ui/button";
+import { VitrineCtaLink } from "@/components/common/VitrineCtaLink";
+import { usePublicVitrineConfig } from "@/lib/use-public-vitrine-config";
 import {
   Carousel,
   type CarouselApi,
@@ -69,6 +71,7 @@ const Gallery4 = ({
   autoScrollIntervalMs = 3400,
 }: Gallery4Props) => {
   const navigate = useNavigate();
+  const { hotel, cta } = usePublicVitrineConfig();
   const { publishedStatuses } = usePublicRoomStatus();
 
   const liveItems = useMemo(() => {
@@ -258,7 +261,20 @@ const Gallery4 = ({
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap shrink-0 items-center gap-2.5">
+            {cta.homeGalleryRooms.enabled && (
+              <Button asChild variant="outline" className="group h-11 rounded-none">
+                <VitrineCtaLink
+                  href={cta.homeGalleryRooms.href}
+                  whatsappPhone={hotel.whatsappPhone}
+                  whatsappMessage={cta.floatingWhatsApp.message}
+                  className="inline-flex items-center gap-2"
+                >
+                  <span>{cta.homeGalleryRooms.label}</span>
+                  <ArrowUpRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </VitrineCtaLink>
+              </Button>
+            )}
             <Button
               size="icon"
               variant="outline"

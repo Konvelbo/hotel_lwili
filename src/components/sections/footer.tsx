@@ -1,8 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import gsap from 'gsap'
-import { ArrowUp, MapPin, MessageCircle } from 'lucide-react'
-import { LWILI_HOTEL_CONFIG } from '@/lib/booking/lwili-catalog'
+import { ArrowUp, ArrowUpRight, MapPin, MessageCircle } from 'lucide-react'
+import { VitrineCtaLink } from '@/components/common/VitrineCtaLink'
+import { usePublicVitrineConfig } from '@/lib/use-public-vitrine-config'
+import { buildWhatsAppUrl } from '@/lib/whatsapp'
 
 const useIsoLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect
@@ -16,9 +18,6 @@ const FOOTER_LINKS = [
 ] as const
 
 const MAPS_URL = 'https://maps.app.goo.gl/pE97WgfGiC9Wj8W1A'
-const WHATSAPP_URL = `https://wa.me/${LWILI_HOTEL_CONFIG.whatsappPhone.replace(/[^\d]/g, '')}?text=${encodeURIComponent(
-  'Bonjour Résidence Hôtel Lwili, je souhaite des informations pour un séjour à Ouagadougou.',
-)}`
 
 const focusRing =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309]'
@@ -238,6 +237,11 @@ export const Footer = () => {
   const inviteRef = useRef<HTMLElement>(null)
   const topBtnArrowRef = useRef<SVGSVGElement>(null)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const { hotel, cta } = usePublicVitrineConfig()
+  const whatsappUrl = buildWhatsAppUrl(
+    cta.floatingWhatsApp.message,
+    hotel.whatsappPhone,
+  )
 
   // Révélation éditoriale identique à trove.quest :
   // 1) filet supérieur scaleX(0 → 1) depuis la gauche,
@@ -404,14 +408,32 @@ export const Footer = () => {
               Ouagadougou. Réservez en direct au meilleur tarif garanti, sans
               commission.
             </p>
-            <div className="mt-8">
-              <Link
-                to="/chambres"
-                className={`inline-flex items-center justify-center rounded-none bg-[#181513] hover:bg-[#b45309] text-[#faf8f5] transition-colors duration-150 font-sans text-[11px] font-medium uppercase tracking-[0.12em] whitespace-nowrap px-5 py-3 ${focusRing}`}
-              >
-                Réserver un séjour
-              </Link>
-            </div>
+            {(cta.footerBanner.enabled || cta.footerBanner.secondaryEnabled) && (
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                {cta.footerBanner.enabled && (
+                  <VitrineCtaLink
+                    href={cta.footerBanner.href}
+                    whatsappPhone={hotel.whatsappPhone}
+                    whatsappMessage={cta.floatingWhatsApp.message}
+                    className={`group inline-flex h-11 items-center justify-center gap-2 rounded-none bg-[#b45309] hover:bg-[#92400e] text-[#faf8f5] transition-colors duration-150 font-sans text-xs font-medium uppercase tracking-[0.12em] whitespace-nowrap px-6 ${focusRing}`}
+                  >
+                    <span>{cta.footerBanner.label}</span>
+                    <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </VitrineCtaLink>
+                )}
+                {cta.footerBanner.secondaryEnabled && (
+                  <VitrineCtaLink
+                    href={cta.footerBanner.secondaryHref}
+                    whatsappPhone={hotel.whatsappPhone}
+                    whatsappMessage={cta.floatingWhatsApp.message}
+                    className={`group inline-flex h-11 items-center justify-center gap-2 rounded-none border border-[#181513] bg-transparent hover:bg-[#181513] text-[#181513] hover:text-[#faf8f5] transition-colors duration-150 font-sans text-xs font-medium uppercase tracking-[0.12em] whitespace-nowrap px-5 ${focusRing}`}
+                  >
+                    <span>{cta.footerBanner.secondaryLabel}</span>
+                    <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </VitrineCtaLink>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -421,23 +443,22 @@ export const Footer = () => {
         <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10 grid grid-cols-4 gap-x-4 sm:grid-cols-6 sm:gap-x-6 lg:grid-cols-12 gap-y-6 pt-20 sm:pt-24 pb-12 sm:pb-16">
           {/* Colophon / adresse & horaires à gauche (6 colonnes) */}
           <p className="col-span-full max-w-[560px] text-[11.5px] leading-[1.65] text-stone-500 lg:col-span-6">
-            Résidence Hôtel Lwili · 12-63 Avenue Sacré-Cœur de Dapoya,
-            Ouagadougou, Burkina Faso. Arrivée dès{' '}
-            {LWILI_HOTEL_CONFIG.checkInTime.replace(':', 'h')} · Départ jusqu’à{' '}
-            {LWILI_HOTEL_CONFIG.checkOutTime.replace(':', 'h')} · Réception et
+            {hotel.name} · {hotel.address}, Burkina Faso. Arrivée dès{' '}
+            {hotel.checkInTime.replace(':', 'h')} · Départ jusqu’à{' '}
+            {hotel.checkOutTime.replace(':', 'h')} · Réception et
             sécurité 24h/24 au{' '}
             <a
-              href={`tel:${LWILI_HOTEL_CONFIG.phone.replace(/\s+/g, '')}`}
+              href={`tel:${hotel.phone.replace(/\s+/g, '')}`}
               className={`tabular-nums text-stone-600 hover:text-[#181513] transition-colors duration-150 ${focusRing}`}
             >
-              {LWILI_HOTEL_CONFIG.phone}
+              {hotel.phone}
             </a>{' '}
             ou par email à{' '}
             <a
-              href={`mailto:${LWILI_HOTEL_CONFIG.email}`}
+              href={`mailto:${hotel.email}`}
               className={`text-stone-600 hover:text-[#181513] underline decoration-stone-400/60 underline-offset-2 transition-colors duration-150 ${focusRing}`}
             >
-              {LWILI_HOTEL_CONFIG.email}
+              {hotel.email}
             </a>
             .
           </p>
@@ -462,7 +483,7 @@ export const Footer = () => {
               </nav>
 
               <p className="lg:col-start-1 lg:row-start-2 tabular-nums">
-                © {year} Résidence Hôtel Lwili. Tous droits réservés.
+                © {year} {hotel.name}. Tous droits réservés.
               </p>
 
               <div className="flex items-center gap-4 lg:col-start-2 lg:row-start-1 lg:justify-self-end">
@@ -478,7 +499,7 @@ export const Footer = () => {
                 </a>
 
                 <a
-                  href={WHATSAPP_URL}
+                  href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Écrire à l’Hôtel Lwili sur WhatsApp"

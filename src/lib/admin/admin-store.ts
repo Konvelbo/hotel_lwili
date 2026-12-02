@@ -59,6 +59,7 @@ export interface AdminStoreSnapshot {
   noShowReminderHour?: number
   noShowCutoffHour?: number
   autoCancelPaidBookings?: boolean
+  ctaConfigJson?: string
   adminPortalSlug: string
   roomTypes?: AdminRoomTypeSummary[]
   rooms: AdminPhysicalRoom[]
@@ -168,6 +169,7 @@ export interface ConvexAdminHandlers {
         | 'noShowReminderHour'
         | 'noShowCutoffHour'
         | 'autoCancelPaidBookings'
+        | 'ctaConfigJson'
       >
     >,
   ) => Promise<void>
@@ -1109,6 +1111,7 @@ export const adminStoreActions = {
         | 'noShowReminderHour'
         | 'noShowCutoffHour'
         | 'autoCancelPaidBookings'
+        | 'ctaConfigJson'
       >
     >,
   ) {

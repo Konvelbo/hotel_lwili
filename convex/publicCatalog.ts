@@ -42,6 +42,7 @@ export const getHotelBySlug = query({
       freeCancelHours: hotel.freeCancelHours,
       lateCancelPenaltyPct: hotel.lateCancelPenaltyPct,
       allowPayOnArrival: hotel.allowPayOnArrival,
+      ctaConfigJson: hotel.ctaConfigJson,
     }
   },
 })

@@ -2,6 +2,8 @@ import { forwardRef } from "react"
 import { Link } from "@tanstack/react-router"
 import { ArrowUpRight } from "lucide-react"
 import type { SlideData } from "./HeroBackground"
+import { VitrineCtaLink } from "@/components/common/VitrineCtaLink"
+import { usePublicVitrineConfig } from "@/lib/use-public-vitrine-config"
 
 interface HeroContentProps {
   isVisible?: boolean
@@ -16,6 +18,9 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
     { isVisible = true, currentSlide, textContentRef, cardWidgetRef, isAnimated = false },
     ref
   ) {
+    const { hotel, cta } = usePublicVitrineConfig()
+    const heroCta = cta.homeHeroCard
+
     return (
       <div
         ref={ref}
@@ -93,13 +98,18 @@ export const HeroContent = forwardRef<HTMLDivElement, HeroContentProps>(
                 </div>
               </Link>
 
-              {/* Bouton Blanc Pleine Largeur (0px radius) */}
-              <Link
-                to="/chambres"
-                className="w-full py-3.5 bg-white text-stone-950 font-medium text-sm text-center block hover:bg-neutral-200 transition-colors shadow-md rounded-none"
-              >
-                Réserver votre séjour
-              </Link>
+              {/* CTA Principal configuré en direct (0px radius) */}
+              {heroCta.enabled && (
+                <VitrineCtaLink
+                  href={heroCta.href}
+                  whatsappPhone={hotel.whatsappPhone}
+                  whatsappMessage={cta.floatingWhatsApp.message}
+                  className="group flex w-full items-center justify-center gap-2 py-3.5 bg-[#b45309] text-white font-medium text-xs uppercase tracking-[0.12em] text-center hover:bg-[#92400e] transition-colors shadow-md rounded-none"
+                >
+                  <span>{heroCta.label}</span>
+                  <ArrowUpRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </VitrineCtaLink>
+              )}
             </div>
           </div>
         </div>

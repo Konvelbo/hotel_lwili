@@ -82,6 +82,8 @@ export default defineSchema({
       v.union(v.literal('queued'), v.literal('sent'), v.literal('failed')),
     ),
     adminPortalEmailError: v.optional(v.string()),
+    // Configuration JSON des CTA de la vitrine publique (textes, destinations, visibilité)
+    ctaConfigJson: v.optional(v.string()),
     subscriptionPlan: v.string(),
     subscriptionStatus: v.string(),
     isActive: v.boolean(),

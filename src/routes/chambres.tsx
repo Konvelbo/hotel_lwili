@@ -36,6 +36,8 @@ import {
   type AvailabilitySearchValues,
 } from '@/components/booking/AvailabilitySearchBar'
 import { AvailabilityResultsGrid } from '@/components/booking/AvailabilityResultsGrid'
+import { VitrineCtaLink } from '@/components/common/VitrineCtaLink'
+import { usePublicVitrineConfig } from '@/lib/use-public-vitrine-config'
 import { predecodeImagesIdle } from '@/lib/imagePredecode'
 import { cn } from '@/lib/utils'
 
@@ -96,6 +98,7 @@ function ChambresPage() {
   const { chambre, checkIn, checkOut, adults, children } = Route.useSearch()
   const navigate = Route.useNavigate()
   const { statusBySlug } = usePublicRoomStatus()
+  const { hotel, cta } = usePublicVitrineConfig()
   const patternParallaxRef = useRef<HTMLDivElement>(null)
 
   const liveRoomHighlights = useMemo(
@@ -405,31 +408,37 @@ function ChambresPage() {
                 </span>
               </div>
 
-              <div
-                data-chambres-cta
-                className="lwili-ch-shutter-right inline-flex"
-                style={{ animationDelay: '500ms' }}
-              >
-                <Button
-                  asChild
-                  variant="terracotta"
-                  className="group relative h-[54px] overflow-hidden px-6 rounded-none"
+              {cta.chambresHeader.enabled && (
+                <div
+                  data-chambres-cta
+                  className="lwili-ch-shutter-right inline-flex"
+                  style={{ animationDelay: '500ms' }}
                 >
-                  <a
-                    href="#collection-chambres"
-                    className="inline-flex items-center gap-2"
+                  <Button
+                    asChild
+                    variant="terracotta"
+                    className="group relative h-[54px] overflow-hidden px-6 rounded-none"
                   >
-                    <span
-                      aria-hidden="true"
-                      data-chambres-cta-sheen
-                      className="lwili-ch-cta-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-1/2 bg-gradient-to-r from-transparent via-amber-200/35 to-transparent"
-                      style={{ animationDelay: '1080ms' }}
-                    />
-                    <span className="relative z-10">Choisir une chambre</span>
-                    <ArrowUpRight className="relative z-10 w-4 h-4 transition-transform duration-300 ease-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                  </a>
-                </Button>
-              </div>
+                    <VitrineCtaLink
+                      href={cta.chambresHeader.href}
+                      whatsappPhone={hotel.whatsappPhone}
+                      whatsappMessage={cta.floatingWhatsApp.message}
+                      className="inline-flex items-center gap-2"
+                    >
+                      <span
+                        aria-hidden="true"
+                        data-chambres-cta-sheen
+                        className="lwili-ch-cta-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-1/2 bg-gradient-to-r from-transparent via-amber-200/35 to-transparent"
+                        style={{ animationDelay: '1080ms' }}
+                      />
+                      <span className="relative z-10">
+                        {cta.chambresHeader.label}
+                      </span>
+                      <ArrowUpRight className="relative z-10 w-4 h-4 transition-transform duration-300 ease-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    </VitrineCtaLink>
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
 

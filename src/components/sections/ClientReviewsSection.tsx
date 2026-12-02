@@ -8,6 +8,8 @@ import {
   Star,
 } from 'lucide-react'
 import { SphereImageGrid, type ImageData } from '@/components/ui/img-sphere'
+import { VitrineCtaLink } from '@/components/common/VitrineCtaLink'
+import { usePublicVitrineConfig } from '@/lib/use-public-vitrine-config'
 import {
   GOOGLE_CLIENT_REVIEWS,
   GOOGLE_MAPS_REVIEWS_META,
@@ -108,6 +110,7 @@ function ReviewCardBody({ review }: { review: ReviewItem }) {
 }
 
 export function ClientReviewsSection() {
+  const { hotel, cta } = usePublicVitrineConfig()
   const [activeIndex, setActiveIndex] = useState(0)
   const [outgoingIndex, setOutgoingIndex] = useState<number | null>(null)
   const [transitionDir, setTransitionDir] = useState<1 | -1>(1)
@@ -482,6 +485,20 @@ export function ClientReviewsSection() {
                 </button>
               </div>
             </div>
+
+            {cta.homeReviews.enabled && (
+              <div className="pt-2">
+                <VitrineCtaLink
+                  href={cta.homeReviews.href}
+                  whatsappPhone={hotel.whatsappPhone}
+                  whatsappMessage={cta.floatingWhatsApp.message}
+                  className="group inline-flex h-12 items-center gap-2 rounded-none bg-[#b45309] px-6 font-sans text-xs font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-[#92400e]"
+                >
+                  <span>{cta.homeReviews.label}</span>
+                  <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </VitrineCtaLink>
+              </div>
+            )}
           </div>
 
           {/* Colonne Droite : La Sphère 3D Interactive (spin auto + précession 3D + respiration radiale + lévitation GSAP) */}
