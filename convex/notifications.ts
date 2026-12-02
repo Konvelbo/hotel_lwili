@@ -247,10 +247,28 @@ function formatFrDateTime(ts: number): string {
 
 function resolveSafeBaseUrl(portalBaseUrl?: string): string {
   const fromClient = portalBaseUrl?.trim() || ''
-  if (/^https?:\/\/[^\s/]+/i.test(fromClient)) {
-    return fromClient.replace(/\/+$/, '')
+  if (fromClient) {
+    try {
+      const parsed = new URL(fromClient)
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin
+      }
+    } catch {
+      // ignore invalid URL
+    }
   }
-  return (process.env.PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '')
+  const envUrl = (process.env.PUBLIC_SITE_URL || '').trim()
+  if (envUrl) {
+    try {
+      const parsed = new URL(envUrl)
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  return ''
 }
 
 function escapeHtml(value: string): string {

@@ -227,6 +227,11 @@ export const createBlock = mutation({
       'super_admin',
     ])
 
+    const room = await ctx.db.get(args.roomId)
+    if (!room || room.hotelId !== args.hotelId) {
+      throw new ConvexError('Chambre introuvable pour cet établissement.')
+    }
+
     countNights(args.startDate, args.endDate)
 
     const blockId = await ctx.db.insert('blocks', {

@@ -50,6 +50,18 @@ export const upsertRoomTypeRate = mutation({
       'super_admin',
     ])
 
+    const roomType = await ctx.db.get(args.roomTypeId)
+    if (!roomType || roomType.hotelId !== args.hotelId) {
+      throw new Error('Catégorie de chambre introuvable pour cet établissement.')
+    }
+
+    if (args.seasonId) {
+      const season = await ctx.db.get(args.seasonId)
+      if (!season || season.hotelId !== args.hotelId) {
+        throw new Error('Saison tarifaire introuvable pour cet établissement.')
+      }
+    }
+
     const weekday = Math.max(1000, Math.round(args.weekdayPriceXof))
     const weekend = Math.max(1000, Math.round(args.weekendPriceXof))
     const minNights = Math.max(1, Math.round(args.minNights))

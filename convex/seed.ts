@@ -1,4 +1,4 @@
-import { mutation } from './_generated/server'
+import { internalMutation } from './_generated/server'
 import {
   LWILI_EXTRAS_SEED,
   LWILI_HOTEL_SEED,
@@ -13,8 +13,11 @@ import {
  * Initialise de manière idempotente l'établissement pilote Résidence Hôtel Lwili,
  * ses types de chambres, ses 10 chambres physiques, ses tarifs, ses options et son
  * préfixe secret d'administration (Variante B).
+ *
+ * STRICTEMENT `internalMutation` : jamais exposée aux clients publics afin de ne
+ * jamais révéler `adminPortalSlug` ni permettre un déclenchement anonyme.
  */
-export const seedLwiliHotel = mutation({
+export const seedLwiliHotel = internalMutation({
   args: {},
   handler: async (ctx) => {
     const existing = await ctx.db

@@ -26,6 +26,15 @@ const PAYMENT_METHOD_FR: Record<string, string> = {
   pay_on_arrival: 'Paiement à l’arrivée',
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 async function sendInvoiceEmailViaResend(params: {
   apiKey: string
   from: string
@@ -46,6 +55,15 @@ async function sendInvoiceEmailViaResend(params: {
 }): Promise<{ ok: boolean; error?: string }> {
   const filename = `Facture-${params.invoiceNumber}-${params.bookingCode}.pdf`
   const pdfBase64 = uint8ArrayToBase64(params.pdfBytes)
+  const safeHotelName = escapeHtml(params.hotelName)
+  const safeHotelPhone = escapeHtml(params.hotelPhone)
+  const safeInvoiceNumber = escapeHtml(params.invoiceNumber)
+  const safeBookingCode = escapeHtml(params.bookingCode)
+  const safeGuestName = escapeHtml(params.guestName)
+  const safeRoomTypeName = escapeHtml(params.roomTypeName)
+  const safeCheckIn = escapeHtml(params.checkIn)
+  const safeCheckOut = escapeHtml(params.checkOut)
+  const safePaymentMethod = escapeHtml(params.paymentMethodLabel)
 
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -60,27 +78,27 @@ async function sendInvoiceEmailViaResend(params: {
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #181513; max-width: 600px; margin: 0 auto; border: 1px solid #d6d3d1; background: #ffffff;">
           <div style="background: #141210; color: #ffffff; padding: 24px 28px; border-bottom: 2px solid #b45309;">
-            <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #fcd34d; margin: 0 0 6px;">${params.hotelName} · Ouagadougou</p>
-            <h1 style="font-family: Georgia, serif; font-size: 22px; font-weight: normal; margin: 0;">Facture normalisée N° ${params.invoiceNumber}</h1>
+            <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #fcd34d; margin: 0 0 6px;">${safeHotelName} · Ouagadougou</p>
+            <h1 style="font-family: Georgia, serif; font-size: 22px; font-weight: normal; margin: 0;">Facture normalisée N° ${safeInvoiceNumber}</h1>
           </div>
 
           <div style="padding: 28px;">
-            <p style="font-size: 14px; color: #181513; margin: 0 0 14px;">Bonjour <strong>${params.guestName}</strong>,</p>
+            <p style="font-size: 14px; color: #181513; margin: 0 0 14px;">Bonjour <strong>${safeGuestName}</strong>,</p>
             <p style="font-size: 13px; color: #57534e; line-height: 1.6; margin: 0 0 18px;">
-              Nous vous confirmons la bonne réception de votre règlement pour votre séjour à <strong>${params.hotelName}</strong>. Vous trouverez en pièce jointe votre <strong>facture normalisée au format PDF (norme DGI Burkina Faso)</strong>.
+              Nous vous confirmons la bonne réception de votre règlement pour votre séjour à <strong>${safeHotelName}</strong>. Vous trouverez en pièce jointe votre <strong>facture normalisée au format PDF (norme DGI Burkina Faso)</strong>.
             </p>
 
             <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin: 16px 0; border-top: 1px solid #e7e5e4;">
-              <tr><td style="padding: 8px 0; color: #57534e; border-bottom: 1px solid #e7e5e4;">Dossier réservation</td><td style="padding: 8px 0; text-align: right; border-bottom: 1px solid #e7e5e4;"><strong>${params.bookingCode}</strong></td></tr>
-              <tr><td style="padding: 8px 0; color: #57534e; border-bottom: 1px solid #e7e5e4;">Hébergement</td><td style="padding: 8px 0; text-align: right; border-bottom: 1px solid #e7e5e4;">${params.roomTypeName} (${params.checkIn} → ${params.checkOut})</td></tr>
-              <tr><td style="padding: 8px 0; color: #57534e; border-bottom: 1px solid #e7e5e4;">Moyen de règlement</td><td style="padding: 8px 0; text-align: right; border-bottom: 1px solid #e7e5e4;">${params.paymentMethodLabel}</td></tr>
+              <tr><td style="padding: 8px 0; color: #57534e; border-bottom: 1px solid #e7e5e4;">Dossier réservation</td><td style="padding: 8px 0; text-align: right; border-bottom: 1px solid #e7e5e4;"><strong>${safeBookingCode}</strong></td></tr>
+              <tr><td style="padding: 8px 0; color: #57534e; border-bottom: 1px solid #e7e5e4;">Hébergement</td><td style="padding: 8px 0; text-align: right; border-bottom: 1px solid #e7e5e4;">${safeRoomTypeName} (${safeCheckIn} → ${safeCheckOut})</td></tr>
+              <tr><td style="padding: 8px 0; color: #57534e; border-bottom: 1px solid #e7e5e4;">Moyen de règlement</td><td style="padding: 8px 0; text-align: right; border-bottom: 1px solid #e7e5e4;">${safePaymentMethod}</td></tr>
               <tr><td style="padding: 8px 0; color: #57534e; border-bottom: 1px solid #e7e5e4;">Montant encaissé</td><td style="padding: 8px 0; text-align: right; border-bottom: 1px solid #e7e5e4;"><strong style="color: #047857;">${formatXof(params.paymentAmountXof)}</strong></td></tr>
               <tr><td style="padding: 8px 0; color: #57534e; border-bottom: 1px solid #e7e5e4;">Total TTC du séjour</td><td style="padding: 8px 0; text-align: right; border-bottom: 1px solid #e7e5e4;"><strong>${formatXof(params.totalTtcXof)}</strong></td></tr>
               <tr><td style="padding: 8px 0; color: #57534e;">Solde restant</td><td style="padding: 8px 0; text-align: right;"><strong style="color: ${params.balanceRemainingXof === 0 ? '#047857' : '#b45309'};">${formatXof(params.balanceRemainingXof)}</strong></td></tr>
             </table>
 
             <p style="font-size: 12px; color: #57534e; margin: 18px 0 0; line-height: 1.5;">
-              Pour toute question, notre réception reste joignable 24h/24 au <strong>${params.hotelPhone}</strong>.
+              Pour toute question, notre réception reste joignable 24h/24 au <strong>${safeHotelPhone}</strong>.
             </p>
           </div>
         </div>

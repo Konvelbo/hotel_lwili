@@ -4,7 +4,6 @@ import { internal } from './_generated/api'
 import {
   requireHotelRole,
   resolveAdminPortalWithGrace,
-  resolveHotelByAdminPortalSlug,
 } from './lib/auth'
 import { recordAuditLog } from './lib/audit'
 import { generateAdminPortalSlug } from './lib/booking/bookingCode'
@@ -15,6 +14,9 @@ import { resolveActivePortalRecipients } from './team'
  * Résout un portail admin discret (Variante B : `/$portalSlug/admin`),
  * y compris pendant le délai de grâce d'1 heure de l'ancienne URL après rotation.
  * Retourne `null` si le préfixe est inconnu ou expiré → permet d'afficher une 404 neutre.
+ *
+ * SÉCURITÉ : Ne renvoie JAMAIS `activePortalSlug` sans authentification afin qu'un
+ * ancien employé bloqué qui connaît l'ancienne URL ne puisse pas découvrir la nouvelle.
  */
 export const resolveAdminPortal = query({
   args: { portalSlug: v.string() },
@@ -26,107 +28,11 @@ export const resolveAdminPortal = query({
       hotelId: hotel._id,
       hotelName: hotel.name,
       hotelSlug: hotel.slug,
-      activePortalSlug: hotel.adminPortalSlug,
       isGracePeriodSlug,
       graceEndsAt,
       currency: hotel.currency,
       timezone: hotel.timezone,
     }
-  },
-})
-
-/**
- * Lie automatiquement le premier gérant authentifié Clerk à son établissement
- * uniquement lorsque l'hôtel n'a encore AUCUN membre enregistré (initialisation unique),
- * et vérifie qu'un compte existant possède bien un accès actif.
- */
-export const ensureFirstHotelManager = mutation({
-  args: { portalSlug: v.string() },
-  handler: async (ctx, { portalSlug }) => {
-    const identity = await ctx.auth.getUserIdentity()
-    if (!identity) {
-      throw new ConvexError('Authentification Clerk requise.')
-    }
-
-    const hotel = await resolveHotelByAdminPortalSlug(ctx, portalSlug)
-    if (!hotel) {
-      throw new ConvexError('Portail établissement invalide.')
-    }
-
-    const now = Date.now()
-    let user = await ctx.db
-      .query('users')
-      .withIndex('by_clerk_user_id', (q) => q.eq('clerkUserId', identity.subject))
-      .unique()
-
-    if (!user) {
-      const existingMemberships = await ctx.db
-        .query('memberships')
-        .withIndex('by_hotel', (q) => q.eq('hotelId', hotel._id))
-        .collect()
-
-      if (existingMemberships.length > 0) {
-        throw new ConvexError(
-          'Accès refusé : un gérant est déjà configuré pour cet établissement. Demandez une invitation.',
-        )
-      }
-
-      const userId = await ctx.db.insert('users', {
-        clerkUserId: identity.subject,
-        email: identity.email ?? `${identity.subject}@clerk.local`,
-        fullName: identity.name ?? identity.email ?? 'Gérant Hôtel Lwili',
-        isSuperAdmin: false,
-        createdAt: now,
-        updatedAt: now,
-      })
-      user = (await ctx.db.get(userId))!
-    }
-
-    if (user.isSuperAdmin) {
-      return { ok: true, hotelId: hotel._id, role: 'super_admin' as const }
-    }
-
-    const membership = await ctx.db
-      .query('memberships')
-      .withIndex('by_hotel_user', (q) =>
-        q.eq('hotelId', hotel._id).eq('userId', user._id),
-      )
-      .unique()
-
-    if (membership) {
-      if (!membership.isActive) {
-        throw new ConvexError('Votre accès à cet établissement a été désactivé.')
-      }
-      return { ok: true, hotelId: hotel._id, role: membership.role }
-    }
-
-    const hotelMemberships = await ctx.db
-      .query('memberships')
-      .withIndex('by_hotel', (q) => q.eq('hotelId', hotel._id))
-      .collect()
-
-    if (hotelMemberships.length > 0) {
-      throw new ConvexError('Accès refusé à cet établissement.')
-    }
-
-    await ctx.db.insert('memberships', {
-      hotelId: hotel._id,
-      userId: user._id,
-      role: 'manager',
-      isActive: true,
-      createdAt: now,
-    })
-
-    await recordAuditLog(ctx, {
-      hotelId: hotel._id,
-      actorUserId: user._id,
-      entityType: 'membership',
-      entityId: user._id,
-      action: 'bootstrap_first_manager',
-      after: { email: user.email, role: 'manager' },
-    })
-
-    return { ok: true, hotelId: hotel._id, role: 'manager' as const }
   },
 })
 

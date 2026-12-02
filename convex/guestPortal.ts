@@ -46,7 +46,7 @@ function matchesGuestContact(
   const guestDigits = normalizePhoneDigits(storedPhone)
   const minDigits = Math.min(8, guestDigits.length)
 
-  if (inputDigits.length < Math.max(6, minDigits) || guestDigits.length < 6) {
+  if (inputDigits.length < Math.max(8, minDigits) || guestDigits.length < 8) {
     return false
   }
 
@@ -75,6 +75,7 @@ async function resolveVerifiedGuestBooking(
 
   const cleanToken = args.token?.trim()
   if (cleanToken) {
+    if (cleanToken.length < 16) return null
     const bookingByToken = await ctx.db
       .query('bookings')
       .withIndex('by_no_show_token', (q) => q.eq('noShowActionToken', cleanToken))

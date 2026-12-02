@@ -146,6 +146,11 @@ export const createPhysicalRoom = mutation({
       'super_admin',
     ])
 
+    const roomType = await ctx.db.get(args.roomTypeId)
+    if (!roomType || roomType.hotelId !== args.hotelId) {
+      throw new Error('Catégorie de chambre introuvable pour cet établissement.')
+    }
+
     const existing = await ctx.db
       .query('rooms')
       .withIndex('by_hotel', (q) =>

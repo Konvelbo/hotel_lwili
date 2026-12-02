@@ -210,15 +210,18 @@ export function AdminPortalShell({
                 par la direction.
               </span>
             </div>
-            {isManagerOrSuper && activePortalSlug && (
-              <Link
-                className="inline-flex h-9 shrink-0 items-center border border-[#181513] bg-[#181513] px-3.5 text-[11px] font-medium uppercase tracking-[0.1em] text-white hover:bg-stone-800"
-                params={{ portalSlug: activePortalSlug }}
-                to="/$portalSlug/admin/equipe"
-              >
-                Ouvrir la nouvelle URL
-              </Link>
-            )}
+            {isManagerOrSuper &&
+              (activePortalSlug || store.adminPortalSlug) && (
+                <Link
+                  className="inline-flex h-9 shrink-0 items-center border border-[#181513] bg-[#181513] px-3.5 text-[11px] font-medium uppercase tracking-[0.1em] text-white hover:bg-stone-800"
+                  params={{
+                    portalSlug: activePortalSlug || store.adminPortalSlug,
+                  }}
+                  to="/$portalSlug/admin/equipe"
+                >
+                  Ouvrir la nouvelle URL
+                </Link>
+              )}
           </div>
         )}
         {children}

@@ -237,7 +237,9 @@ export const getPublicRoomsStatus = query({
       }
     }
 
+    // SÉCURITÉ : ne jamais exposer publiquement les chambres masquées/brouillons (`isPublished === false`)
     const sortedRoomTypes = roomTypes
+      .filter((rt) => rt.isPublished)
       .slice()
       .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
 

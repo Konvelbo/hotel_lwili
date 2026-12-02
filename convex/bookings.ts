@@ -49,6 +49,21 @@ export const createPublicBooking = mutation({
     }
 
     const cleanPhone = args.guestPhone.replace(/\s+/g, '')
+    const cleanFullName = args.guestFullName.trim().slice(0, 120)
+    const cleanEmail = args.guestEmail?.trim().toLowerCase().slice(0, 160) || undefined
+    const cleanSpecialRequests = args.specialRequests?.trim().slice(0, 1000) || undefined
+    const cleanArrivalTime = args.estimatedArrivalTime?.trim().slice(0, 40) || undefined
+
+    if (cleanFullName.length < 2) {
+      throw new Error('Veuillez indiquer votre nom complet (au moins 2 caractères).')
+    }
+    if (cleanPhone.replace(/\D/g, '').length < 8) {
+      throw new Error('Veuillez saisir un numéro de téléphone valide (au moins 8 chiffres).')
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error('Adresse email invalide.')
+    }
+
     await enforceRateLimit(ctx, {
       key: `booking_create:${cleanPhone}`,
       maxRequests: 6,
@@ -217,17 +232,17 @@ export const createPublicBooking = mutation({
     if (!guest) {
       const guestId = await ctx.db.insert('guests', {
         hotelId: hotel._id,
-        fullName: args.guestFullName.trim(),
+        fullName: cleanFullName,
         phone: cleanPhone,
-        email: args.guestEmail?.trim().toLowerCase() || undefined,
+        email: cleanEmail,
         createdAt: now,
         updatedAt: now,
       })
       guest = (await ctx.db.get(guestId))!
-    } else {
+    } else if (!guest.email && cleanEmail) {
+      // Ne jamais écraser le nom ni l'email existant d'un client connu depuis un formulaire public non authentifié
       await ctx.db.patch(guest._id, {
-        fullName: args.guestFullName.trim(),
-        email: args.guestEmail?.trim().toLowerCase() || guest.email,
+        email: cleanEmail,
         updatedAt: now,
       })
     }
@@ -265,8 +280,8 @@ export const createPublicBooking = mutation({
       nights,
       adults: args.adults,
       children: args.children,
-      estimatedArrivalTime: args.estimatedArrivalTime,
-      specialRequests: args.specialRequests,
+      estimatedArrivalTime: cleanArrivalTime,
+      specialRequests: cleanSpecialRequests,
       currency: hotel.currency,
       roomsSubtotalXof: quote.roomsSubtotalXof,
       extrasSubtotalXof: quote.extrasSubtotalXof,
@@ -352,9 +367,9 @@ export const createPublicBooking = mutation({
         hotelWhatsapp: hotel.whatsappPhone,
         bookingId,
         bookingCode,
-        guestName: args.guestFullName.trim(),
+        guestName: cleanFullName,
         guestPhone: cleanPhone,
-        guestEmail: args.guestEmail?.trim().toLowerCase() || undefined,
+        guestEmail: cleanEmail,
         roomTypeName: roomType.nameFr,
         roomNumber: chosenRoom.roomNumber,
         checkIn: args.checkIn,

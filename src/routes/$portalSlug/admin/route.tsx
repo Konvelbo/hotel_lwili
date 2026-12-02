@@ -59,7 +59,6 @@ function DiscreetAdminEntry() {
   return (
     <AdminClerkConvexProvider portalSlug={portalSlug}>
       <DiscreetAdminAuthGate
-        activePortalSlug={convexPortal?.activePortalSlug}
         graceEndsAt={convexPortal?.graceEndsAt ?? null}
         hotelId={convexPortal?.hotelId}
         hotelName={convexPortal?.hotelName || store.hotelName}

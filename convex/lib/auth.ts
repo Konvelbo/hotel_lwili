@@ -58,7 +58,12 @@ export async function requireHotelRole(
     )
     .unique()
 
-  if (!membership || !membership.isActive) {
+  if (
+    !membership ||
+    !membership.isActive ||
+    membership.approvalStatus === 'pending' ||
+    membership.approvalStatus === 'blocked'
+  ) {
     throw new ConvexError('Accès refusé à cet établissement.')
   }
 
