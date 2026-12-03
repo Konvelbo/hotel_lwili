@@ -5,10 +5,11 @@ interface IntroCurtainProps {
   onFinished: () => void
 }
 
-const TARGET_SCROLL_DELTA = 260 // Distance de scroll molette pour ouvrir complètement les battants
-const TOUCH_TARGET_SCROLL_DELTA = 140 // Distance tactile naturelle sur smartphone
-const AUTO_FINISH_THRESHOLD = 0.65 // Au-delà de 65% (molette), achèvement fluide automatique
-const TOUCH_AUTO_FINISH_THRESHOLD = 0.35 // Au-delà de 35% (tactile), achèvement fluide automatique
+const TARGET_SCROLL_DELTA = 260 // Distance de traction (molette & tactile) pour ouvrir les battants
+const AUTO_FINISH_THRESHOLD = 0.65 // Au-delà de 65%, achèvement fluide automatique (identique desktop & mobile)
+const TOUCH_TRACTION_FACTOR = 1.15 // Traction tactile proportionnelle 1:1 sous le doigt
+const TOUCH_FLICK_MIN_PX = 85 // Distance minimale avant qu'un geste très rapide n'achève l'ouverture
+const TOUCH_FLICK_VELOCITY = 1.35 // Vitesse (px/ms) d'un lancer franc vers le haut
 
 /**
  * Contenu visuel identique partagé entre les deux battants (gauche et droit).
@@ -66,16 +67,26 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
   onFinishedRef.current = onFinished
 
   const accumulatedDelta = useRef(0)
+  const targetProgressRef = useRef(0)
+  const displayedProgressRef = useRef(0)
+  const tractionRafId = useRef<number | null>(null)
+  const lastTractionFrameRef = useRef(0)
+
   const animatingRef = useRef(false)
   const isFinishedRef = useRef(false)
   const touchStartY = useRef(0)
   const touchGestureStartY = useRef(0)
+  const lastTouchTimeRef = useRef(0)
+  const touchVelocityRef = useRef(0)
   const isTouchGestureRef = useRef(false)
+  const suppressNextClickRef = useRef(false)
+  const suppressClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const rafId = useRef<number | null>(null)
 
   // Mise à jour cinématique directe sur le GPU Compositor (zéro layout thrashing)
   const applyStyles = useCallback((progress: number) => {
     const clamped = Math.min(1, Math.max(0, progress))
+    displayedProgressRef.current = clamped
     // Chaque panneau fait 100% de largeur avec un clip-path sur sa moitié (50%) :
     // un déplacement de 51% suffit à faire sortir totalement chaque battant hors de l'écran.
     const shiftPercent = clamped * 51
@@ -92,10 +103,46 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     }
 
     if (scrollIndicatorRef.current) {
-      const indOpacity = Math.max(0, 1 - clamped * 2.8)
+      const indOpacity = Math.max(0, 1 - clamped * 2.4)
       scrollIndicatorRef.current.style.opacity = indOpacity.toString()
     }
   }, [])
+
+  // Interpolation fluide de la traction (identique molette desktop & doigt mobile)
+  const setTractionProgress = useCallback(
+    (nextTarget: number) => {
+      targetProgressRef.current = Math.min(1, Math.max(0, nextTarget))
+      if (tractionRafId.current !== null || animatingRef.current || isFinishedRef.current) {
+        return
+      }
+      lastTractionFrameRef.current = performance.now()
+      const step = (now: number) => {
+        if (animatingRef.current || isFinishedRef.current) {
+          tractionRafId.current = null
+          return
+        }
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTractionFrameRef.current) / 1000))
+        lastTractionFrameRef.current = now
+
+        const target = targetProgressRef.current
+        const current = displayedProgressRef.current
+        const diff = target - current
+
+        if (Math.abs(diff) < 0.0008) {
+          applyStyles(target)
+          tractionRafId.current = null
+          return
+        }
+
+        // Lissage exponentiel indépendant du taux de rafraîchissement (60Hz / 120Hz)
+        const alpha = 1 - Math.exp(-22 * dt)
+        applyStyles(current + diff * alpha)
+        tractionRafId.current = requestAnimationFrame(step)
+      }
+      tractionRafId.current = requestAnimationFrame(step)
+    },
+    [applyStyles]
+  )
 
   // Désactivation totale de l'animation une fois terminée avec déverrouillage de Lenis
   const completeAnimation = useCallback(() => {
@@ -103,6 +150,10 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     isFinishedRef.current = true
     markIntroCompleted()
 
+    if (tractionRafId.current !== null) {
+      cancelAnimationFrame(tractionRafId.current)
+      tractionRafId.current = null
+    }
     if (rafId.current !== null) {
       cancelAnimationFrame(rafId.current)
       rafId.current = null
@@ -137,31 +188,30 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     onFinishedRef.current()
   }, [applyStyles])
 
-  // Clic ou déclenchement assisté : ouverture fluide vers 100%
+  // Clic ou déclenchement assisté : achèvement fluide depuis la position exacte des battants
   const triggerSmoothOpen = useCallback(() => {
     if (animatingRef.current || isFinishedRef.current) return
     animatingRef.current = true
 
+    if (tractionRafId.current !== null) {
+      cancelAnimationFrame(tractionRafId.current)
+      tractionRafId.current = null
+    }
     if (rafId.current !== null) {
       cancelAnimationFrame(rafId.current)
       rafId.current = null
     }
 
-    const targetDelta = isTouchGestureRef.current
-      ? TOUCH_TARGET_SCROLL_DELTA
-      : TARGET_SCROLL_DELTA
-    const startProgress = Math.min(
-      1,
-      Math.max(0, accumulatedDelta.current / targetDelta)
-    )
+    const startProgress = displayedProgressRef.current
     const startTime = performance.now()
-    const duration = 240 // Animation vive et légère
+    // Durée proportionnelle à la distance restante pour une sortie soyeuse sans à-coup
+    const duration = Math.max(240, Math.round((1 - startProgress) * 420))
 
     const animate = (currentTime: number) => {
       const elapsed = currentTime - startTime
       const t = Math.min(1, elapsed / duration)
-      // Ease-out quad doux
-      const ease = t * (2 - t)
+      // Ease-out cubique fluide
+      const ease = 1 - Math.pow(1 - t, 3)
       const currentP = startProgress + (1 - startProgress) * ease
 
       applyStyles(currentP)
@@ -175,6 +225,11 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
 
     rafId.current = requestAnimationFrame(animate)
   }, [applyStyles, completeAnimation])
+
+  const handleContainerClick = useCallback(() => {
+    if (suppressNextClickRef.current) return
+    triggerSmoothOpen()
+  }, [triggerSmoothOpen])
 
   // Support direct de prévisualisation (?opened=1) ou retour SPA si déjà ouvert
   useEffect(() => {
@@ -251,14 +306,13 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       e.stopPropagation()
       window.scrollTo(0, 0)
 
-      accumulatedDelta.current += e.deltaY * 0.85
-      if (accumulatedDelta.current < 0) accumulatedDelta.current = 0
-
-      const progress = Math.min(
-        1,
-        Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA)
+      accumulatedDelta.current = Math.min(
+        TARGET_SCROLL_DELTA,
+        Math.max(0, accumulatedDelta.current + e.deltaY * 0.85)
       )
-      applyStyles(progress)
+
+      const progress = accumulatedDelta.current / TARGET_SCROLL_DELTA
+      setTractionProgress(progress)
 
       if (progress >= AUTO_FINISH_THRESHOLD || e.deltaY > 150) {
         triggerSmoothOpen()
@@ -272,6 +326,8 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       const y = e.touches[0].clientY
       touchStartY.current = y
       touchGestureStartY.current = y
+      lastTouchTimeRef.current = performance.now()
+      touchVelocityRef.current = 0
       isTouchGestureRef.current = true
     }
 
@@ -283,32 +339,43 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       }
       e.stopPropagation()
 
+      const now = performance.now()
       const currentY = e.touches[0].clientY
       if (!isTouchGestureRef.current) {
         touchStartY.current = currentY
         touchGestureStartY.current = currentY
+        lastTouchTimeRef.current = now
+        touchVelocityRef.current = 0
         isTouchGestureRef.current = true
         return
       }
 
       const diff = touchStartY.current - currentY
-      const totalSwipeUp = touchGestureStartY.current - currentY
+      const dt = Math.max(4, now - lastTouchTimeRef.current)
+      const instantVelocity = diff / dt
+      touchVelocityRef.current =
+        touchVelocityRef.current * 0.45 + instantVelocity * 0.55
+
       touchStartY.current = currentY
+      lastTouchTimeRef.current = now
 
-      // Sensibilité tactile fluide adaptée aux écrans mobiles 60Hz & 120Hz
-      accumulatedDelta.current = Math.max(0, accumulatedDelta.current + diff * 2.2)
+      if (Math.abs(touchGestureStartY.current - currentY) >= 8) {
+        suppressNextClickRef.current = true
+      }
 
-      const progress = Math.min(
-        1,
-        Math.max(0, accumulatedDelta.current / TOUCH_TARGET_SCROLL_DELTA)
+      // Même effet de traction bidirectionnelle que sur desktop :
+      // glisser vers le haut écarte les battants proportionnellement,
+      // glisser vers le bas les referme en douceur sous le doigt.
+      accumulatedDelta.current = Math.min(
+        TARGET_SCROLL_DELTA,
+        Math.max(0, accumulatedDelta.current + diff * TOUCH_TRACTION_FACTOR)
       )
-      applyStyles(progress)
 
-      if (
-        progress >= TOUCH_AUTO_FINISH_THRESHOLD ||
-        totalSwipeUp >= 52 ||
-        diff >= 22
-      ) {
+      const progress = accumulatedDelta.current / TARGET_SCROLL_DELTA
+      setTractionProgress(progress)
+
+      // Achèvement fluide automatique uniquement au-delà de 65% (identique desktop)
+      if (progress >= AUTO_FINISH_THRESHOLD) {
         triggerSmoothOpen()
         return
       }
@@ -319,19 +386,29 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       if (!isTouchGestureRef.current) return
 
       const totalSwipeUp = touchGestureStartY.current - touchStartY.current
-      const progress = accumulatedDelta.current / TOUCH_TARGET_SCROLL_DELTA
+      const progress = accumulatedDelta.current / TARGET_SCROLL_DELTA
+      const releaseVelocity = touchVelocityRef.current
+      isTouchGestureRef.current = false
 
-      // Un simple glissement du pouce vers le haut (>= 22px) suffit à ouvrir le rideau
-      if (totalSwipeUp >= 22 || progress >= 0.16) {
-        triggerSmoothOpen()
-        return
+      if (suppressNextClickRef.current) {
+        if (suppressClickTimerRef.current !== null) {
+          clearTimeout(suppressClickTimerRef.current)
+        }
+        suppressClickTimerRef.current = setTimeout(() => {
+          suppressNextClickRef.current = false
+          suppressClickTimerRef.current = null
+        }, 350)
       }
 
-      // Micro-mouvement involontaire : refermer proprement sans rester bloqué à mi-chemin
-      isTouchGestureRef.current = false
-      if (accumulatedDelta.current > 0) {
-        accumulatedDelta.current = 0
-        applyStyles(0)
+      // Seul un lancer franc et ample vers le haut achève l'ouverture au relâchement ;
+      // sinon les battants restent maintenus à leur degré d'ouverture exact (comme à la molette desktop)
+      if (
+        progress >= AUTO_FINISH_THRESHOLD ||
+        (releaseVelocity >= TOUCH_FLICK_VELOCITY &&
+          totalSwipeUp >= TOUCH_FLICK_MIN_PX &&
+          progress >= 0.3)
+      ) {
+        triggerSmoothOpen()
       }
     }
 
@@ -344,26 +421,38 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       } else if (["ArrowUp", "PageUp"].includes(e.key)) {
         e.preventDefault()
         accumulatedDelta.current = Math.max(0, accumulatedDelta.current - 80)
-        const progress = Math.min(
-          1,
-          Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA)
-        )
-        applyStyles(progress)
+        setTractionProgress(accumulatedDelta.current / TARGET_SCROLL_DELTA)
       }
     }
 
-    const containerEl = containerRef.current
+    const touchTarget: EventTarget = containerRef.current ?? window
     window.addEventListener("wheel", handleWheel, { passive: false })
-    window.addEventListener("touchstart", handleTouchStart, { passive: true })
-    window.addEventListener("touchmove", handleTouchMove, { passive: false })
-    window.addEventListener("touchend", handleTouchEnd, { passive: true })
-    window.addEventListener("touchcancel", handleTouchEnd, { passive: true })
-    containerEl?.addEventListener("touchmove", handleTouchMove, { passive: false })
+    touchTarget.addEventListener("touchstart", handleTouchStart as EventListener, {
+      passive: true,
+    })
+    touchTarget.addEventListener("touchmove", handleTouchMove as EventListener, {
+      passive: false,
+    })
+    touchTarget.addEventListener("touchend", handleTouchEnd as EventListener, {
+      passive: true,
+    })
+    touchTarget.addEventListener("touchcancel", handleTouchEnd as EventListener, {
+      passive: true,
+    })
     window.addEventListener("keydown", handleKeyDown)
 
     return () => {
+      if (tractionRafId.current !== null) {
+        cancelAnimationFrame(tractionRafId.current)
+        tractionRafId.current = null
+      }
       if (rafId.current !== null) {
         cancelAnimationFrame(rafId.current)
+        rafId.current = null
+      }
+      if (suppressClickTimerRef.current !== null) {
+        clearTimeout(suppressClickTimerRef.current)
+        suppressClickTimerRef.current = null
       }
       clearTimeout(timer1)
       clearTimeout(timer2)
@@ -386,14 +475,13 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       window.removeEventListener("scroll", handleNativeScroll)
       window.removeEventListener("load", resetAndPauseScroll)
       window.removeEventListener("wheel", handleWheel)
-      window.removeEventListener("touchstart", handleTouchStart)
-      window.removeEventListener("touchmove", handleTouchMove)
-      window.removeEventListener("touchend", handleTouchEnd)
-      window.removeEventListener("touchcancel", handleTouchEnd)
-      containerEl?.removeEventListener("touchmove", handleTouchMove)
+      touchTarget.removeEventListener("touchstart", handleTouchStart as EventListener)
+      touchTarget.removeEventListener("touchmove", handleTouchMove as EventListener)
+      touchTarget.removeEventListener("touchend", handleTouchEnd as EventListener)
+      touchTarget.removeEventListener("touchcancel", handleTouchEnd as EventListener)
       window.removeEventListener("keydown", handleKeyDown)
     }
-  }, [applyStyles, isDeactivated, triggerSmoothOpen])
+  }, [applyStyles, isDeactivated, setTractionProgress, triggerSmoothOpen])
 
   if (isDeactivated) {
     return null
@@ -402,7 +490,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
   return (
     <div
       ref={containerRef}
-      onClick={triggerSmoothOpen}
+      onClick={handleContainerClick}
       data-curtain-container="true"
       className="fixed inset-0 z-[100] overflow-hidden touch-none overscroll-none cursor-pointer select-none font-sans"
       style={{ touchAction: "none" }}
