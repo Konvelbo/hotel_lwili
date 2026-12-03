@@ -355,11 +355,11 @@ function HomePage() {
         title="L'Hôtel Lwili"
         titleLine2="& la Noblesse du Lwili Peendé"
         description={
-          <div className="space-y-4 text-stone-600 text-sm sm:text-base leading-relaxed font-light">
-            <p>
+          <div className="space-y-4 text-[#292524] text-sm sm:text-base leading-[1.75] font-normal">
+            <p className="will-change-transform">
               Né d’une fervente passion pour la terre du Burkina Faso et ses
               traditions séculaires,{' '}
-              <strong className="text-stone-900 font-medium">
+              <strong className="text-[#181513] font-semibold">
                 l’Hôtel Lwili
               </strong>{' '}
               s’érige comme un véritable sanctuaire de sérénité au cœur de
@@ -372,9 +372,9 @@ function HomePage() {
               composé de patios arborés, de bougainvilliers éclatants et d’une
               piscine oasis rafraîchissante.
             </p>
-            <p>
+            <p className="will-change-transform">
               Notre maison tire son identité du{' '}
-              <strong className="text-stone-900 font-medium">
+              <strong className="text-[#181513] font-semibold">
                 Lwili Peendé
               </strong>{' '}
               (ou <em>Lwili Pèènde</em> en langue Mooré parlée par les Mossi).
@@ -384,13 +384,13 @@ function HomePage() {
               félicité. <em>« Peendé »</em> désigne le pagne d'apparat tissé à
               la main sur les métiers traditionnels.
             </p>
-            <div className="border-l-2 border-[#b45309] pl-4 py-2 bg-amber-50/60 rounded-none text-stone-700 italic text-xs sm:text-sm">
+            <div className="border-l-2 border-[#b45309] pl-4 py-2.5 bg-[#fffdf9]/90 rounded-none text-[#292524] italic text-xs sm:text-sm leading-relaxed will-change-transform">
               « Arboré lors des réceptions solennelles à la cour du Mogho Naaba
               et offert aux personnalités d’honneur, le Lwili Peendé aux
               colombes en plein vol est l'emblème par excellence de la
               fraternité et de l'alliance sacrée. »
             </div>
-            <p>
+            <p className="will-change-transform">
               En choisissant l’Hôtel Lwili, chaque voyageur est accueilli non
               pas comme un simple visiteur, mais comme un messager de paix reçu
               sous la bienveillance de la colombe. Une expérience singulière où
@@ -405,7 +405,7 @@ function HomePage() {
         secondaryImage="/images/lwili-pattern.webp"
         primaryAlt="Architecture traditionnelle des bungalows Hôtel Lwili"
         secondaryAlt="Pagne traditionnel burkinabè Lwili Peendé aux colombes sacrées"
-        animation="none"
+        animation="reversible"
         primaryCTA={{
           ctaEnabled: cta.homeHeritagePrimary.enabled,
           text: cta.homeHeritagePrimary.label,
