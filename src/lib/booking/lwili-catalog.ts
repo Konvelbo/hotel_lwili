@@ -6,7 +6,6 @@
 
 import type { ExtraPricingMode, RateRule } from './pricing'
 import type { ActiveNightLockLike, RoomRecordLike } from './availability'
-import { addDaysIso, enumerateNights, getTodayInOuagadougou } from './dates'
 
 export interface LwiliRoomTypeDef {
   slug: string
@@ -174,25 +173,9 @@ export function getRateRulesForRoomType(roomType: LwiliRoomTypeDef): RateRule[] 
 }
 
 /**
- * Verrous d'occupation initiaux alignés sur les séjours affichés dans `/calendrier`.
+ * Aucun verrou factice en production : toutes les disponibilités proviennent
+ * uniquement des réservations et blocages réels enregistrés dans Convex.
  */
-export function buildInitialDemoLocks(todayIso: string = getTodayInOuagadougou()): ActiveNightLockLike[] {
-  const stays: Array<{ roomId: string; startOffset: number; endOffset: number }> = [
-    { roomId: 'room-b01', startOffset: -1, endOffset: 2 },
-    { roomId: 'room-s01', startOffset: 1, endOffset: 4 },
-    { roomId: 'room-c01', startOffset: 3, endOffset: 5 },
-    { roomId: 'room-b03', startOffset: 6, endOffset: 8 },
-    { roomId: 'room-t01', startOffset: 8, endOffset: 11 },
-    { roomId: 'room-s02', startOffset: 12, endOffset: 15 },
-  ]
-
-  const locks: ActiveNightLockLike[] = []
-  for (const s of stays) {
-    const start = addDaysIso(todayIso, s.startOffset)
-    const end = addDaysIso(todayIso, s.endOffset)
-    for (const nightDate of enumerateNights(start, end)) {
-      locks.push({ roomId: s.roomId, nightDate, isActive: true })
-    }
-  }
-  return locks
+export function buildInitialDemoLocks(_todayIso?: string): ActiveNightLockLike[] {
+  return []
 }

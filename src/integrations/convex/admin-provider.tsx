@@ -5,7 +5,7 @@ import { ClerkProvider, useAuth } from '@clerk/tanstack-react-start'
 import { convexQueryClient } from './provider'
 
 const CLERK_PUBLISHABLE_KEY =
-  ((import.meta as any).env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined) ||
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ||
   undefined
 
 /**

@@ -151,7 +151,7 @@ export function FloatingMessageWidget() {
       {isOpen && (
         <section
           aria-labelledby={`${formId}-title`}
-          className="fixed left-4 bottom-20 z-50 flex w-[min(calc(100vw-2rem),400px)] max-h-[min(calc(100vh-6.5rem),640px)] flex-col overflow-hidden rounded-none border border-stone-300 bg-white font-sans text-[#181513] shadow-[0_24px_60px_-12px_rgba(20,18,16,0.42)] sm:left-5"
+          className="fixed left-3 bottom-16 z-50 flex w-[min(calc(100vw-1.5rem),400px)] max-h-[min(calc(100vh-5.5rem),640px)] flex-col overflow-hidden rounded-none border border-stone-300 bg-white font-sans text-[#181513] shadow-[0_24px_60px_-12px_rgba(20,18,16,0.42)] sm:left-5 sm:bottom-20 sm:w-[min(calc(100vw-2rem),400px)]"
           data-lwili-chatbox="true"
           role="dialog"
           style={{
@@ -371,7 +371,7 @@ export function FloatingMessageWidget() {
         </section>
       )}
 
-      {/* Bouton déclencheur flottant en bas à gauche (0px strict, cible ≥ 44×44px) */}
+      {/* Bouton déclencheur flottant (compact icône 44×44 discret sur mobile, bouton libellé dès sm) */}
       <button
         aria-expanded={isOpen}
         aria-label={
@@ -380,10 +380,10 @@ export function FloatingMessageWidget() {
             : 'Envoyer un message à la réception Hôtel Lwili'
         }
         className={cn(
-          'group fixed left-4 bottom-5 z-50 inline-flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2.5 rounded-none border px-4 font-sans text-xs font-medium uppercase tracking-[0.12em] text-white shadow-xl transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309] sm:left-5',
+          'group fixed left-3 bottom-3 z-50 inline-flex h-11 w-11 cursor-pointer items-center justify-center gap-2.5 rounded-none border px-0 font-sans text-xs font-medium uppercase tracking-[0.12em] shadow-lg transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b45309] sm:left-5 sm:bottom-5 sm:w-auto sm:px-4 sm:shadow-xl',
           isOpen
-            ? 'border-stone-700 bg-[#141210] hover:bg-stone-900'
-            : 'border-[#b45309] bg-[#b45309] hover:border-[#92400e] hover:bg-[#92400e]',
+            ? 'border-stone-700 bg-[#141210] text-white hover:bg-stone-900'
+            : 'border-[#fcd34d]/50 bg-[#141210]/90 text-[#fcd34d] backdrop-blur-xs hover:border-[#b45309] hover:bg-[#b45309] hover:text-white sm:border-[#b45309] sm:bg-[#b45309] sm:text-white sm:backdrop-blur-none sm:hover:border-[#92400e] sm:hover:bg-[#92400e]',
         )}
         data-lwili-chat-trigger="true"
         onClick={() => setIsOpen((prev) => !prev)}
@@ -403,7 +403,7 @@ export function FloatingMessageWidget() {
                 className="absolute -right-0.5 -top-0.5 h-2 w-2 bg-emerald-400"
               />
             </span>
-            <span>Message</span>
+            <span className="hidden sm:inline">Message</span>
           </>
         )}
       </button>

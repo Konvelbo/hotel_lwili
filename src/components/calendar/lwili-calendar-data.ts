@@ -1,4 +1,3 @@
-import { addDays, startOfDay } from "date-fns";
 import type { CalendarEvent } from "@/components/event-calendar";
 import { addDaysIso } from "@/lib/booking/dates";
 
@@ -230,73 +229,11 @@ export const LWILI_ROOM_CATEGORIES: HotelRoomCategoryOption[] = [
 ];
 
 /**
- * Jeu de séjours de démonstration (utilisé UNIQUEMENT en mode hors-ligne sans Convex).
+ * Aucun événement factice en production : le calendrier reflète exclusivement
+ * les séjours et blocages réels synchronisés depuis Convex.
  */
 export function buildDefaultLwiliEvents(
-  mode: "public" | "admin",
+  _mode: "public" | "admin",
 ): CalendarEvent[] {
-  const today = startOfDay(new Date());
-
-  const rawStays: Array<{
-    id: string;
-    guestTitle: string;
-    publicTitle: string;
-    roomTypeSlug: string;
-    roomNumber: string;
-    location: string;
-    startOffset: number;
-    endOffset: number;
-    color: CalendarEvent["color"];
-    status: string;
-    bookingCode?: string;
-    descriptionAdmin: string;
-    descriptionPublic: string;
-  }> = [
-    {
-      id: "lwl-1",
-      guestTitle: "M. & Mme Ouédraogo · LWL-4812",
-      publicTitle: "Bungalow n°1 (B01) — Occupé",
-      roomTypeSlug: "bungalow-1",
-      roomNumber: "B01",
-      location: "Bungalow n°1 · B01",
-      startOffset: -1,
-      endOffset: 2,
-      color: "sky",
-      status: "checked_in",
-      bookingCode: "LWL-4812",
-      descriptionAdmin:
-        "Arrivé · Paiement à l'arrivée (144 000 FCFA) · WhatsApp +226 70 12 34 56",
-      descriptionPublic: "Hébergement réservé — sélectionnez une autre date.",
-    },
-    {
-      id: "lwl-2",
-      guestTitle: "Délégation FESPACO · LWL-4819",
-      publicTitle: "Suite n°1 (S01) — Occupé",
-      roomTypeSlug: "suite-1",
-      roomNumber: "S01",
-      location: "Suite n°1 · S01",
-      startOffset: 1,
-      endOffset: 4,
-      color: "emerald",
-      status: "confirmed",
-      bookingCode: "LWL-4819",
-      descriptionAdmin: "Confirmée · Navette aéroport demandée · 2 adultes",
-      descriptionPublic: "Hébergement réservé — sélectionnez une autre date.",
-    },
-  ];
-
-  return rawStays.map((s) => ({
-    id: s.id,
-    title: mode === "admin" ? s.guestTitle : s.publicTitle,
-    description: mode === "admin" ? s.descriptionAdmin : s.descriptionPublic,
-    start: addDays(today, s.startOffset),
-    end: addDays(today, s.endOffset),
-    allDay: true,
-    color: s.color,
-    location: s.location,
-    roomTypeSlug: s.roomTypeSlug,
-    roomNumber: s.roomNumber,
-    status: s.status,
-    bookingCode: mode === "admin" ? s.bookingCode : undefined,
-  }));
+  return [];
 }

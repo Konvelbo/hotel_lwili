@@ -49,6 +49,7 @@ export const getAdminPortalSnapshot = query({
       'manager',
       'super_admin',
     ])
+    const isManagerOrSuper = role === 'manager' || role === 'super_admin'
 
     const hotel = await ctx.db.get(hotelId)
     if (!hotel) return null
@@ -64,7 +65,6 @@ export const getAdminPortalSnapshot = query({
       blocks,
       payments,
       auditLogs,
-      users,
     ] = await Promise.all([
       ctx.db
         .query('roomTypes')
@@ -103,19 +103,36 @@ export const getAdminPortalSnapshot = query({
         .withIndex('by_hotel', (q) => q.eq('hotelId', hotelId))
         .order('desc')
         .collect(),
-      ctx.db
-        .query('auditLogs')
-        .withIndex('by_hotel', (q) => q.eq('hotelId', hotelId))
-        .order('desc')
-        .take(50),
-      ctx.db.query('users').collect(),
+      isManagerOrSuper
+        ? ctx.db
+            .query('auditLogs')
+            .withIndex('by_hotel', (q) => q.eq('hotelId', hotelId))
+            .order('desc')
+            .take(50)
+        : Promise.resolve([]),
     ])
 
     const roomTypeMap = new Map(roomTypes.map((rt) => [rt._id, rt]))
     const roomMap = new Map(rooms.map((r) => [r._id, r]))
     const guestMap = new Map(guests.map((g) => [g._id, g]))
     const bookingMap = new Map(bookings.map((b) => [b._id, b]))
-    const userMap = new Map(users.map((u) => [u._id, u]))
+
+    // Charge uniquement les auteurs référencés dans les logs d'audit de CET hôtel
+    const auditActorIds = Array.from(
+      new Set(
+        auditLogs
+          .map((log) => log.actorUserId)
+          .filter((id): id is NonNullable<typeof id> => Boolean(id)),
+      ),
+    )
+    const auditActorDocs = await Promise.all(
+      auditActorIds.map((id) => ctx.db.get(id)),
+    )
+    const userMap = new Map(
+      auditActorDocs
+        .filter((u): u is NonNullable<typeof u> => u !== null)
+        .map((u) => [u._id, u]),
+    )
 
     const bookingRoomByBookingId = new Map<string, (typeof bookingRooms)[number]>()
     for (const br of bookingRooms) {
@@ -340,7 +357,9 @@ export const getAdminPortalSnapshot = query({
       currentUserRole: role,
       currentUserName: user.fullName,
       currentUserEmail: user.email,
-      ownerSecurityEmail: hotel.ownerSecurityEmail ?? hotel.email,
+      ownerSecurityEmail: isManagerOrSuper
+        ? (hotel.ownerSecurityEmail ?? hotel.email)
+        : undefined,
       hotelName: hotel.name,
       hotelPhone: hotel.phone,
       hotelWhatsapp: hotel.whatsappPhone,

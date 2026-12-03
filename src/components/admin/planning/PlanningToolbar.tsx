@@ -29,10 +29,10 @@ export function PlanningToolbar({
 
   return (
     <div className="space-y-3 border border-stone-200 bg-white p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            className="h-9 px-3 text-[11px]"
+            className="h-10 px-3 text-xs"
             onClick={onResetToday}
             variant="outline"
           >
@@ -41,7 +41,7 @@ export function PlanningToolbar({
           <div className="flex items-center">
             <Button
               aria-label="Période précédente"
-              className="h-9 w-9 border border-stone-300"
+              className="h-10 w-10 border border-stone-300"
               onClick={() => onShiftDays(-7)}
               size="icon"
               variant="ghost"
@@ -50,7 +50,7 @@ export function PlanningToolbar({
             </Button>
             <Button
               aria-label="Période suivante"
-              className="h-9 w-9 border border-l-0 border-stone-300"
+              className="h-10 w-10 border border-l-0 border-stone-300"
               onClick={() => onShiftDays(7)}
               size="icon"
               variant="ghost"
@@ -58,20 +58,20 @@ export function PlanningToolbar({
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
-          <span className="ml-1 text-xs font-medium tabular-nums text-stone-600">
+          <span className="text-xs font-medium tabular-nums text-[#57534e]">
             À partir du <strong className="text-[#181513]">{startDateIso}</strong>
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex border border-stone-300">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="grid grid-cols-2 border border-stone-300 sm:flex">
             {([14, 30] as const).map((n) => (
               <button
                 className={cn(
-                  'h-9 cursor-pointer px-3 text-xs font-medium uppercase tracking-[0.08em] tabular-nums transition-colors',
+                  'h-10 cursor-pointer px-3 text-xs font-medium uppercase tracking-[0.08em] tabular-nums transition-colors',
                   daysCount === n
                     ? 'bg-[#181513] text-white'
-                    : 'bg-white text-stone-600 hover:bg-stone-100',
+                    : 'bg-white text-[#57534e] hover:bg-stone-100',
                 )}
                 key={n}
                 onClick={() => onChangeDaysCount(n)}
@@ -83,7 +83,7 @@ export function PlanningToolbar({
           </div>
 
           <Button
-            className="h-9 px-3.5 text-[11px]"
+            className="h-10 w-full px-3.5 text-xs sm:w-auto"
             onClick={onOpenNewBooking}
             variant="terracotta"
           >
@@ -93,8 +93,8 @@ export function PlanningToolbar({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3 text-[11px] text-stone-600">
-        <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3 text-xs text-[#57534e]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
           {legend.map((item) => (
             <span className="inline-flex items-center gap-1.5" key={item.label}>
               <span className={cn('inline-block h-2.5 w-2.5', item.cls)} />
@@ -102,8 +102,8 @@ export function PlanningToolbar({
             </span>
           ))}
         </div>
-        <span className="text-stone-400">
-          Cliquez sur une case vide pour réserver ou bloquer · Cliquez sur une barre pour agir
+        <span className="text-[#57534e]">
+          Touchez une case vide pour réserver ou bloquer · Touchez une barre pour agir
         </span>
       </div>
     </div>

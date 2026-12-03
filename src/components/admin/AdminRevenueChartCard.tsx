@@ -388,7 +388,7 @@ export function AdminRevenueChartCard({
       className="border border-stone-200 bg-white"
     >
       {/* En-tête analytique + sélecteur de période (@base-ui/react Tabs) + bascule Courbe/Barres */}
-      <div className="flex flex-col justify-between gap-4 px-5 py-5 sm:px-6 lg:flex-row lg:items-center">
+      <div className="flex flex-col justify-between gap-4 px-4 py-4 sm:px-6 sm:py-5 lg:flex-row lg:items-center">
         <div>
           <h2 className="font-serif text-xl font-normal tracking-[-0.01em] text-[#181513] sm:text-2xl">
             Évolution des revenus
@@ -398,8 +398,9 @@ export function AdminRevenueChartCard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
           <Tabs.Root
+            className="w-full sm:w-auto"
             onValueChange={(next) => {
               setFocusedPoint(null)
               setGranularity(next as RevenueGranularity)
@@ -408,11 +409,11 @@ export function AdminRevenueChartCard({
           >
             <Tabs.List
               aria-label="Période des revenus"
-              className="inline-flex divide-x divide-stone-300 border border-stone-300 bg-[#faf8f5]"
+              className="grid w-full grid-cols-4 divide-x divide-stone-300 border border-stone-300 bg-[#faf8f5] sm:inline-flex sm:w-auto"
             >
               {GRANULARITY_OPTIONS.map((option) => (
                 <Tabs.Tab
-                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center px-3.5 text-xs font-medium uppercase tracking-[0.09em] text-[#57534e] transition-colors hover:bg-stone-100 hover:text-[#181513] focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#b45309] data-[active]:bg-[#181513] data-[active]:text-white sm:px-4"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center px-2 text-xs font-medium uppercase tracking-[0.06em] text-[#57534e] transition-colors hover:bg-stone-100 hover:text-[#181513] focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#b45309] data-[active]:bg-[#181513] data-[active]:text-white sm:px-4 sm:tracking-[0.09em]"
                   key={option.value}
                   value={option.value}
                 >
@@ -424,36 +425,36 @@ export function AdminRevenueChartCard({
 
           <div
             aria-label="Type de graphique"
-            className="inline-flex divide-x divide-stone-300 border border-stone-300 bg-[#faf8f5]"
+            className="grid w-full grid-cols-2 divide-x divide-stone-300 border border-stone-300 bg-[#faf8f5] sm:inline-flex sm:w-auto"
             role="group"
           >
             <button
               aria-pressed={chartMode === 'area'}
               className={
                 chartMode === 'area'
-                  ? 'inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 bg-[#b45309] px-3 text-xs font-medium text-white transition-colors'
-                  : 'inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 px-3 text-xs font-medium text-[#57534e] transition-colors hover:text-[#181513]'
+                  ? 'inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 bg-[#b45309] px-3 text-xs font-medium text-white transition-colors'
+                  : 'inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 px-3 text-xs font-medium text-[#57534e] transition-colors hover:text-[#181513]'
               }
               onClick={() => setChartMode('area')}
               title="Vue courbe"
               type="button"
             >
               <TrendingUp className="h-4 w-4" />
-              <span className="hidden sm:inline">Courbe</span>
+              <span>Courbe</span>
             </button>
             <button
               aria-pressed={chartMode === 'bar'}
               className={
                 chartMode === 'bar'
-                  ? 'inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 bg-[#b45309] px-3 text-xs font-medium text-white transition-colors'
-                  : 'inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 px-3 text-xs font-medium text-[#57534e] transition-colors hover:text-[#181513]'
+                  ? 'inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 bg-[#b45309] px-3 text-xs font-medium text-white transition-colors'
+                  : 'inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 px-3 text-xs font-medium text-[#57534e] transition-colors hover:text-[#181513]'
               }
               onClick={() => setChartMode('bar')}
               title="Vue barres"
               type="button"
             >
               <BarChart3 className="h-4 w-4" />
-              <span className="hidden sm:inline">Barres</span>
+              <span>Barres</span>
             </button>
           </div>
         </div>

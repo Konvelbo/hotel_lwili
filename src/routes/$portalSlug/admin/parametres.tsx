@@ -180,13 +180,13 @@ function AdminParametresPage() {
             <span aria-hidden="true">/</span>
             <span className="font-medium text-[#181513]">Paramètres</span>
           </nav>
-          <h1 className="font-serif text-3xl font-normal tracking-[-0.015em] text-[#181513]">
+          <h1 className="font-serif text-2xl font-normal tracking-[-0.015em] text-[#181513] sm:text-3xl">
             Paramètres de l’établissement
           </h1>
         </div>
 
         <Link
-          className="inline-flex h-11 items-center gap-2 border border-[#181513] bg-white px-4 text-xs font-medium uppercase tracking-[0.1em] text-[#181513] transition-colors hover:bg-[#181513] hover:text-white"
+          className="inline-flex h-11 w-full items-center justify-center gap-2 border border-[#181513] bg-white px-4 text-xs font-medium uppercase tracking-[0.1em] text-[#181513] transition-colors hover:bg-[#181513] hover:text-white sm:w-auto"
           params={{ portalSlug }}
           to="/$portalSlug/admin/equipe"
         >
@@ -196,16 +196,16 @@ function AdminParametresPage() {
       </div>
 
       {/* Bloc Adresse privée renouvelée tous les 7 jours */}
-      <section className="border border-stone-800 bg-[#141210] p-6 text-white">
+      <section className="border border-stone-800 bg-[#141210] p-4 text-white sm:p-6">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.12em] text-[#fcd34d]">
-              <KeyRound className="h-4 w-4" />
+              <KeyRound className="h-4 w-4 shrink-0" />
               <span>Adresse privée du portail (renouvelée tous les 7 jours)</span>
             </div>
             <p className="text-xs text-stone-200">
               URL active :{' '}
-              <code className="border border-white/20 bg-white/5 px-2.5 py-1 font-mono text-[#fcd34d]">
+              <code className="break-all border border-white/20 bg-white/5 px-2.5 py-1 font-mono text-[#fcd34d]">
                 /{portalSlug}/admin
               </code>
             </p>
@@ -217,9 +217,9 @@ function AdminParametresPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2.5">
+          <div className="grid grid-cols-1 gap-2.5 sm:flex sm:flex-wrap">
             <Button
-              className="h-11 border-white/25 bg-white/5 text-white hover:bg-white hover:text-[#141210]"
+              className="h-11 w-full border-white/25 bg-white/5 text-white hover:bg-white hover:text-[#141210] sm:w-auto"
               onClick={handleCopyAdminUrl}
               size="sm"
               type="button"
@@ -239,7 +239,7 @@ function AdminParametresPage() {
             </Button>
 
             <Button
-              className="h-11"
+              className="h-11 w-full sm:w-auto"
               onClick={handleRotatePortalSlug}
               size="sm"
               type="button"
@@ -255,7 +255,7 @@ function AdminParametresPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Identité & règles métier */}
         <form
-          className="space-y-5 border border-stone-200 bg-white p-6 lg:col-span-7"
+          className="space-y-5 border border-stone-200 bg-white p-4 sm:p-6 lg:col-span-7"
           onSubmit={handleSave}
         >
           <h2 className="font-serif text-xl font-normal text-[#181513]">

@@ -172,7 +172,7 @@ function AdminCalendrierPage() {
             <span aria-hidden="true">/</span>
             <span className="font-medium text-[#181513]">Calendrier</span>
           </nav>
-          <h1 className="font-serif text-3xl font-normal text-[#181513]">
+          <h1 className="font-serif text-2xl font-normal text-[#181513] sm:text-3xl">
             Calendrier complet des réservations &amp; blocages
           </h1>
           <p className="mt-1 text-sm text-[#57534e] tabular-nums">
@@ -184,14 +184,14 @@ function AdminCalendrierPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <Button asChild className="h-10" size="sm" variant="terracotta">
+        <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+          <Button asChild className="h-10 w-full sm:w-auto" size="sm" variant="terracotta">
             <Link params={{ portalSlug }} to="/$portalSlug/admin/planning">
               <Plus className="mr-1.5 h-4 w-4" />
               <span>Créer / bloquer dans le Planning</span>
             </Link>
           </Button>
-          <Button asChild className="h-10" size="sm" variant="outline">
+          <Button asChild className="h-10 w-full sm:w-auto" size="sm" variant="outline">
             <Link params={{ portalSlug }} to="/$portalSlug/admin/reservations">
               <span>Liste des réservations</span>
               <ArrowUpRight className="ml-1.5 h-3.5 w-3.5" />

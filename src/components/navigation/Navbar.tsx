@@ -1283,7 +1283,7 @@ export const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
                   onMouseLeave={() => animateCtaHover(false)}
                   onFocus={() => animateCtaHover(true)}
                   onBlur={() => animateCtaHover(false)}
-                  className="lwili-nav-cta inline-flex h-10 items-center border bg-white/10 px-4 text-xs font-medium uppercase tracking-[0.12em] text-white rounded-none"
+                  className="lwili-nav-cta hidden md:inline-flex h-10 items-center border bg-white/10 px-4 text-xs font-medium uppercase tracking-[0.12em] text-white rounded-none"
                 >
                   <span
                     ref={ctaFillRef}

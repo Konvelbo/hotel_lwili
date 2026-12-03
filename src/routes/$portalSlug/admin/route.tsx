@@ -27,7 +27,7 @@ function DiscreetAdminEntry() {
   const store = useAdminStore()
   const fallbackSlug = store.adminPortalSlug || getActiveAdminPortalSlug()
 
-  const convexUrl = ((import.meta as any).env?.VITE_CONVEX_URL as string) || ''
+  const convexUrl = import.meta.env.VITE_CONVEX_URL || ''
   const hasLiveConvex =
     convexUrl.startsWith('https://') &&
     !convexUrl.includes('placeholder') &&
@@ -39,6 +39,7 @@ function DiscreetAdminEntry() {
   )
 
   const localSlugMatches =
+    fallbackSlug.length >= 4 &&
     portalSlug.toLowerCase() === fallbackSlug.toLowerCase()
 
   if (hasLiveConvex && convexPortal === undefined) {

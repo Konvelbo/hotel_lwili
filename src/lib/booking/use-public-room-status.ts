@@ -88,7 +88,7 @@ export function resolveCatalogRoomSlug(
  * toutes les chambres individuelles publiées et leurs galeries photos illimitées.
  */
 export function usePublicRoomStatus() {
-  const convexUrl = ((import.meta as any).env?.VITE_CONVEX_URL as string) || ''
+  const convexUrl = import.meta.env.VITE_CONVEX_URL || ''
   const hasLiveConvex =
     convexUrl.startsWith('https://') &&
     !convexUrl.includes('placeholder') &&

@@ -1,9 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import {
-  addDaysIso,
   countNights,
   enumerateNights,
-  getTodayInOuagadougou,
 } from '@/lib/booking/dates'
 import {
   assertValidStatusTransition,
@@ -14,12 +12,7 @@ import {
   generateAdminPortalSlug,
   generateBookingCode,
 } from '@/lib/booking/booking-code'
-import {
-  LWILI_HOTEL_CONFIG,
-  LWILI_PHYSICAL_ROOMS,
-  LWILI_ROOM_TYPES,
-} from '@/lib/booking/lwili-catalog'
-import { readLocalDemoBookings } from '@/lib/booking/local-demo-store'
+import { LWILI_HOTEL_CONFIG } from '@/lib/booking/lwili-catalog'
 import type {
   AdminAuditEntry,
   AdminBlockItem,
@@ -198,234 +191,14 @@ export function syncAdminStoreFromConvex(next: AdminStoreSnapshot) {
 const ADMIN_SLUG_STORAGE_KEY = 'lwili_active_admin_slug_v1'
 
 export function getActiveAdminPortalSlug(): string {
-  const envSlug = (
-    (import.meta as any).env?.VITE_ADMIN_PORTAL_SLUG as string | undefined
-  )?.trim()
   if (typeof window !== 'undefined') {
     const saved = window.localStorage.getItem(ADMIN_SLUG_STORAGE_KEY)
     if (saved && saved.trim().length >= 4) return saved.trim()
   }
-  return envSlug || 'lwili-ops94'
+  return ''
 }
 
 function buildInitialSnapshot(): AdminStoreSnapshot {
-  const today = getTodayInOuagadougou()
-
-  const rooms: AdminPhysicalRoom[] = LWILI_PHYSICAL_ROOMS.map((pr, idx) => {
-    const rt = LWILI_ROOM_TYPES.find((t) => t.slug === pr.roomTypeId)!
-    const floors = [
-      'Jardin',
-      'Jardin',
-      'Jardin',
-      'Aile Nord',
-      'Terrasse',
-      'Patio',
-      'Patio',
-      'Piscine',
-      'RDC',
-      'RDC',
-    ]
-    return {
-      id: pr.id,
-      roomTypeSlug: rt.slug,
-      roomTypeName: rt.nameFr,
-      roomNumber: pr.roomNumber,
-      floor: floors[idx] ?? 'RDC',
-      status: pr.status,
-      housekeepingStatus: idx === 0 ? 'dirty' : idx % 3 === 0 ? 'inspected' : 'clean',
-      basePriceXof: rt.basePriceXof,
-      weekendPriceXof: rt.weekendPriceXof,
-    }
-  })
-
-  const seededBookings: AdminBookingItem[] = [
-    {
-      id: 'bk-1',
-      bookingCode: 'LWL-4812',
-      status: 'checked_in',
-      source: 'website',
-      roomId: 'room-b01',
-      roomNumber: 'B01',
-      roomTypeSlug: 'bungalow-chaume',
-      roomTypeName: 'Bungalow Rond Toit de Chaume',
-      checkIn: addDaysIso(today, -1),
-      checkOut: addDaysIso(today, 2),
-      nights: 3,
-      adults: 2,
-      children: 0,
-      guestName: 'M. & Mme Ouédraogo',
-      guestPhone: '+226 70 12 34 56',
-      guestEmail: 'ouedraogo@example.bf',
-      totalXof: 144000,
-      amountPaidXof: 50000,
-      internalNotes: 'Arrivés hier soir, acompte Orange Money encaissé.',
-      createdAt: Date.now() - 86_400_000 * 2,
-    },
-    {
-      id: 'bk-2',
-      bookingCode: 'LWL-4819',
-      status: 'confirmed',
-      source: 'whatsapp',
-      roomId: 'room-s01',
-      roomNumber: 'S01',
-      roomTypeSlug: 'suite-prestige',
-      roomTypeName: 'Suite Prestige Traditionnelle',
-      checkIn: addDaysIso(today, 0),
-      checkOut: addDaysIso(today, 3),
-      nights: 3,
-      adults: 2,
-      children: 0,
-      guestName: 'Délégation FESPACO',
-      guestPhone: '+226 76 88 99 10',
-      guestEmail: 'delegation@fespaco.bf',
-      totalXof: 175000,
-      amountPaidXof: 175000,
-      internalNotes: 'Navette aéroport prévue à 15h30.',
-      createdAt: Date.now() - 86_400_000,
-    },
-    {
-      id: 'bk-3',
-      bookingCode: 'LWL-4824',
-      status: 'pending',
-      source: 'website',
-      roomId: 'room-c01',
-      roomNumber: 'C01',
-      roomTypeSlug: 'chambre-danfani',
-      roomTypeName: 'Chambre Charme Faso Dan Fani',
-      checkIn: addDaysIso(today, 2),
-      checkOut: addDaysIso(today, 5),
-      nights: 3,
-      adults: 1,
-      children: 0,
-      guestName: 'Amadou Diallo',
-      guestPhone: '+226 71 20 30 40',
-      guestEmail: 'a.diallo@example.com',
-      totalXof: 120000,
-      amountPaidXof: 0,
-      internalNotes: 'Paiement à l’arrivée demandé — à confirmer sur WhatsApp.',
-      createdAt: Date.now() - 3_600_000 * 3,
-    },
-    {
-      id: 'bk-4',
-      bookingCode: 'BKG-9021',
-      status: 'confirmed',
-      source: 'booking_com',
-      roomId: 'room-t01',
-      roomNumber: 'T01',
-      roomTypeSlug: 'chambre-twin',
-      roomTypeName: 'Chambre Double Twin Confort',
-      checkIn: addDaysIso(today, 4),
-      checkOut: addDaysIso(today, 7),
-      nights: 3,
-      adults: 2,
-      children: 0,
-      guestName: 'Claire & Marc Laurent',
-      guestPhone: '+33 6 12 45 78 90',
-      guestEmail: 'c.laurent@example.fr',
-      totalXof: 111000,
-      amountPaidXof: 0,
-      internalNotes: 'Importé Booking.com · 2 lits séparés demandés.',
-      createdAt: Date.now() - 3_600_000 * 12,
-    },
-  ]
-
-  // Fusionne automatiquement les réservations effectuées sur /reservation pendant la session
-  const webDemoBookings: AdminBookingItem[] = readLocalDemoBookings().map(
-    (b) => ({
-      id: `web-${b.bookingCode}`,
-      bookingCode: b.bookingCode,
-      status: b.status,
-      source: 'website',
-      roomId: b.roomId,
-      roomNumber: b.roomNumber,
-      roomTypeSlug: b.roomTypeSlug,
-      roomTypeName: b.roomTypeName,
-      checkIn: b.checkIn,
-      checkOut: b.checkOut,
-      nights: b.nights,
-      adults: b.adults,
-      children: b.children,
-      guestName: b.guestName,
-      guestPhone: b.guestPhone,
-      guestEmail: b.guestEmail,
-      totalXof: b.totalXof,
-      amountPaidXof: b.amountPaidXof,
-      internalNotes: b.specialRequests || 'Réservation directe site vitrine.',
-      createdAt: b.createdAt,
-    }),
-  )
-
-  const blocks: AdminBlockItem[] = [
-    {
-      id: 'blk-1',
-      roomId: 'room-b03',
-      roomNumber: 'B03',
-      startDate: addDaysIso(today, 5),
-      endDate: addDaysIso(today, 7),
-      reason: 'Entretien toiture chaume',
-      createdAt: Date.now() - 86_400_000,
-    },
-  ]
-
-  const payments: AdminPaymentRecord[] = [
-    {
-      id: 'pay-1',
-      receiptNumber: 'REC-LWL-4812-01',
-      bookingCode: 'LWL-4812',
-      guestName: 'M. & Mme Ouédraogo',
-      amountXof: 50000,
-      method: 'orange_money',
-      note: 'Acompte réception',
-      paidAt: Date.now() - 86_400_000,
-    },
-    {
-      id: 'pay-2',
-      receiptNumber: 'REC-LWL-4819-02',
-      bookingCode: 'LWL-4819',
-      guestName: 'Délégation FESPACO',
-      amountXof: 175000,
-      method: 'bank_transfer',
-      note: 'Règlement intégral séjour',
-      paidAt: Date.now() - 3_600_000 * 6,
-    },
-  ]
-
-  const seasons: AdminSeasonItem[] = [
-    {
-      id: 'sea-1',
-      name: 'FESPACO — Haute Saison Culturelle',
-      startDate: '2027-02-20',
-      endDate: '2027-03-05',
-      weekdayDeltaPct: 25,
-      minNights: 3,
-    },
-    {
-      id: 'sea-2',
-      name: 'SIAO — Salon International de l’Artisanat',
-      startDate: '2026-10-25',
-      endDate: '2026-11-05',
-      weekdayDeltaPct: 20,
-      minNights: 2,
-    },
-  ]
-
-  const auditLogs: AdminAuditEntry[] = [
-    {
-      id: 'aud-1',
-      actor: 'Réception Lwili',
-      action: 'Check-in validé',
-      target: 'LWL-4812 (B01)',
-      createdAt: Date.now() - 3_600_000 * 14,
-    },
-    {
-      id: 'aud-2',
-      actor: 'Gérant',
-      action: 'Blocage maintenance créé',
-      target: 'B03 (Entretien toiture chaume)',
-      createdAt: Date.now() - 3_600_000 * 5,
-    },
-  ]
-
   return {
     hotelName: LWILI_HOTEL_CONFIG.name,
     hotelPhone: LWILI_HOTEL_CONFIG.phone,
@@ -441,34 +214,13 @@ function buildInitialSnapshot(): AdminStoreSnapshot {
     noShowCutoffHour: 22,
     autoCancelPaidBookings: false,
     adminPortalSlug: getActiveAdminPortalSlug(),
-    roomTypes: LWILI_ROOM_TYPES.map((rt) => ({
-      id: rt.slug,
-      slug: rt.slug,
-      nameFr: rt.nameFr,
-      category:
-        rt.slug === 'chambre-danfani' || rt.slug === 'chambre-twin'
-          ? 'patrimoine'
-          : 'signature',
-      descriptionFr: rt.subtitle,
-      bedConfigFr: rt.bedConfig,
-      areaSqm: rt.areaSqm,
-      maxAdults: rt.maxAdults,
-      maxChildren: rt.maxChildren,
-      maxOccupancy: rt.maxOccupancy,
-      basePriceXof: rt.basePriceXof,
-      weekendPriceXof: rt.weekendPriceXof,
-      breakfastIncluded: rt.breakfastIncluded,
-      amenityCodes: rt.amenities,
-      coverImageUrl: rt.image,
-      photos: [{ url: rt.image, altFr: rt.nameFr, isCover: true }],
-      isPublished: true,
-    })),
-    rooms,
-    bookings: [...webDemoBookings, ...seededBookings],
-    blocks,
-    payments,
-    seasons,
-    auditLogs,
+    roomTypes: [],
+    rooms: [],
+    bookings: [],
+    blocks: [],
+    payments: [],
+    seasons: [],
+    auditLogs: [],
   }
 }
 

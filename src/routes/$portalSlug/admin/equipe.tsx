@@ -23,6 +23,7 @@ import {
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
+import { AdminDirectionExportsCard } from '@/components/admin/AdminDirectionExportsCard'
 import { AdminTeamBroadcastCard } from '@/components/admin/AdminTeamBroadcastCard'
 import { useAdminStore } from '@/lib/admin/admin-store'
 import { formatUserError } from '@/lib/format-error'
@@ -627,16 +628,16 @@ function AdminEquipePage() {
       )}
 
       {/* BLOC 1 : Couche 1 — Adresse privée renouvelée tous les 7 jours (+ grâce 1 heure + diffusion auto équipe active) */}
-      <section className="border border-stone-800 bg-[#141210] p-6 text-white sm:p-7">
+      <section className="border border-stone-800 bg-[#141210] p-4 text-white sm:p-7">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <div className="flex items-center gap-2.5 text-xs font-medium uppercase tracking-[0.12em] text-[#fcd34d]">
-              <KeyRound className="h-4 w-4" />
+              <KeyRound className="h-4 w-4 shrink-0" />
               <span>Couche 1 · Adresse privée active (cycle de 7 jours)</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <code className="border border-white/20 bg-white/5 px-3.5 py-2 font-mono text-sm tracking-[0.06em] text-[#fcd34d] sm:text-base">
+              <code className="break-all border border-white/20 bg-white/5 px-3 py-2 font-mono text-sm tracking-[0.04em] text-[#fcd34d] sm:px-3.5 sm:text-base">
                 /{activeSlug}/admin
               </code>
               <span className="inline-flex items-center gap-1.5 border border-emerald-400/35 bg-emerald-400/10 px-3 py-1.5 text-xs text-emerald-300 tabular-nums">
@@ -699,7 +700,7 @@ function AdminEquipePage() {
                   onSubmit={handleSaveOwnerEmail}
                 >
                   <input
-                    className="h-10 w-64 rounded-none border border-white/25 bg-white/10 px-3 text-xs text-white placeholder:text-stone-400 focus:border-[#fcd34d] focus:outline-none"
+                    className="h-10 w-full rounded-none border border-white/25 bg-white/10 px-3 text-xs text-white placeholder:text-stone-400 focus:border-[#fcd34d] focus:outline-none sm:w-64"
                     onChange={(e) => setOwnerEmailDraft(e.target.value)}
                     placeholder="direction@hotellwili.bf"
                     required
@@ -759,9 +760,9 @@ function AdminEquipePage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2.5 lg:max-w-sm lg:justify-end">
+          <div className="grid grid-cols-1 gap-2.5 sm:flex sm:flex-wrap lg:max-w-sm lg:justify-end">
             <Button
-              className="h-11 border-white/25 bg-white/5 text-white hover:bg-white hover:text-[#141210]"
+              className="h-11 w-full border-white/25 bg-white/5 text-white hover:bg-white hover:text-[#141210] sm:w-auto"
               onClick={() => void handleCopy('portal-url', portalFullUrl)}
               size="sm"
               type="button"
@@ -781,7 +782,7 @@ function AdminEquipePage() {
             </Button>
 
             <a
-              className="inline-flex h-11 items-center gap-2 bg-[#047857] px-4 text-xs font-medium uppercase tracking-[0.1em] text-white transition-colors hover:bg-[#065f46]"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 bg-[#047857] px-4 text-xs font-medium uppercase tracking-[0.1em] text-white transition-colors hover:bg-[#065f46] sm:w-auto"
               href={`https://wa.me/?text=${encodeURIComponent(whatsappUrlShareText)}`}
               rel="noopener noreferrer"
               target="_blank"
@@ -791,7 +792,7 @@ function AdminEquipePage() {
             </a>
 
             <Button
-              className="h-11 border-white/25 bg-white/5 text-white hover:bg-white hover:text-[#141210]"
+              className="h-11 w-full border-white/25 bg-white/5 text-white hover:bg-white hover:text-[#141210] sm:w-auto"
               disabled={busyKey === 'resend-email'}
               onClick={() => void handleResendEmail()}
               size="sm"
@@ -803,7 +804,7 @@ function AdminEquipePage() {
             </Button>
 
             <Button
-              className="h-11"
+              className="h-11 w-full sm:w-auto"
               disabled={busyKey === 'rotate-portal'}
               onClick={() => void handleRotatePortal()}
               size="sm"
@@ -1029,7 +1030,7 @@ function AdminEquipePage() {
       {/* BLOC 3 & 4 : Tableau complet des membres + Journal de sécurité */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <section className="border border-stone-200 bg-white xl:col-span-8">
-          <div className="flex flex-col justify-between gap-3 border-b border-stone-200 px-6 py-4 sm:flex-row sm:items-center">
+          <div className="flex flex-col justify-between gap-3 border-b border-stone-200 px-4 py-4 sm:flex-row sm:items-center sm:px-6">
             <div className="flex items-center gap-2.5">
               <Users className="h-4 w-4 text-[#b45309]" />
               <h2 className="font-serif text-xl font-normal text-[#181513]">
@@ -1037,12 +1038,12 @@ function AdminEquipePage() {
               </h2>
             </div>
 
-            <div className="flex flex-wrap divide-x divide-stone-200 border border-stone-200 bg-[#faf8f5] text-[11px] font-medium uppercase tracking-[0.09em]">
+            <div className="grid w-full grid-cols-2 gap-px border border-stone-200 bg-stone-200 text-xs font-medium uppercase tracking-[0.07em] sm:flex sm:w-auto sm:gap-0 sm:divide-x sm:divide-stone-200 sm:bg-[#faf8f5]">
               <button
                 className={
                   memberFilter === 'all'
-                    ? 'min-h-[38px] cursor-pointer bg-[#181513] px-3 text-white'
-                    : 'min-h-[38px] cursor-pointer px-3 text-[#57534e] hover:text-[#181513]'
+                    ? 'min-h-[40px] cursor-pointer bg-[#181513] px-3 text-white'
+                    : 'min-h-[40px] cursor-pointer bg-[#faf8f5] px-3 text-[#57534e] hover:text-[#181513]'
                 }
                 onClick={() => setMemberFilter('all')}
                 type="button"
@@ -1052,8 +1053,8 @@ function AdminEquipePage() {
               <button
                 className={
                   memberFilter === 'active'
-                    ? 'min-h-[38px] cursor-pointer bg-[#181513] px-3 text-white'
-                    : 'min-h-[38px] cursor-pointer px-3 text-[#57534e] hover:text-[#181513]'
+                    ? 'min-h-[40px] cursor-pointer bg-[#181513] px-3 text-white'
+                    : 'min-h-[40px] cursor-pointer bg-[#faf8f5] px-3 text-[#57534e] hover:text-[#181513]'
                 }
                 onClick={() => setMemberFilter('active')}
                 type="button"
@@ -1063,10 +1064,10 @@ function AdminEquipePage() {
               <button
                 className={
                   memberFilter === 'pending'
-                    ? 'min-h-[38px] cursor-pointer bg-[#b45309] px-3 text-white'
+                    ? 'min-h-[40px] cursor-pointer bg-[#b45309] px-3 text-white'
                     : pendingMembers.length > 0
-                      ? 'min-h-[38px] cursor-pointer bg-amber-50 px-3 text-[#b45309] hover:bg-amber-100'
-                      : 'min-h-[38px] cursor-pointer px-3 text-[#57534e] hover:text-[#181513]'
+                      ? 'min-h-[40px] cursor-pointer bg-amber-50 px-3 text-[#b45309] hover:bg-amber-100'
+                      : 'min-h-[40px] cursor-pointer bg-[#faf8f5] px-3 text-[#57534e] hover:text-[#181513]'
                 }
                 onClick={() => setMemberFilter('pending')}
                 type="button"
@@ -1076,8 +1077,8 @@ function AdminEquipePage() {
               <button
                 className={
                   memberFilter === 'blocked'
-                    ? 'min-h-[38px] cursor-pointer bg-[#181513] px-3 text-white'
-                    : 'min-h-[38px] cursor-pointer px-3 text-[#57534e] hover:text-[#181513]'
+                    ? 'min-h-[40px] cursor-pointer bg-[#181513] px-3 text-white'
+                    : 'min-h-[40px] cursor-pointer bg-[#faf8f5] px-3 text-[#57534e] hover:text-[#181513]'
                 }
                 onClick={() => setMemberFilter('blocked')}
                 type="button"
@@ -1096,8 +1097,271 @@ function AdminEquipePage() {
                   : 'Aucun membre dans cette catégorie.'}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+            <>
+              {/* Cartes empilées natives sur mobile & tablette (< lg) */}
+              <div className="divide-y divide-stone-200 lg:hidden">
+                {filteredMembers.map((member) => {
+                  const pendingRole =
+                    pendingRoleDrafts[member.membershipId] ??
+                    (member.role === 'manager' ? 'manager' : 'receptionist')
+
+                  return (
+                    <article
+                      className={
+                        member.status === 'active'
+                          ? 'space-y-3 bg-white p-4 text-xs'
+                          : member.status === 'pending'
+                            ? 'space-y-3 bg-amber-50/35 p-4 text-xs'
+                            : 'space-y-3 bg-rose-50/40 p-4 text-xs'
+                      }
+                      key={member.membershipId}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <strong className="text-sm font-medium text-[#181513]">
+                              {member.fullName}
+                            </strong>
+                            {member.isCurrentUser && (
+                              <span className="border border-[#b45309]/40 bg-amber-50 px-2 py-0.5 text-xs font-medium uppercase tracking-[0.08em] text-[#92400e]">
+                                Vous
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 space-y-0.5 text-xs text-[#57534e]">
+                            <p className="flex items-center gap-1.5 break-all">
+                              <Mail className="h-3.5 w-3.5 shrink-0" />
+                              <span>{member.email}</span>
+                            </p>
+                            {member.phone && (
+                              <p className="flex items-center gap-1.5 tabular-nums">
+                                <Phone className="h-3.5 w-3.5 shrink-0" />
+                                <span>{member.phone}</span>
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="shrink-0">
+                          {member.status === 'active' ? (
+                            <span className="inline-flex items-center gap-1 border border-[#047857]/30 bg-emerald-50 px-2 py-0.5 text-xs font-medium uppercase tracking-[0.06em] text-[#047857]">
+                              <CheckCircle2 className="h-3 w-3" />
+                              <span>Actif</span>
+                            </span>
+                          ) : member.status === 'pending' ? (
+                            <span className="inline-flex items-center gap-1 border border-amber-400/60 bg-amber-100/70 px-2 py-0.5 text-xs font-medium uppercase tracking-[0.06em] text-[#92400e]">
+                              <Clock className="h-3 w-3" />
+                              <span>En attente</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 border border-rose-300 bg-rose-50 px-2 py-0.5 text-xs font-medium uppercase tracking-[0.06em] text-[#9f1239]">
+                              <Ban className="h-3 w-3" />
+                              <span>Bloqué</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200/80 pt-2.5">
+                        <div className="text-xs text-[#57534e]">
+                          {member.status === 'pending' ? (
+                            member.pendingCode ? (
+                              <code className="border border-amber-300 bg-white px-2 py-0.5 font-mono text-xs text-[#181513]">
+                                {member.pendingCode.codeHint}
+                              </code>
+                            ) : (
+                              <span>Aucun code généré</span>
+                            )
+                          ) : member.assignedCodeHint ? (
+                            <code className="border border-stone-200 bg-[#faf8f5] px-2 py-0.5 font-mono text-xs text-[#181513]">
+                              {member.assignedCodeHint}
+                            </code>
+                          ) : (
+                            <span>Compte fondateur</span>
+                          )}
+                        </div>
+
+                        <div>
+                          {member.isCurrentUser ||
+                          member.role === 'super_admin' ? (
+                            <span className="inline-flex items-center gap-1.5 border border-stone-300 bg-[#faf8f5] px-2.5 py-1 text-xs font-medium text-[#181513]">
+                              <ShieldCheck className="h-3.5 w-3.5 text-[#b45309]" />
+                              <span>
+                                {member.role === 'super_admin'
+                                  ? 'Super-Admin'
+                                  : 'Propriétaire / Gérant'}
+                              </span>
+                            </span>
+                          ) : member.status === 'pending' ? (
+                            <select
+                              aria-label={`Rôle de ${member.fullName}`}
+                              className="h-10 rounded-none border border-stone-300 bg-white px-3 text-xs text-[#181513]"
+                              onChange={(e) =>
+                                setPendingRoleDrafts((prev) => ({
+                                  ...prev,
+                                  [member.membershipId]: e.target.value as
+                                    | 'receptionist'
+                                    | 'manager',
+                                }))
+                              }
+                              value={pendingRole}
+                            >
+                              <option value="receptionist">Réceptionniste</option>
+                              <option value="manager">
+                                Gérant / Propriétaire
+                              </option>
+                            </select>
+                          ) : (
+                            <select
+                              aria-label={`Rôle de ${member.fullName}`}
+                              className="h-10 rounded-none border border-stone-300 bg-[#faf8f5] px-3 text-xs text-[#181513]"
+                              disabled={
+                                member.status !== 'active' ||
+                                busyKey === `role-${member.membershipId}`
+                              }
+                              onChange={(e) =>
+                                void handleChangeRole(
+                                  member.membershipId,
+                                  e.target.value as 'receptionist' | 'manager',
+                                )
+                              }
+                              value={
+                                member.role === 'manager'
+                                  ? 'manager'
+                                  : 'receptionist'
+                              }
+                            >
+                              <option value="receptionist">Réceptionniste</option>
+                              <option value="manager">
+                                Gérant / Propriétaire
+                              </option>
+                            </select>
+                          )}
+                        </div>
+                      </div>
+
+                      {!member.isCurrentUser && (
+                        <div className="flex flex-wrap items-center gap-2 border-t border-stone-200/80 pt-3">
+                          {member.status === 'active' ? (
+                            <button
+                              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 border border-rose-300 bg-white px-3.5 text-xs font-medium uppercase tracking-[0.08em] text-[#9f1239] transition-colors hover:bg-[#9f1239] hover:text-white disabled:opacity-60"
+                              disabled={
+                                busyKey === `member-${member.membershipId}`
+                              }
+                              onClick={() =>
+                                void handleToggleMember(
+                                  member.membershipId,
+                                  false,
+                                )
+                              }
+                              type="button"
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                              <span>Bloquer l’accès</span>
+                            </button>
+                          ) : confirmDeleteId === member.membershipId ? (
+                            <div className="grid w-full grid-cols-2 gap-2">
+                              <button
+                                className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 bg-[#9f1239] px-3 text-xs font-medium uppercase tracking-[0.08em] text-white hover:bg-[#881337] disabled:opacity-60"
+                                disabled={
+                                  busyKey === `delete-${member.membershipId}`
+                                }
+                                onClick={() =>
+                                  void handleDeleteMember(member.membershipId)
+                                }
+                                type="button"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>
+                                  {busyKey === `delete-${member.membershipId}`
+                                    ? 'Suppression...'
+                                    : 'Confirmer'}
+                                </span>
+                              </button>
+                              <button
+                                className="inline-flex h-10 cursor-pointer items-center justify-center border border-stone-300 bg-white px-3 text-xs font-medium uppercase tracking-[0.08em] text-[#57534e]"
+                                onClick={() => setConfirmDeleteId(null)}
+                                type="button"
+                              >
+                                Annuler
+                              </button>
+                            </div>
+                          ) : member.status === 'pending' ? (
+                            <div className="grid w-full grid-cols-2 gap-2">
+                              <button
+                                className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 bg-[#b45309] px-3 text-xs font-medium uppercase tracking-[0.08em] text-white hover:bg-[#92400e] disabled:opacity-60"
+                                disabled={
+                                  busyKey === `gen-code-${member.membershipId}`
+                                }
+                                onClick={() =>
+                                  void handleGenerateCodeForPending(
+                                    member.membershipId,
+                                    pendingRole,
+                                  )
+                                }
+                                type="button"
+                              >
+                                <KeyRound className="h-3.5 w-3.5" />
+                                <span>
+                                  {member.pendingCode
+                                    ? 'Nouveau code'
+                                    : 'Générer le code'}
+                                </span>
+                              </button>
+                              <button
+                                className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 border border-rose-300 bg-white px-3 text-xs font-medium uppercase tracking-[0.08em] text-[#9f1239]"
+                                onClick={() =>
+                                  setConfirmDeleteId(member.membershipId)
+                                }
+                                type="button"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>Refuser</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="grid w-full grid-cols-2 gap-2">
+                              <button
+                                className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 border border-[#047857] bg-white px-3 text-xs font-medium uppercase tracking-[0.08em] text-[#047857] hover:bg-[#047857] hover:text-white disabled:opacity-60"
+                                disabled={
+                                  busyKey === `member-${member.membershipId}`
+                                }
+                                onClick={() =>
+                                  void handleToggleMember(
+                                    member.membershipId,
+                                    true,
+                                  )
+                                }
+                                type="button"
+                              >
+                                <UserCheck className="h-3.5 w-3.5" />
+                                <span>Réactiver</span>
+                              </button>
+                              <button
+                                className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 border border-rose-300 bg-white px-3 text-xs font-medium uppercase tracking-[0.08em] text-[#9f1239]"
+                                disabled={
+                                  busyKey === `delete-${member.membershipId}`
+                                }
+                                onClick={() =>
+                                  setConfirmDeleteId(member.membershipId)
+                                }
+                                type="button"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>Supprimer</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  )
+                })}
+              </div>
+
+              {/* Tableau complet desktop (>= lg) */}
+              <div className="hidden overflow-x-auto lg:block">
+                <table className="w-full min-w-[780px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-stone-200 bg-[#fbf9f6] text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                     <th className="px-6 py-3.5">Identité (Nom · Email · Tél.)</th>
@@ -1392,7 +1656,8 @@ function AdminEquipePage() {
                   })}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
         </section>
 
@@ -1426,7 +1691,10 @@ function AdminEquipePage() {
         </section>
       </div>
 
-      {/* BLOC 5 : Communication équipe éphémère (Global & Individuel · Email & WhatsApp · zéro stockage) */}
+      {/* BLOC 5 : Centre d'exports Direction (CSV & PDF) — strictement réservé au Gérant / Propriétaire */}
+      <AdminDirectionExportsCard isManager={isManager} />
+
+      {/* BLOC 6 : Communication équipe éphémère (Global & Individuel · Email & WhatsApp · zéro stockage) */}
       <AdminTeamBroadcastCard
         hotelId={hotelId}
         hotelName={overview.hotelName}

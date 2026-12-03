@@ -4,7 +4,7 @@ import { LWILI_HOTEL_CONFIG } from './lwili-catalog'
 import type { PricingEventRule } from './pricing'
 
 function hasLiveConvexConnection(): boolean {
-  const convexUrl = ((import.meta as any).env?.VITE_CONVEX_URL as string) || ''
+  const convexUrl = import.meta.env.VITE_CONVEX_URL || ''
   return (
     convexUrl.startsWith('https://') &&
     !convexUrl.includes('placeholder') &&

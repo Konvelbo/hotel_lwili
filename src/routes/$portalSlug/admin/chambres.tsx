@@ -313,7 +313,7 @@ function AdminRoomsPage() {
 
         {isManager && (
           <Button
-            className="h-11"
+            className="h-11 w-full sm:w-auto"
             onClick={() => {
               setEditingPair({ roomType: null, physicalRoom: null })
               setRoomModalOpen(true)
@@ -329,11 +329,11 @@ function AdminRoomsPage() {
 
       {/* Onglets épurés (2 onglets uniquement) */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200">
-        <div className="flex gap-1" role="tablist">
+        <div className="grid w-full grid-cols-2 gap-1 sm:flex sm:w-auto" role="tablist">
           <button
             aria-selected={activeTab === 'rooms'}
             className={cn(
-              'inline-flex h-11 cursor-pointer items-center gap-2 border-b-2 px-4 text-xs font-semibold uppercase tracking-[0.1em] transition-colors',
+              'inline-flex h-11 cursor-pointer items-center justify-center gap-2 border-b-2 px-3 text-xs font-semibold uppercase tracking-[0.08em] transition-colors sm:px-4 sm:tracking-[0.1em]',
               activeTab === 'rooms'
                 ? 'border-[#b45309] text-[#181513]'
                 : 'border-transparent text-[#57534e] hover:text-[#181513]',

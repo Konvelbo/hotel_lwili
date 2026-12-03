@@ -245,28 +245,41 @@ function formatFrDateTime(ts: number): string {
   }
 }
 
-function resolveSafeBaseUrl(portalBaseUrl?: string): string {
-  const fromClient = portalBaseUrl?.trim() || ''
-  if (fromClient) {
-    try {
-      const parsed = new URL(fromClient)
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        return parsed.origin
-      }
-    } catch {
-      // ignore invalid URL
+function parseValidHttpOrigin(raw?: string): { origin: string; isLocal: boolean } | null {
+  const value = raw?.trim() || ''
+  if (!value) return null
+  try {
+    const parsed = new URL(value)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null
     }
+    const host = parsed.hostname.toLowerCase()
+    const isLocal =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host.endsWith('.local')
+    return { origin: parsed.origin, isLocal }
+  } catch {
+    return null
   }
-  const envUrl = (process.env.PUBLIC_SITE_URL || '').trim()
-  if (envUrl) {
-    try {
-      const parsed = new URL(envUrl)
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        return parsed.origin
-      }
-    } catch {
-      // ignore invalid URL
-    }
+}
+
+function resolveSafeBaseUrl(portalBaseUrl?: string): string {
+  const fromClient = parseValidHttpOrigin(portalBaseUrl)
+  const fromEnv = parseValidHttpOrigin(process.env.PUBLIC_SITE_URL)
+
+  // Priorité à l'origine publique du navigateur (ex. domaine personnalisé),
+  // sinon `PUBLIC_SITE_URL` sur Convex (indispensable pour le cron 7 jours
+  // et pour éviter d'envoyer `http://localhost:...` par email).
+  if (fromClient && !fromClient.isLocal) {
+    return fromClient.origin
+  }
+  if (fromEnv) {
+    return fromEnv.origin
+  }
+  if (fromClient) {
+    return fromClient.origin
   }
   return ''
 }
@@ -354,6 +367,7 @@ export const sendEmployeeInviteCodeEmail = internalAction({
     const safeHotel = escapeHtml(args.hotelName)
     const safeLabel = escapeHtml(args.employeeLabel)
     const safeCode = escapeHtml(args.plainCode)
+    const safeSlug = escapeHtml(args.portalSlug)
     const safeUrl = escapeHtml(portalDisplayUrl)
 
     const res = await sendViaResend({
@@ -382,10 +396,16 @@ export const sendEmployeeInviteCodeEmail = internalAction({
               <p style="font-size: 12px; color: #57534e; margin: 10px 0 0;">Expire le <strong>${expiryLabel}</strong> (heure de Ouagadougou)</p>
             </div>
 
+            <div style="background: #faf8f5; border: 1px solid #181513; padding: 16px 18px; margin: 20px 0;">
+              <p style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #b45309; margin: 0 0 8px; font-weight: 700;">URL complète à copier dans la barre de navigation</p>
+              <div style="background: #ffffff; border: 1px solid #d6d3d1; padding: 11px 13px; font-family: 'Courier New', monospace; font-size: 13px; font-weight: 700; color: #181513; word-break: break-all; user-select: all; -webkit-user-select: all;">${safeUrl}</div>
+              <p style="font-size: 12px; color: #57534e; margin: 10px 0 0;">Portal slug seul : <strong style="font-family: 'Courier New', monospace; color: #181513; background: #ffffff; border: 1px solid #d6d3d1; padding: 2px 6px; user-select: all;">${safeSlug}</strong></p>
+            </div>
+
             <div style="background: #faf8f5; border: 1px solid #e7e5e4; padding: 16px 18px; margin: 20px 0;">
               <p style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #57534e; margin: 0 0 10px; font-weight: 600;">Comment activer votre accès</p>
               <ol style="margin: 0; padding-left: 18px; font-size: 13px; color: #181513; line-height: 1.8;">
-                <li>Ouvrez le portail privé : <span style="font-family: 'Courier New', monospace; color: #b45309;">${safeUrl}</span></li>
+                <li>Copiez l’URL complète ci-dessus et collez-la dans votre barre de navigation (ou cliquez sur le bouton ci-dessous)</li>
                 <li>Connectez-vous à votre compte avec votre email et votre mot de passe</li>
                 <li>Saisissez votre code personnel <strong>${safeCode}</strong> puis validez pour accéder directement à l’espace admin</li>
               </ol>
@@ -501,8 +521,10 @@ export const sendWeeklyAdminPortalLinkEmail = internalAction({
     }
 
     const safeHotel = escapeHtml(args.hotelName)
+    const safeSlug = escapeHtml(args.portalSlug)
+    const safePath = escapeHtml(portalPath)
     const safeUrl = escapeHtml(portalDisplayUrl)
-    const whatsappReadyText = `Bonjour l’équipe ${args.hotelName}, voici le lien d’accès admin valide jusqu’au ${expiryLabel} : ${portalDisplayUrl} (l’ancien lien bascule en 404 après 1 heure).`
+    const whatsappReadyText = `Bonjour l’équipe ${args.hotelName}, voici le lien d’accès admin valide jusqu’au ${expiryLabel} : ${portalDisplayUrl} (portal slug : ${args.portalSlug} · l’ancien lien bascule en 404 après 1 heure).`
 
     let sentCount = 0
     const failedErrors: string[] = []
@@ -532,15 +554,32 @@ export const sendWeeklyAdminPortalLinkEmail = internalAction({
                 Ce lien est envoyé automatiquement à <strong>la direction et à tous les membres actifs de l’équipe</strong>. L’ancienne adresse reste accessible pendant <strong>1 heure de transition</strong> avant de basculer en 404 « Page introuvable ».
               </p>
 
-              <div style="background: #faf8f5; border: 1px solid #181513; padding: 20px; text-align: center; margin: 20px 0;">
-                <p style="font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #b45309; margin: 0 0 8px;">Adresse privée active</p>
-                <p style="font-family: 'Courier New', monospace; font-size: 20px; font-weight: 700; letter-spacing: 0.5px; color: #181513; margin: 0; word-break: break-all;">${safeUrl}</p>
-                <p style="font-size: 12px; color: #57534e; margin: 10px 0 0;">Valide jusqu’au <strong>${expiryLabel}</strong> (heure de Ouagadougou)</p>
+              <div style="background: #faf8f5; border: 1px solid #181513; padding: 20px; margin: 20px 0;">
+                <p style="font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #b45309; margin: 0 0 8px; font-weight: 700;">URL complète à copier dans votre barre de navigation</p>
+                <div style="background: #ffffff; border: 1px solid #d6d3d1; padding: 13px 14px; font-family: 'Courier New', monospace; font-size: 14px; font-weight: 700; color: #181513; word-break: break-all; user-select: all; -webkit-user-select: all;">${safeUrl}</div>
+                <p style="font-size: 12px; color: #57534e; margin: 8px 0 0; line-height: 1.5;">
+                  Sélectionnez l’adresse ci-dessus pour la copier facilement et la coller dans la barre d’adresse de votre navigateur (mobile ou ordinateur).
+                </p>
+
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top: 16px; border-top: 1px solid #e7e5e4; padding-top: 14px;">
+                  <tr>
+                    <td style="width: 50%; vertical-align: top; padding-right: 10px;">
+                      <p style="font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: #57534e; margin: 0 0 6px; font-weight: 600;">Portal slug (clé seule)</p>
+                      <div style="background: #ffffff; border: 1px solid #d6d3d1; padding: 8px 10px; font-family: 'Courier New', monospace; font-size: 14px; font-weight: 700; color: #b45309; word-break: break-all; user-select: all; -webkit-user-select: all;">${safeSlug}</div>
+                    </td>
+                    <td style="width: 50%; vertical-align: top; padding-left: 10px;">
+                      <p style="font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: #57534e; margin: 0 0 6px; font-weight: 600;">Chemin court</p>
+                      <div style="background: #ffffff; border: 1px solid #d6d3d1; padding: 8px 10px; font-family: 'Courier New', monospace; font-size: 13px; color: #181513; word-break: break-all; user-select: all; -webkit-user-select: all;">${safePath}</div>
+                    </td>
+                  </tr>
+                </table>
+
+                <p style="font-size: 12px; color: #57534e; margin: 14px 0 0;">Valide jusqu’au <strong>${expiryLabel}</strong> (heure de Ouagadougou)</p>
               </div>
 
               ${
                 siteBase
-                  ? `<p style="text-align: center; margin: 18px 0;"><a href="${safeUrl}" style="display: inline-block; background: #b45309; color: #ffffff; text-decoration: none; padding: 12px 24px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase;">Ouvrir le portail admin</a></p>`
+                  ? `<p style="text-align: center; margin: 18px 0;"><a href="${safeUrl}" style="display: inline-block; background: #b45309; color: #ffffff; text-decoration: none; padding: 13px 26px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; font-weight: 600;">Ouvrir le portail admin</a></p>`
                   : ''
               }
 

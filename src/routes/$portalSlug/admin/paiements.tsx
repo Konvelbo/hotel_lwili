@@ -332,7 +332,7 @@ function AdminPaiementsPage() {
               Paiements &amp; Factures DGI
             </span>
           </nav>
-          <h1 className="font-serif text-3xl font-normal tracking-[-0.015em] text-[#181513]">
+          <h1 className="font-serif text-2xl font-normal tracking-[-0.015em] text-[#181513] sm:text-3xl">
             Paiements, acomptes &amp; factures PDF
           </h1>
           <p className="mt-1.5 max-w-[68ch] text-sm leading-relaxed text-[#57534e]">
@@ -380,7 +380,7 @@ function AdminPaiementsPage() {
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* COLONNE GAUCHE : Formulaire d'encaissement caisse + 2 boutons au choix */}
-        <section className="space-y-5 border border-stone-200 bg-white p-6 xl:col-span-5">
+        <section className="space-y-5 border border-stone-200 bg-white p-4 sm:p-6 xl:col-span-5">
           <div className="border-b border-stone-200 pb-4">
             <h2 className="font-serif text-xl font-normal text-[#181513]">
               Confirmer un paiement à la caisse
@@ -638,7 +638,7 @@ function AdminPaiementsPage() {
               {/* LES 2 BOUTONS DE CONFIRMATION AU CHOIX */}
               <div className="space-y-2.5 border-t border-stone-200 pt-4">
                 <Button
-                  className="h-12 w-full"
+                  className="h-auto min-h-[48px] w-full whitespace-normal py-2.5 text-center leading-snug"
                   disabled={submittingMode !== null}
                   onClick={() => void handleConfirmPayment(true)}
                   type="button"
@@ -646,19 +646,19 @@ function AdminPaiementsPage() {
                 >
                   {submittingMode === 'send' ? (
                     <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      <Loader2 className="mr-2 h-4 w-4 shrink-0 animate-spin" />
                       <span>Génération PDF &amp; envoi...</span>
                     </>
                   ) : (
                     <>
-                      <Send className="mr-2 h-4 w-4" />
+                      <Send className="mr-2 h-4 w-4 shrink-0" />
                       <span>Confirmer &amp; envoyer la facture par mail</span>
                     </>
                   )}
                 </Button>
 
                 <Button
-                  className="h-11 w-full"
+                  className="h-auto min-h-[44px] w-full whitespace-normal py-2.5 text-center leading-snug"
                   disabled={submittingMode !== null}
                   onClick={() => void handleConfirmPayment(false)}
                   type="button"
@@ -666,12 +666,12 @@ function AdminPaiementsPage() {
                 >
                   {submittingMode === 'manual' ? (
                     <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      <Loader2 className="mr-2 h-4 w-4 shrink-0 animate-spin" />
                       <span>Génération de la facture PDF...</span>
                     </>
                   ) : (
                     <>
-                      <FileCheck2 className="mr-2 h-4 w-4" />
+                      <FileCheck2 className="mr-2 h-4 w-4 shrink-0" />
                       <span>Confirmer sans envoyer (envoi manuel)</span>
                     </>
                   )}
@@ -702,8 +702,120 @@ function AdminPaiementsPage() {
                 gauche pour générer la première facture normalisée PDF.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+              <>
+                {/* Cartes empilées sur mobile (< md) */}
+                <div className="divide-y divide-stone-200 md:hidden">
+                  {store.payments.map((p) => {
+                    const invNum = p.invoiceNumber || p.receiptNumber
+                    const isPdfReady = Boolean(p.invoicePdfUrl)
+                    const isSending =
+                      busyPaymentId === p.id ||
+                      p.invoiceEmailStatus === 'queued'
+                    const isSelectedRow = activeInvoiceId === p.id
+
+                    return (
+                      <article
+                        className={cn(
+                          'space-y-3 p-4 text-xs',
+                          isSelectedRow && 'bg-[#faf8f5]',
+                        )}
+                        key={p.id}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <strong className="block font-semibold tabular-nums text-[#181513]">
+                              {invNum}
+                            </strong>
+                            <span className="text-xs tabular-nums text-[#57534e]">
+                              {formatFrDateTime(p.paidAt)}
+                            </span>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <strong className="block text-sm font-bold tabular-nums text-[#047857]">
+                              {formatXof(p.amountXof)}
+                            </strong>
+                            {p.invoiceEmailStatus === 'sent' ? (
+                              <span className="mt-1 inline-flex items-center gap-1 border border-[#047857]/30 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-[#047857]">
+                                <CheckCircle2 className="h-3 w-3" />
+                                <span>Envoyée</span>
+                              </span>
+                            ) : p.invoiceEmailStatus === 'queued' ? (
+                              <span className="mt-1 inline-flex items-center gap-1 border border-amber-400/50 bg-amber-50 px-2 py-0.5 text-xs font-medium text-[#92400e]">
+                                <Clock className="h-3 w-3" />
+                                <span>Envoi…</span>
+                              </span>
+                            ) : p.invoiceEmailStatus === 'failed' ? (
+                              <span className="mt-1 inline-flex items-center gap-1 border border-rose-300 bg-rose-50 px-2 py-0.5 text-xs font-medium text-[#9f1239]">
+                                <AlertCircle className="h-3 w-3" />
+                                <span>Échec</span>
+                              </span>
+                            ) : (
+                              <span className="mt-1 inline-flex items-center gap-1 border border-stone-300 bg-[#faf8f5] px-2 py-0.5 text-xs font-medium text-[#57534e]">
+                                Non envoyée
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="border-t border-stone-100 pt-2">
+                          <p className="font-medium text-[#181513]">
+                            {p.bookingCode} · {p.guestName}
+                          </p>
+                          <p className="mt-0.5 break-all text-xs text-[#57534e]">
+                            {PAYMENT_METHOD_LABELS_FR[p.method]}
+                            {p.guestEmail ? ` · ${p.guestEmail}` : ''}
+                          </p>
+                          {p.invoiceStickerNumber && (
+                            <span className="mt-1.5 inline-flex items-center gap-1 border border-stone-300 bg-white px-1.5 py-0.5 font-mono text-xs text-[#181513]">
+                              <Tag className="h-3 w-3 text-[#b45309]" />
+                              {p.invoiceStickerNumber}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 pt-1">
+                          <button
+                            className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 border border-[#181513] bg-[#181513] px-2 text-xs font-medium uppercase tracking-[0.06em] text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
+                            disabled={!isPdfReady || downloadingId === p.id}
+                            onClick={() => void handleDownloadPdf(p)}
+                            type="button"
+                          >
+                            {downloadingId === p.id || !isPdfReady ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Download className="h-3.5 w-3.5" />
+                            )}
+                            <span>PDF</span>
+                          </button>
+                          <button
+                            className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 border border-[#b45309] bg-white px-2 text-xs font-medium uppercase tracking-[0.06em] text-[#b45309] transition-colors hover:bg-[#b45309] hover:text-white disabled:opacity-50"
+                            disabled={isSending}
+                            onClick={() => void handleManualSendEmail(p)}
+                            type="button"
+                          >
+                            <Mail className="h-3.5 w-3.5" />
+                            <span>
+                              {p.invoiceEmailStatus === 'sent'
+                                ? 'Renvoyer'
+                                : 'Envoyer'}
+                            </span>
+                          </button>
+                          <button
+                            className="inline-flex h-10 cursor-pointer items-center justify-center border border-stone-300 bg-white px-2 text-xs font-medium text-[#57534e] hover:border-[#181513] hover:text-[#181513]"
+                            onClick={() => openInvoicePanel(p)}
+                            type="button"
+                          >
+                            DGI
+                          </button>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+
+                {/* Tableau desktop (>= md) */}
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                   <thead className="border-b border-stone-200 bg-[#fbf9f6] text-[11px] font-medium uppercase tracking-[0.11em] text-[#57534e]">
                     <tr>
                       <th className="px-4 py-3.5">Facture</th>
@@ -836,13 +948,14 @@ function AdminPaiementsPage() {
                     })}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </>
             )}
           </div>
 
           {/* Panneau détaillé de la facture sélectionnée (aperçu, envoi email personnalisé, N° Sticker DGI) */}
           {activeInvoice && (
-            <div className="space-y-5 border border-[#181513] bg-white p-6">
+            <div className="space-y-5 border border-[#181513] bg-white p-4 sm:p-6">
               <div className="flex flex-col justify-between gap-4 border-b border-stone-200 pb-4 sm:flex-row sm:items-start">
                 <div>
                   <h3 className="font-serif text-2xl font-normal text-[#181513]">
@@ -1013,9 +1126,9 @@ function AdminPaiementsPage() {
                     />
                   </div>
                 </div>
-                <div className="flex items-center justify-between pt-1">
+                <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
                   <Button
-                    className="h-10"
+                    className="h-10 w-full sm:w-auto"
                     disabled={busyPaymentId === activeInvoice.id}
                     size="sm"
                     type="submit"
@@ -1024,7 +1137,7 @@ function AdminPaiementsPage() {
                     Enregistrer &amp; régénérer le PDF
                   </Button>
                   <button
-                    className="cursor-pointer text-xs text-[#57534e] underline hover:text-[#181513]"
+                    className="min-h-[36px] cursor-pointer text-xs text-[#57534e] underline hover:text-[#181513]"
                     onClick={() => setActiveInvoiceId(null)}
                     type="button"
                   >

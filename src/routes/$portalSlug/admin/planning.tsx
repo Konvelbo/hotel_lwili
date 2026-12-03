@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { addDaysIso, getTodayInOuagadougou } from '@/lib/booking/dates'
 import { useAdminStore } from '@/lib/admin/admin-store'
@@ -13,6 +13,7 @@ export const Route = createFileRoute('/$portalSlug/admin/planning')({
 })
 
 function AdminPlanningPage() {
+  const { portalSlug } = Route.useParams()
   const store = useAdminStore()
   const todayIso = getTodayInOuagadougou()
 
@@ -33,10 +34,21 @@ function AdminPlanningPage() {
   return (
     <div className="space-y-5">
       <div>
-        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#b45309]">
-          Planning d’occupation · CSS Grid
-        </span>
-        <h1 className="mt-1 font-serif text-3xl font-normal text-[#181513]">
+        <nav
+          aria-label="Fil d'Ariane"
+          className="mb-1.5 flex items-center gap-2 text-xs text-[#57534e]"
+        >
+          <Link
+            className="transition-colors hover:text-[#181513]"
+            params={{ portalSlug }}
+            to="/$portalSlug/admin"
+          >
+            Administration
+          </Link>
+          <span aria-hidden="true">/</span>
+          <span className="font-medium text-[#181513]">Planning</span>
+        </nav>
+        <h1 className="font-serif text-2xl font-normal text-[#181513] sm:text-3xl">
           Planning Chambres × {daysCount} jours
         </h1>
       </div>

@@ -54,8 +54,8 @@ export function PlanningGrid({
   })
 
   const endDateIso = addDaysIso(startDateIso, daysCount)
-  const colWidthPx = daysCount === 14 ? 64 : 44
-  const gridTemplateColumns = `165px repeat(${daysCount}, minmax(${colWidthPx}px, 1fr))`
+  const colWidthPx = daysCount === 14 ? 56 : 44
+  const gridTemplateColumns = `clamp(108px, 32vw, 165px) repeat(${daysCount}, minmax(${colWidthPx}px, 1fr))`
 
   function computeSpan(startIso: string, endIso: string): {
     startIdx: number
@@ -75,8 +75,12 @@ export function PlanningGrid({
   }
 
   return (
-    <div className="overflow-x-auto border border-stone-200 bg-white font-sans">
-      <div className="min-w-max">
+    <div className="border border-stone-200 bg-white font-sans">
+      <div className="border-b border-stone-200 bg-[#fbf9f6] px-3.5 py-2 text-xs text-[#57534e] lg:hidden">
+        Glissez horizontalement sur la grille pour parcourir les {daysCount} jours.
+      </div>
+      <div className="overflow-x-auto">
+        <div className="min-w-max">
         {/* En-tête des jours */}
         <div
           className="grid border-b border-stone-300 bg-[#141210] text-white"
@@ -224,6 +228,7 @@ export function PlanningGrid({
             </div>
           )
         })}
+        </div>
       </div>
     </div>
   )

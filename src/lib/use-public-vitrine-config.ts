@@ -46,7 +46,7 @@ const DEFAULT_HOTEL_INFO: PublicVitrineHotelInfo = {
  * avec repli instantané SSR/offline sur `LWILI_HOTEL_CONFIG` et `DEFAULT_VITRINE_CTA_CONFIG`.
  */
 export function usePublicVitrineConfig(): PublicVitrineConfig {
-  const convexUrl = ((import.meta as any).env?.VITE_CONVEX_URL as string) || ''
+  const convexUrl = import.meta.env.VITE_CONVEX_URL || ''
   const hasLiveConvex =
     convexUrl.startsWith('https://') &&
     !convexUrl.includes('placeholder') &&

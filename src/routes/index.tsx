@@ -18,6 +18,7 @@ import {
 import { Hero04 } from '../components/ui/hero-04'
 import { Gallery4 } from '../components/ui/gallery4'
 import { ClientReviewsSection } from '../components/sections/ClientReviewsSection'
+import { DapoyaHeritageSection } from '../components/sections/DapoyaHeritageSection'
 import { PhotoGallery } from '../components/ui/gallery'
 import { ArrowUpRight } from 'lucide-react'
 import { Footer } from '#/components/sections/footer'
@@ -308,74 +309,13 @@ function HomePage() {
         </div>
       </section>
 
-      <section
-        id="architecture-bioclimatique"
-        className="relative z-20 w-full bg-white text-[#181513] py-24 sm:py-32 px-6 sm:px-12 border-t border-stone-200 scroll-mt-20"
-      >
-        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-          <div className="lg:col-span-6 space-y-6">
-            <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#181513]">
-              Patrimoine &amp; Confort à Dapoya
-            </h2>
-            <p className="text-stone-700 text-base sm:text-lg leading-relaxed font-normal max-w-[60ch]">
-              Érigée au cœur du quartier historique de Dapoya à Ouagadougou, la
-              Résidence Hôtel Lwili réinvente l’art de vivre sahélien. Loin des
-              standards hôteliers en béton, notre sanctuaire associe
-              l’architecture bioclimatique des concessions voltaïques, la
-              fraîcheur naturelle des toitures de chaume coniques et la noblesse
-              de l’artisanat burkinabé.
-            </p>
-            {cta.homeArchitecture.enabled && (
-              <div className="pt-2">
-                <VitrineCtaLink
-                  href={cta.homeArchitecture.href}
-                  whatsappPhone={hotel.whatsappPhone}
-                  whatsappMessage={cta.floatingWhatsApp.message}
-                  className="group inline-flex items-center gap-2 px-6 py-3.5 bg-[#181513] text-white hover:bg-[#b45309] transition-colors font-medium text-xs font-sans uppercase tracking-[0.12em] rounded-none shadow-sm"
-                >
-                  <span>{cta.homeArchitecture.label}</span>
-                  <ArrowUpRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                </VitrineCtaLink>
-              </div>
-            )}
-          </div>
-
-          <div className="lg:col-span-6 grid grid-cols-2 gap-8 border-l border-stone-200 pl-0 lg:pl-12">
-            <div>
-              <span className="block text-4xl sm:text-5xl font-sans font-semibold tabular-nums text-[#181513] tracking-[-0.02em]">
-                100%
-              </span>
-              <span className="text-xs font-sans uppercase tracking-[0.1em] text-stone-600 mt-2 block font-medium">
-                Terre cuite &amp; Matériaux Nobles
-              </span>
-            </div>
-            <div>
-              <span className="block text-4xl sm:text-5xl font-sans font-semibold tabular-nums text-[#181513] tracking-[-0.02em]">
-                24/7
-              </span>
-              <span className="text-xs font-sans uppercase tracking-[0.1em] text-stone-600 mt-2 block font-medium">
-                Sérénité &amp; Gardiennage
-              </span>
-            </div>
-            <div>
-              <span className="block text-4xl sm:text-5xl font-sans font-semibold tabular-nums text-[#181513] tracking-[-0.02em]">
-                ~10 min
-              </span>
-              <span className="text-xs font-sans uppercase tracking-[0.1em] text-stone-600 mt-2 block font-medium">
-                Aéroport International OUA
-              </span>
-            </div>
-            <div>
-              <span className="block text-4xl sm:text-5xl font-sans font-semibold tabular-nums text-[#181513] tracking-[-0.02em]">
-                7.8 / 10
-              </span>
-              <span className="text-xs font-sans uppercase tracking-[0.1em] text-stone-600 mt-2 block font-medium">
-                Note Moyenne Voyageurs
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
+      <DapoyaHeritageSection
+        ctaEnabled={cta.homeArchitecture.enabled}
+        ctaHref={cta.homeArchitecture.href}
+        ctaLabel={cta.homeArchitecture.label}
+        whatsappMessage={cta.floatingWhatsApp.message}
+        whatsappPhone={hotel.whatsappPhone}
+      />
 
       {/* 3. SECTION IMMERSION ZOOM PARALLAX CINÉMATIQUE */}
       <section

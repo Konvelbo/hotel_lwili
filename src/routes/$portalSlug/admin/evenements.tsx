@@ -722,7 +722,7 @@ function AdminEventsPage() {
               </div>
 
               {/* Dates */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label
                     className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"
@@ -763,7 +763,7 @@ function AdminEventsPage() {
                 <span className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]">
                   Type d’ajustement
                 </span>
-                <div className="grid grid-cols-3 border border-stone-300">
+                <div className="grid grid-cols-1 divide-y divide-stone-300 border border-stone-300 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                   {(
                     [
                       ['discount_percent', 'Réduction %'],
@@ -773,7 +773,7 @@ function AdminEventsPage() {
                   ).map(([kind, label]) => (
                     <button
                       className={cn(
-                        'h-10 cursor-pointer text-xs font-medium transition-colors',
+                        'h-10 cursor-pointer px-2 text-xs font-medium transition-colors',
                         adjustmentKind === kind
                           ? 'bg-[#181513] text-white'
                           : 'bg-[#faf8f5] text-[#57534e] hover:bg-stone-100 hover:text-[#181513]',
@@ -789,7 +789,7 @@ function AdminEventsPage() {
               </div>
 
               {/* Valeur + Aperçu prix */}
-              <div className="grid grid-cols-2 gap-3 items-end">
+              <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
                 <div>
                   <label
                     className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#57534e]"

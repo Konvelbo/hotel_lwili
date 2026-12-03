@@ -37,8 +37,14 @@ describe('WhatsApp & scénario complet du tunnel Hôtel Lwili', () => {
   })
 
   it('filtre correctement les chambres disponibles du catalogue Lwili et calcule le devis avec options', () => {
-    const locks = buildInitialDemoLocks('2026-11-25')
-    // Sur 2026-11-25 → 2026-11-27, B01 est occupé (-1..+2), donc B02 et B03 doivent être libres
+    // Aucune chambre pré-verrouillée factice en production
+    expect(buildInitialDemoLocks('2026-11-25')).toEqual([])
+
+    const locks = [
+      { roomId: 'room-b01', nightDate: '2026-11-25', isActive: true },
+      { roomId: 'room-b01', nightDate: '2026-11-26', isActive: true },
+    ]
+    // Sur 2026-11-25 → 2026-11-27, B01 est occupé, donc B02 et B03 doivent être libres
     const freeBungalows = filterAvailableRooms(
       LWILI_PHYSICAL_ROOMS,
       locks,

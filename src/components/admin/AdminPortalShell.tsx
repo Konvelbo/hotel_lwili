@@ -4,6 +4,8 @@ import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { UserButton } from '@clerk/tanstack-react-start'
 import { useQuery } from 'convex/react'
 import {
+  ArrowUpRight,
+  BarChart3,
   BedDouble,
   CalendarDays,
   ClipboardList,
@@ -12,12 +14,14 @@ import {
   ExternalLink,
   Grid2X2,
   LayoutDashboard,
+  Menu,
   MessageSquare,
   Settings,
   Shield,
   ShieldCheck,
   Tag,
   Users,
+  X,
 } from 'lucide-react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -97,9 +101,30 @@ export function AdminPortalShell({
 
   const seenEventIdsRef = useRef<Set<string> | null>(null)
   const [soundMuted, setSoundMuted] = useState<boolean>(() => isAdminSoundMuted())
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [lastReadAt, setLastReadAt] = useState<number>(() =>
     readStoredLastReadAt(hotelId),
   )
+
+  // Ferme automatiquement le menu mobile à chaque changement de page
+  useEffect(() => {
+    setMobileMenuOpen(false)
+  }, [pathname])
+
+  // Verrouille le défilement arrière et gère Échap lorsque la page menu mobile est ouverte
+  useEffect(() => {
+    if (!mobileMenuOpen || typeof window === 'undefined') return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [mobileMenuOpen])
 
   useEffect(() => {
     if (!hotelId) return
@@ -233,6 +258,7 @@ export function AdminPortalShell({
   const navItems = [
     {
       label: 'Tableau',
+      description: 'Arrivées, départs, présents & état du parc',
       to: '/$portalSlug/admin' as const,
       icon: LayoutDashboard,
       isActive: pathname === base || pathname === `${base}/`,
@@ -240,6 +266,7 @@ export function AdminPortalShell({
     },
     {
       label: 'Planning',
+      description: 'Grille multi-chambres sur 14 ou 30 jours',
       to: '/$portalSlug/admin/planning' as const,
       icon: Grid2X2,
       isActive: pathname.startsWith(`${base}/planning`),
@@ -247,6 +274,7 @@ export function AdminPortalShell({
     },
     {
       label: 'Calendrier',
+      description: 'Vue mensuelle complète des séjours et blocages',
       to: '/$portalSlug/admin/calendrier' as const,
       icon: CalendarDays,
       isActive: pathname.startsWith(`${base}/calendrier`),
@@ -254,6 +282,7 @@ export function AdminPortalShell({
     },
     {
       label: 'Réservations',
+      description: 'Dossiers clients, confirmations et statuts',
       to: '/$portalSlug/admin/reservations' as const,
       icon: ClipboardList,
       isActive: pathname.startsWith(`${base}/reservations`),
@@ -261,6 +290,7 @@ export function AdminPortalShell({
     },
     {
       label: 'Chambres',
+      description: 'Catalogue, tarifs, photos et ménage',
       to: '/$portalSlug/admin/chambres' as const,
       icon: BedDouble,
       isActive: pathname.startsWith(`${base}/chambres`),
@@ -268,6 +298,7 @@ export function AdminPortalShell({
     },
     {
       label: 'Événements',
+      description: 'Promotions, codes promo et offres spéciales',
       to: '/$portalSlug/admin/evenements' as const,
       icon: Tag,
       isActive: pathname.startsWith(`${base}/evenements`),
@@ -275,6 +306,7 @@ export function AdminPortalShell({
     },
     {
       label: 'Clients',
+      description: 'Fiches clients et historique des séjours',
       to: '/$portalSlug/admin/clients' as const,
       icon: Users,
       isActive: pathname.startsWith(`${base}/clients`),
@@ -283,6 +315,7 @@ export function AdminPortalShell({
     },
     {
       label: 'Messages',
+      description: 'Messages envoyés depuis le site vitrine',
       to: '/$portalSlug/admin/messages' as const,
       icon: MessageSquare,
       isActive: pathname.startsWith(`${base}/messages`),
@@ -291,6 +324,7 @@ export function AdminPortalShell({
     },
     {
       label: 'Paiements',
+      description: 'Encaissements, reçus et factures DGI',
       to: '/$portalSlug/admin/paiements' as const,
       icon: CreditCard,
       isActive: pathname.startsWith(`${base}/paiements`),
@@ -298,7 +332,16 @@ export function AdminPortalShell({
       badgeCount: 0,
     },
     {
+      label: 'Finances',
+      description: 'Revenus, prévisions 14 jours et rentabilité',
+      to: '/$portalSlug/admin/finances' as const,
+      icon: BarChart3,
+      isActive: pathname.startsWith(`${base}/finances`),
+      managerOnly: true,
+    },
+    {
       label: 'Équipe',
+      description: 'Accès personnel, sécurité et exports CSV / PDF',
       to: '/$portalSlug/admin/equipe' as const,
       icon: ShieldCheck,
       isActive: pathname.startsWith(`${base}/equipe`),
@@ -306,12 +349,17 @@ export function AdminPortalShell({
     },
     {
       label: 'Paramètres',
+      description: 'Coordonnées hôtel, fiscalité et boutons vitrine',
       to: '/$portalSlug/admin/parametres' as const,
       icon: Settings,
       isActive: pathname.startsWith(`${base}/parametres`),
       managerOnly: true,
     },
   ].filter((item) => !item.managerOnly || isManagerOrSuper)
+
+  const operationalNavItems = navItems.filter((item) => !item.managerOnly)
+  const directionNavItems = navItems.filter((item) => item.managerOnly)
+  const activeNavItem = navItems.find((item) => item.isActive) ?? navItems[0]
 
   const roleBadgeLabel =
     store.currentUserRole === 'receptionist'
@@ -321,26 +369,29 @@ export function AdminPortalShell({
         : 'Direction'
 
   return (
-    <div className="min-h-screen bg-[#faf8f5] font-sans text-[#181513]">
+    <div className="min-h-screen overflow-x-clip bg-[#faf8f5] font-sans text-[#181513]">
       <header className="sticky top-0 z-40 border-b border-stone-800 bg-[#141210] text-white">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-none border border-[#fcd34d]/35 bg-[#fcd34d]/10 text-[#fcd34d]">
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-3.5 py-3 sm:gap-4 sm:px-6 sm:py-3.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-none border border-[#fcd34d]/35 bg-[#fcd34d]/10 text-[#fcd34d] sm:h-10 sm:w-10">
               <Shield className="h-4 w-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <span className="font-serif text-base leading-none text-white sm:text-lg">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="truncate font-serif text-sm leading-none text-white sm:text-lg">
                   {hotelName}
                 </span>
-                <span className="border border-[#fcd34d]/35 bg-[#fcd34d]/10 px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[#fcd34d]">
+                <span className="hidden shrink-0 border border-[#fcd34d]/35 bg-[#fcd34d]/10 px-2 py-0.5 text-xs font-medium uppercase tracking-[0.1em] text-[#fcd34d] sm:inline-block">
                   {roleBadgeLabel}
                 </span>
               </div>
-              <p className="mt-1 flex items-center gap-2.5 text-[11px] text-stone-300">
-                <span>Portail privé · Adresse renouvelée tous les 7 jours</span>
+              <p className="mt-1 flex items-center gap-2 text-xs text-stone-300">
+                <span className="sm:hidden">{roleBadgeLabel}</span>
+                <span className="hidden sm:inline">
+                  Portail privé · Adresse renouvelée tous les 7 jours
+                </span>
                 {isConvexConnected && (
-                  <span className="inline-flex items-center gap-1.5 text-emerald-400">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-emerald-400">
                     <span className="h-1.5 w-1.5 bg-emerald-400" />
                     <span>Synchronisé</span>
                   </span>
@@ -349,7 +400,7 @@ export function AdminPortalShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <AdminNotificationsMenu
               events={recentEvents}
               lastReadAt={lastReadAt}
@@ -362,18 +413,67 @@ export function AdminPortalShell({
               soundMuted={soundMuted}
             />
             <Link
-              className="hidden h-9 items-center gap-1.5 border border-white/20 px-3.5 text-[11px] font-medium uppercase tracking-[0.1em] text-stone-200 transition-colors hover:border-white/50 hover:text-white sm:inline-flex"
+              className="hidden h-9 items-center gap-1.5 border border-white/20 px-3.5 text-xs font-medium uppercase tracking-[0.1em] text-stone-200 transition-colors hover:border-white/50 hover:text-white lg:inline-flex"
               to="/"
             >
               <span>Site public</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </Link>
             <UserButton />
+            {/* Bouton sandwich mobile (< lg) ouvrant la page de navigation plein écran */}
+            <button
+              aria-controls="admin-mobile-nav-page"
+              aria-expanded={mobileMenuOpen}
+              aria-label={
+                mobileMenuOpen
+                  ? 'Fermer le menu de navigation'
+                  : 'Ouvrir le menu de navigation'
+              }
+              className="relative inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-none border border-white/25 bg-white/5 text-white transition-colors hover:border-[#fcd34d] hover:text-[#fcd34d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fcd34d] lg:hidden"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              type="button"
+            >
+              {mobileMenuOpen ? (
+                <X className="h-5 w-5" />
+              ) : (
+                <Menu className="h-5 w-5" />
+              )}
+              {!mobileMenuOpen && unreadMessagesCount > 0 && (
+                <span
+                  aria-label={`${unreadMessagesCount} messages non lus`}
+                  className="absolute -top-1 -right-1 flex min-w-[20px] items-center justify-center bg-[#b45309] px-1 py-0.5 text-xs font-bold leading-none tabular-nums text-white"
+                >
+                  {unreadMessagesCount > 9 ? '9+' : unreadMessagesCount}
+                </span>
+              )}
+            </button>
           </div>
         </div>
 
-        {/* Barre d'onglets scrollable 1 clic mobile & desktop (cibles 44px) */}
-        <div className="border-t border-white/10 bg-[#1a1715]">
+        {/* Bandeau compact mobile (< lg) indiquant la section active + accès rapide au menu */}
+        <div className="border-t border-white/10 bg-[#1a1715] lg:hidden">
+          <div className="mx-auto flex max-w-[1600px] items-center justify-between px-4 py-2.5">
+            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.1em] text-[#fcd34d]">
+              {activeNavItem && (
+                <>
+                  <activeNavItem.icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{activeNavItem.label}</span>
+                </>
+              )}
+            </div>
+            <button
+              className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium uppercase tracking-[0.1em] text-stone-200 hover:text-white"
+              onClick={() => setMobileMenuOpen(true)}
+              type="button"
+            >
+              <span>Toutes les sections</span>
+              <Menu className="h-3.5 w-3.5 text-[#fcd34d]" />
+            </button>
+          </div>
+        </div>
+
+        {/* Barre d'onglets desktop (lg et plus) */}
+        <div className="hidden border-t border-white/10 bg-[#1a1715] lg:block">
           <nav
             aria-label="Navigation administration"
             className="mx-auto flex max-w-[1600px] items-center gap-1 overflow-x-auto px-4 sm:px-6"
@@ -387,7 +487,7 @@ export function AdminPortalShell({
               return (
                 <Link
                   className={cn(
-                    'relative inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-none px-3.5 text-[11px] font-medium uppercase tracking-[0.1em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#fcd34d]',
+                    'relative inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-none px-3.5 text-xs font-medium uppercase tracking-[0.08em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#fcd34d]',
                     item.isActive
                       ? 'bg-white/10 text-[#fcd34d]'
                       : 'text-stone-300 hover:bg-white/5 hover:text-white',
@@ -413,9 +513,191 @@ export function AdminPortalShell({
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1600px] px-4 py-7 sm:px-6 sm:py-9">
+      {/* Page de navigation plein écran mobile (< lg), montée uniquement à l'ouverture */}
+      {mobileMenuOpen && (
+        <div
+          aria-label="Menu de navigation administration"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex flex-col bg-[#141210] text-white lg:hidden"
+          id="admin-mobile-nav-page"
+          role="dialog"
+        >
+          {/* En-tête de la page menu mobile */}
+          <div className="flex shrink-0 items-center justify-between gap-4 border-b border-white/15 px-4 py-4 sm:px-6">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#fcd34d]/35 bg-[#fcd34d]/10 text-[#fcd34d]">
+                <Shield className="h-4 w-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-serif text-lg leading-none text-white">
+                    {hotelName}
+                  </span>
+                  <span className="border border-[#fcd34d]/35 bg-[#fcd34d]/10 px-2 py-0.5 text-xs font-medium uppercase tracking-[0.1em] text-[#fcd34d]">
+                    {roleBadgeLabel}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-stone-300">
+                  Navigation du portail d’administration
+                </p>
+              </div>
+            </div>
+
+            <button
+              aria-label="Fermer le menu"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center border border-white/25 bg-white/5 text-white transition-colors hover:border-[#fcd34d] hover:text-[#fcd34d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fcd34d]"
+              onClick={() => setMobileMenuOpen(false)}
+              type="button"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          {/* Liste complète des liens (Exploitation + Direction si Gérant) */}
+          <nav
+            aria-label="Sections administration"
+            className="flex-1 overflow-y-auto px-4 py-6 sm:px-6"
+          >
+            <div className="space-y-6">
+              <div>
+                <p className="mb-2.5 text-xs font-medium uppercase tracking-[0.14em] text-stone-400">
+                  Exploitation &amp; Réception
+                </p>
+                <div className="divide-y divide-white/10 border border-white/15 bg-[#1a1715]">
+                  {operationalNavItems.map((item) => {
+                    const Icon = item.icon
+                    const badge =
+                      'badgeCount' in item &&
+                      typeof item.badgeCount === 'number'
+                        ? item.badgeCount
+                        : 0
+                    return (
+                      <Link
+                        className={cn(
+                          'flex min-h-[60px] items-center justify-between gap-3 px-4 py-3 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#fcd34d]',
+                          item.isActive
+                            ? 'bg-white/10 text-[#fcd34d]'
+                            : 'text-white hover:bg-white/5',
+                        )}
+                        key={item.to}
+                        onClick={() => setMobileMenuOpen(false)}
+                        params={{ portalSlug }}
+                        to={item.to}
+                      >
+                        <div className="flex min-w-0 items-center gap-3.5">
+                          <span
+                            className={cn(
+                              'flex h-10 w-10 shrink-0 items-center justify-center border',
+                              item.isActive
+                                ? 'border-[#b45309] bg-[#b45309] text-white'
+                                : 'border-white/15 bg-white/5 text-[#fcd34d]',
+                            )}
+                          >
+                            <Icon className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-serif text-base font-normal text-white">
+                                {item.label}
+                              </span>
+                              {badge > 0 && (
+                                <span className="inline-flex min-w-[22px] items-center justify-center bg-[#b45309] px-1.5 py-0.5 text-xs font-semibold leading-none tabular-nums text-white">
+                                  {badge > 99 ? '99+' : badge}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-0.5 truncate text-xs text-stone-300">
+                              {item.description}
+                            </p>
+                          </div>
+                        </div>
+                        <ArrowUpRight
+                          className={cn(
+                            'h-4 w-4 shrink-0',
+                            item.isActive ? 'text-[#fcd34d]' : 'text-stone-400',
+                          )}
+                        />
+                      </Link>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {directionNavItems.length > 0 && (
+                <div>
+                  <p className="mb-2.5 text-xs font-medium uppercase tracking-[0.14em] text-[#fcd34d]">
+                    Direction — Gérant / Propriétaire
+                  </p>
+                  <div className="divide-y divide-white/10 border border-[#fcd34d]/25 bg-[#1a1715]">
+                    {directionNavItems.map((item) => {
+                      const Icon = item.icon
+                      return (
+                        <Link
+                          className={cn(
+                            'flex min-h-[60px] items-center justify-between gap-3 px-4 py-3 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#fcd34d]',
+                            item.isActive
+                              ? 'bg-white/10 text-[#fcd34d]'
+                              : 'text-white hover:bg-white/5',
+                          )}
+                          key={item.to}
+                          onClick={() => setMobileMenuOpen(false)}
+                          params={{ portalSlug }}
+                          to={item.to}
+                        >
+                          <div className="flex min-w-0 items-center gap-3.5">
+                            <span
+                              className={cn(
+                                'flex h-10 w-10 shrink-0 items-center justify-center border',
+                                item.isActive
+                                  ? 'border-[#b45309] bg-[#b45309] text-white'
+                                  : 'border-[#fcd34d]/30 bg-[#fcd34d]/10 text-[#fcd34d]',
+                              )}
+                            >
+                              <Icon className="h-4 w-4" />
+                            </span>
+                            <div className="min-w-0">
+                              <span className="font-serif text-base font-normal text-white">
+                                {item.label}
+                              </span>
+                              <p className="mt-0.5 truncate text-xs text-stone-300">
+                                {item.description}
+                              </p>
+                            </div>
+                          </div>
+                          <ArrowUpRight
+                            className={cn(
+                              'h-4 w-4 shrink-0',
+                              item.isActive
+                                ? 'text-[#fcd34d]'
+                                : 'text-stone-400',
+                            )}
+                          />
+                        </Link>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </nav>
+
+          {/* Pied de la page menu mobile */}
+          <div className="shrink-0 border-t border-white/15 bg-[#0c0a09] px-4 py-4 sm:px-6">
+            <Link
+              className="flex h-11 w-full items-center justify-center gap-2 border border-white/25 bg-white/5 text-xs font-medium uppercase tracking-[0.12em] text-white transition-colors hover:border-[#fcd34d] hover:text-[#fcd34d]"
+              onClick={() => setMobileMenuOpen(false)}
+              to="/"
+            >
+              <span>Voir le site public</span>
+              <ExternalLink className="h-4 w-4" />
+            </Link>
+          </div>
+        </div>
+      )}
+
+      <main className="mx-auto max-w-[1600px] px-3.5 py-5 sm:px-6 sm:py-9">
         {isGracePeriodSlug && graceEndsAt && (
-          <div className="mb-6 flex flex-col justify-between gap-3 border border-amber-500/50 bg-amber-50 px-5 py-3.5 text-xs text-amber-950 sm:flex-row sm:items-center">
+          <div className="mb-6 flex flex-col justify-between gap-3 border border-amber-500/50 bg-amber-50 px-4 py-3.5 text-xs text-amber-950 sm:flex-row sm:items-center sm:px-5">
             <div className="flex items-start gap-2.5">
               <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" />
               <span>
@@ -435,7 +717,7 @@ export function AdminPortalShell({
             {isManagerOrSuper &&
               (activePortalSlug || store.adminPortalSlug) && (
                 <Link
-                  className="inline-flex h-9 shrink-0 items-center border border-[#181513] bg-[#181513] px-3.5 text-[11px] font-medium uppercase tracking-[0.1em] text-white hover:bg-stone-800"
+                  className="inline-flex h-10 shrink-0 items-center justify-center border border-[#181513] bg-[#181513] px-3.5 text-xs font-medium uppercase tracking-[0.1em] text-white hover:bg-stone-800"
                   params={{
                     portalSlug: activePortalSlug || store.adminPortalSlug,
                   }}

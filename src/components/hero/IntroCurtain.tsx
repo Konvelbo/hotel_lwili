@@ -5,8 +5,10 @@ interface IntroCurtainProps {
   onFinished: () => void
 }
 
-const TARGET_SCROLL_DELTA = 260 // Distance de scroll naturel pour ouvrir complètement les battants
-const AUTO_FINISH_THRESHOLD = 0.65 // Au-delà de 65% d'ouverture, achèvement fluide automatique
+const TARGET_SCROLL_DELTA = 260 // Distance de scroll molette pour ouvrir complètement les battants
+const TOUCH_TARGET_SCROLL_DELTA = 140 // Distance tactile naturelle sur smartphone
+const AUTO_FINISH_THRESHOLD = 0.65 // Au-delà de 65% (molette), achèvement fluide automatique
+const TOUCH_AUTO_FINISH_THRESHOLD = 0.35 // Au-delà de 35% (tactile), achèvement fluide automatique
 
 /**
  * Contenu visuel identique partagé entre les deux battants (gauche et droit).
@@ -67,6 +69,8 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
   const animatingRef = useRef(false)
   const isFinishedRef = useRef(false)
   const touchStartY = useRef(0)
+  const touchGestureStartY = useRef(0)
+  const isTouchGestureRef = useRef(false)
   const rafId = useRef<number | null>(null)
 
   // Mise à jour cinématique directe sur le GPU Compositor (zéro layout thrashing)
@@ -106,11 +110,14 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
 
     applyStyles(1)
 
-    // Déverrouiller et synchroniser le défilement fluide Lenis
+    // Déverrouiller et synchroniser le défilement fluide Lenis + tactile mobile
     document.documentElement.style.overflow = ""
     document.documentElement.style.height = ""
+    document.documentElement.style.overscrollBehavior = ""
     document.body.style.overflow = ""
     document.body.style.height = ""
+    document.body.style.overscrollBehavior = ""
+    document.documentElement.classList.remove("lenis-stopped")
     window.scrollTo(0, 0)
 
     const win = window as unknown as {
@@ -140,9 +147,12 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       rafId.current = null
     }
 
+    const targetDelta = isTouchGestureRef.current
+      ? TOUCH_TARGET_SCROLL_DELTA
+      : TARGET_SCROLL_DELTA
     const startProgress = Math.min(
       1,
-      Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA)
+      Math.max(0, accumulatedDelta.current / targetDelta)
     )
     const startTime = performance.now()
     const duration = 240 // Animation vive et légère
@@ -189,6 +199,7 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
 
     // Mettre en pause Lenis tant que le rideau est actif
     const resetAndPauseScroll = () => {
+      if (isFinishedRef.current) return
       window.scrollTo(0, 0)
       document.documentElement.scrollTop = 0
       document.body.scrollTop = 0
@@ -210,9 +221,13 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
 
     const origHtmlOverflow = document.documentElement.style.overflow
     const origBodyOverflow = document.body.style.overflow
+    const origHtmlOverscroll = document.documentElement.style.overscrollBehavior
+    const origBodyOverscroll = document.body.style.overscrollBehavior
 
     document.documentElement.style.overflow = "hidden"
     document.body.style.overflow = "hidden"
+    document.documentElement.style.overscrollBehavior = "none"
+    document.body.style.overscrollBehavior = "none"
     resetAndPauseScroll()
 
     const timer1 = setTimeout(resetAndPauseScroll, 60)
@@ -252,30 +267,71 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
     }
 
     const handleTouchStart = (e: TouchEvent) => {
-      touchStartY.current = e.touches[0].clientY
+      if (animatingRef.current || isFinishedRef.current) return
+      if (e.touches.length === 0) return
+      const y = e.touches[0].clientY
+      touchStartY.current = y
+      touchGestureStartY.current = y
+      isTouchGestureRef.current = true
     }
 
     const handleTouchMove = (e: TouchEvent) => {
       if (animatingRef.current || isFinishedRef.current) return
-      e.preventDefault()
+      if (e.touches.length === 0) return
+      if (e.cancelable) {
+        e.preventDefault()
+      }
       e.stopPropagation()
 
       const currentY = e.touches[0].clientY
+      if (!isTouchGestureRef.current) {
+        touchStartY.current = currentY
+        touchGestureStartY.current = currentY
+        isTouchGestureRef.current = true
+        return
+      }
+
       const diff = touchStartY.current - currentY
+      const totalSwipeUp = touchGestureStartY.current - currentY
       touchStartY.current = currentY
 
-      accumulatedDelta.current += diff * 1.5
-      if (accumulatedDelta.current < 0) accumulatedDelta.current = 0
+      // Sensibilité tactile fluide adaptée aux écrans mobiles 60Hz & 120Hz
+      accumulatedDelta.current = Math.max(0, accumulatedDelta.current + diff * 2.2)
 
       const progress = Math.min(
         1,
-        Math.max(0, accumulatedDelta.current / TARGET_SCROLL_DELTA)
+        Math.max(0, accumulatedDelta.current / TOUCH_TARGET_SCROLL_DELTA)
       )
       applyStyles(progress)
 
-      if (progress >= AUTO_FINISH_THRESHOLD || diff > 45) {
+      if (
+        progress >= TOUCH_AUTO_FINISH_THRESHOLD ||
+        totalSwipeUp >= 52 ||
+        diff >= 22
+      ) {
         triggerSmoothOpen()
         return
+      }
+    }
+
+    const handleTouchEnd = () => {
+      if (animatingRef.current || isFinishedRef.current) return
+      if (!isTouchGestureRef.current) return
+
+      const totalSwipeUp = touchGestureStartY.current - touchStartY.current
+      const progress = accumulatedDelta.current / TOUCH_TARGET_SCROLL_DELTA
+
+      // Un simple glissement du pouce vers le haut (>= 22px) suffit à ouvrir le rideau
+      if (totalSwipeUp >= 22 || progress >= 0.16) {
+        triggerSmoothOpen()
+        return
+      }
+
+      // Micro-mouvement involontaire : refermer proprement sans rester bloqué à mi-chemin
+      isTouchGestureRef.current = false
+      if (accumulatedDelta.current > 0) {
+        accumulatedDelta.current = 0
+        applyStyles(0)
       }
     }
 
@@ -296,9 +352,13 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       }
     }
 
+    const containerEl = containerRef.current
     window.addEventListener("wheel", handleWheel, { passive: false })
     window.addEventListener("touchstart", handleTouchStart, { passive: true })
     window.addEventListener("touchmove", handleTouchMove, { passive: false })
+    window.addEventListener("touchend", handleTouchEnd, { passive: true })
+    window.addEventListener("touchcancel", handleTouchEnd, { passive: true })
+    containerEl?.addEventListener("touchmove", handleTouchMove, { passive: false })
     window.addEventListener("keydown", handleKeyDown)
 
     return () => {
@@ -307,17 +367,30 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       }
       clearTimeout(timer1)
       clearTimeout(timer2)
-      document.documentElement.style.overflow = origHtmlOverflow
-      document.body.style.overflow = origBodyOverflow
-      const win = window as unknown as { __lenis?: { start: () => void } }
+      document.documentElement.style.overflow = isFinishedRef.current ? "" : origHtmlOverflow
+      document.body.style.overflow = isFinishedRef.current ? "" : origBodyOverflow
+      document.documentElement.style.overscrollBehavior = isFinishedRef.current
+        ? ""
+        : origHtmlOverscroll
+      document.body.style.overscrollBehavior = isFinishedRef.current
+        ? ""
+        : origBodyOverscroll
+      document.documentElement.classList.remove("lenis-stopped")
+      const win = window as unknown as {
+        __lenis?: { start: () => void; resize?: () => void }
+      }
       if (win.__lenis) {
         win.__lenis.start()
+        win.__lenis.resize?.()
       }
       window.removeEventListener("scroll", handleNativeScroll)
       window.removeEventListener("load", resetAndPauseScroll)
       window.removeEventListener("wheel", handleWheel)
       window.removeEventListener("touchstart", handleTouchStart)
       window.removeEventListener("touchmove", handleTouchMove)
+      window.removeEventListener("touchend", handleTouchEnd)
+      window.removeEventListener("touchcancel", handleTouchEnd)
+      containerEl?.removeEventListener("touchmove", handleTouchMove)
       window.removeEventListener("keydown", handleKeyDown)
     }
   }, [applyStyles, isDeactivated, triggerSmoothOpen])
@@ -331,7 +404,8 @@ export function IntroCurtain({ onFinished }: IntroCurtainProps) {
       ref={containerRef}
       onClick={triggerSmoothOpen}
       data-curtain-container="true"
-      className="fixed inset-0 z-[100] overflow-hidden cursor-pointer select-none font-sans"
+      className="fixed inset-0 z-[100] overflow-hidden touch-none overscroll-none cursor-pointer select-none font-sans"
+      style={{ touchAction: "none" }}
       role="button"
       tabIndex={0}
       aria-label="Cliquer ou faire défiler pour entrer et découvrir l'Hôtel Lwili"

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import {
@@ -63,6 +63,7 @@ function AdminMessagesPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [markingAll, setMarkingAll] = useState(false)
+  const detailPanelRef = useRef<HTMLDivElement | null>(null)
 
   const allMessages = messagesData?.messages ?? []
   const unreadCount = messagesData?.unreadCount ?? 0
@@ -104,6 +105,14 @@ function AdminMessagesPage() {
   const handleSelectMessage = async (msg: (typeof allMessages)[number]) => {
     setSelectedId(msg.id)
     setConfirmDeleteId(null)
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      window.setTimeout(() => {
+        detailPanelRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        })
+      }, 60)
+    }
     if (msg.status === 'unread' && hotelId) {
       try {
         await setStatusMut({
@@ -390,11 +399,14 @@ function AdminMessagesPage() {
           </div>
 
           {/* Colonne droite : lecture complète + actions réception */}
-          <div className="border border-stone-200 bg-white lg:col-span-7">
+          <div
+            className="scroll-mt-24 border border-stone-200 bg-white lg:col-span-7"
+            ref={detailPanelRef}
+          >
             {selectedMessage ? (
               <div className="flex h-full flex-col">
                 {/* En-tête du message sélectionné */}
-                <div className="border-b border-stone-200 bg-[#faf8f5] p-6">
+                <div className="border-b border-stone-200 bg-[#faf8f5] p-4 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
                       className={cn(
@@ -437,7 +449,7 @@ function AdminMessagesPage() {
                       {selectedMessage.fullName}
                     </span>
                     <a
-                      className="inline-flex items-center gap-1.5 text-[#181513] underline decoration-stone-300 underline-offset-4 transition-colors hover:text-[#b45309]"
+                      className="inline-flex items-center gap-1.5 break-all text-[#181513] underline decoration-stone-300 underline-offset-4 transition-colors hover:text-[#b45309]"
                       href={`mailto:${selectedMessage.email}?subject=${encodeURIComponent(`Re: ${selectedMessage.subject}`)}`}
                     >
                       <Mail className="h-3.5 w-3.5 text-[#b45309]" />

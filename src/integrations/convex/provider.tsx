@@ -2,7 +2,7 @@ import { ConvexProvider } from 'convex/react'
 import { ConvexQueryClient } from '@convex-dev/react-query'
 
 const CONVEX_URL =
-  (import.meta as any).env.VITE_CONVEX_URL || 'https://placeholder.convex.cloud'
+  import.meta.env.VITE_CONVEX_URL || 'https://placeholder.convex.cloud'
 
 export const convexQueryClient = new ConvexQueryClient(CONVEX_URL)
 
