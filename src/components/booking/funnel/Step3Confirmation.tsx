@@ -174,25 +174,33 @@ export function Step3Confirmation({
 
       {/* Actions post-réservation */}
       <div className="flex flex-wrap gap-3">
-        <Button asChild className="h-12" variant="terracotta">
+        <Button
+          asChild
+          className="h-auto min-h-12 w-full max-w-full whitespace-normal px-4 py-3 text-center leading-snug sm:w-auto sm:whitespace-nowrap sm:px-6"
+          variant="terracotta"
+        >
           <a href={whatsAppHref} rel="noreferrer" target="_blank">
-            <MessageCircle className="mr-2 h-4 w-4" />
+            <MessageCircle className="mr-2 h-4 w-4 shrink-0" />
             <span>Envoyer sur WhatsApp à la réception</span>
           </a>
         </Button>
 
-        <Button asChild className="h-12" variant="default">
+        <Button
+          asChild
+          className="h-auto min-h-12 w-full max-w-full whitespace-normal px-5 py-3 text-center sm:w-auto sm:whitespace-nowrap"
+          variant="default"
+        >
           <Link
             search={{ code: result.bookingCode, contact: result.guestPhone }}
             to="/ma-reservation"
           >
-            <Search className="mr-2 h-4 w-4" />
+            <Search className="mr-2 h-4 w-4 shrink-0" />
             <span>Suivre ma réservation</span>
           </Link>
         </Button>
 
         <Button
-          className="h-12"
+          className="h-auto min-h-12 w-full max-w-full whitespace-normal px-5 py-3 text-center sm:w-auto sm:whitespace-nowrap"
           onClick={onStartNewBooking}
           type="button"
           variant="outline"

@@ -65,6 +65,7 @@ export interface SphereImageGridProps {
   autoRotateSpeed?: number;
   activeAuthor?: string;
   activeDate?: string;
+  enableModal?: boolean;
   className?: string;
   onSelectReview?: (image: ImageData) => void;
 }
@@ -98,6 +99,7 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
   autoRotateSpeed = 0.32,
   activeAuthor,
   activeDate,
+  enableModal = false,
   className = '',
   onSelectReview,
 }) => {
@@ -113,6 +115,8 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
   const velocityRef = useRef({ x: 0, y: 0 });
   const animPhaseRef = useRef(0);
   const isDraggingRef = useRef(false);
+  const dragDistanceRef = useRef(0);
+  const suppressClickUntilRef = useRef(0);
   const hoveredIndexRef = useRef<number | null>(null);
   const lastPointerPosRef = useRef({ x: 0, y: 0 });
   const isInViewRef = useRef(true);
@@ -127,15 +131,15 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
     predecodeImagesIdle(uniqueSrcs, 1100);
   }, [images]);
 
-  // Dimensionnement responsive
+  // Dimensionnement responsive (tient ensemble avec le bloc d'avis sur mobile)
   useEffect(() => {
     const handleResize = () => {
       if (typeof window === 'undefined') return;
       const w = window.innerWidth;
       if (w < 480) {
-        setActiveSize(Math.min(containerSize, 340));
+        setActiveSize(Math.min(containerSize, Math.max(268, Math.min(w - 32, 304))));
       } else if (w < 768) {
-        setActiveSize(Math.min(containerSize, 440));
+        setActiveSize(Math.min(containerSize, 380));
       } else {
         setActiveSize(containerSize);
       }
@@ -448,31 +452,26 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
     paintNodes,
   ]);
 
-  // Interactions souris & tactile (sans aucun re-render pendant le glissement)
+  // Interactions souris & tactile (verrouillage anti-scroll strict pendant la rotation tactile)
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
     isDraggingRef.current = true;
+    dragDistanceRef.current = 0;
     setIsDragging(true);
     velocityRef.current = { x: 0, y: 0 };
     lastPointerPosRef.current = { x: e.clientX, y: e.clientY };
   }, []);
 
-  const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    const touch = e.touches[0];
-    if (!touch) return;
-    isDraggingRef.current = true;
-    setIsDragging(true);
-    velocityRef.current = { x: 0, y: 0 };
-    lastPointerPosRef.current = { x: touch.clientX, y: touch.clientY };
-  }, []);
-
   useEffect(() => {
     if (!isMounted) return;
+    const containerEl = containerRef.current;
 
     const applyDrag = (clientX: number, clientY: number) => {
       if (!isDraggingRef.current) return;
       const dx = clientX - lastPointerPosRef.current.x;
       const dy = clientY - lastPointerPosRef.current.y;
+      dragDistanceRef.current += Math.hypot(dx, dy);
+
       const rx = clampSpeed(-dy * dragSensitivity);
       const ry = clampSpeed(dx * dragSensitivity);
 
@@ -484,31 +483,61 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
     };
 
     const onMouseMove = (e: MouseEvent) => applyDrag(e.clientX, e.clientY);
+
+    const onContainerTouchStart = (e: TouchEvent) => {
+      const touch = e.touches[0];
+      if (!touch) return;
+      isDraggingRef.current = true;
+      dragDistanceRef.current = 0;
+      setIsDragging(true);
+      velocityRef.current = { x: 0, y: 0 };
+      lastPointerPosRef.current = { x: touch.clientX, y: touch.clientY };
+    };
+
     const onTouchMove = (e: TouchEvent) => {
+      if (!isDraggingRef.current) return;
+      // Empêche tout scroll de la page (vertical ou horizontal) pendant le spin tactile de la sphère
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+      e.stopPropagation();
       const touch = e.touches[0];
       if (touch) applyDrag(touch.clientX, touch.clientY);
     };
+
     const onEnd = () => {
       if (!isDraggingRef.current) return;
       isDraggingRef.current = false;
       setIsDragging(false);
+      if (dragDistanceRef.current > 8) {
+        suppressClickUntilRef.current = performance.now() + 350;
+      }
     };
 
     document.addEventListener('mousemove', onMouseMove, { passive: true });
     document.addEventListener('mouseup', onEnd);
-    document.addEventListener('touchmove', onTouchMove, { passive: true });
+    containerEl?.addEventListener('touchstart', onContainerTouchStart, { passive: true });
+    containerEl?.addEventListener('touchmove', onTouchMove, { passive: false });
+    document.addEventListener('touchmove', onTouchMove, { passive: false });
     document.addEventListener('touchend', onEnd);
+    document.addEventListener('touchcancel', onEnd);
 
     return () => {
       document.removeEventListener('mousemove', onMouseMove);
       document.removeEventListener('mouseup', onEnd);
+      containerEl?.removeEventListener('touchstart', onContainerTouchStart);
+      containerEl?.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('touchend', onEnd);
+      document.removeEventListener('touchcancel', onEnd);
     };
   }, [isMounted, dragSensitivity, clampSpeed, paintNodes]);
 
   const handleCardClick = (image: ImageData) => {
-    setSelectedImage(image);
+    if (performance.now() < suppressClickUntilRef.current) return;
+    if (enableModal) {
+      setSelectedImage(image);
+    }
     if (onSelectReview) onSelectReview(image);
   };
 
@@ -664,8 +693,9 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
     <>
       <div
         ref={containerRef}
+        data-sphere-stage="true"
         className={cn(
-          'relative select-none mx-auto',
+          'relative select-none touch-none overscroll-contain mx-auto',
           isDragging ? 'cursor-grabbing' : 'cursor-grab',
           className,
         )}
@@ -674,9 +704,11 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
           height: activeSize,
           perspective: `${perspective}px`,
           contain: 'layout style',
+          touchAction: 'none',
+          overscrollBehavior: 'contain',
+          WebkitUserSelect: 'none',
         }}
         onMouseDown={handleMouseDown}
-        onTouchStart={handleTouchStart}
       >
         {/* Scène de la sphère 3D avec lévitation GSAP + spin + précession + respiration radiale */}
         <div
@@ -740,7 +772,7 @@ export const SphereImageGrid: React.FC<SphereImageGridProps> = ({
         </div>
       </div>
 
-      {renderSpotlightModal()}
+      {enableModal && renderSpotlightModal()}
     </>
   );
 };

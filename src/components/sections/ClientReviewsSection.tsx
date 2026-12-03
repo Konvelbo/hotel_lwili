@@ -20,9 +20,10 @@ import { cn } from '@/lib/utils'
 const useIsoLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
-/** Transition smooth GSAP (0.5s ease) + délai d'attente (2.5s) avant le message suivant */
+/** Transition smooth GSAP (0.5s ease) + délai d'attente (2.5s auto / 5.5s après sélection manuelle) */
 const REVIEW_TRANSITION_DURATION = 0.5
 const REVIEW_DELAY_DURATION = 2.5
+const REVIEW_MANUAL_HOLD_DURATION = 5.5
 const REVIEW_EASE = 'power2.inOut'
 
 type ReviewItem = (typeof GOOGLE_CLIENT_REVIEWS)[number]
@@ -118,10 +119,13 @@ export function ClientReviewsSection() {
   const [isPaused, setIsPaused] = useState(false)
   const [isInView, setIsInView] = useState(true)
   const [isTabHidden, setIsTabHidden] = useState(false)
+  const [spotlightFlash, setSpotlightFlash] = useState(false)
+  const [nextDelaySeconds, setNextDelaySeconds] = useState(REVIEW_DELAY_DURATION)
 
   const sectionRef = useRef<HTMLElement>(null)
   const incomingRef = useRef<HTMLDivElement>(null)
   const outgoingRef = useRef<HTMLDivElement>(null)
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const transitionTlRef = useRef<gsap.core.Timeline | null>(null)
   const delayTlRef = useRef<gsap.core.Timeline | null>(null)
@@ -215,7 +219,7 @@ export function ClientReviewsSection() {
         goToIndex(activeIndexRef.current + 1, 1)
       },
     })
-    tl.to({}, { duration: REVIEW_DELAY_DURATION })
+    tl.to({}, { duration: nextDelaySeconds })
 
     delayTlRef.current = tl
 
@@ -225,7 +229,7 @@ export function ClientReviewsSection() {
         delayTlRef.current = null
       }
     }
-  }, [activeIndex, isTransitioning, goToIndex])
+  }, [activeIndex, isTransitioning, goToIndex, nextDelaySeconds])
 
   // Phase 2 — Transition smooth GSAP (0.5s ease) entre le message sortant et entrant
   useIsoLayoutEffect(() => {
@@ -294,23 +298,52 @@ export function ClientReviewsSection() {
     else delayTl.resume()
   }, [isPaused, isInView, isTabHidden])
 
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current !== null) {
+        clearTimeout(flashTimerRef.current)
+      }
+    }
+  }, [])
+
+  const triggerSpotlightFlash = useCallback(() => {
+    setSpotlightFlash(true)
+    if (flashTimerRef.current !== null) {
+      clearTimeout(flashTimerRef.current)
+    }
+    flashTimerRef.current = setTimeout(() => {
+      setSpotlightFlash(false)
+      flashTimerRef.current = null
+    }, 900)
+  }, [])
+
   const handleSelectFromSphere = (img: ImageData) => {
     const matchIndex = GOOGLE_CLIENT_REVIEWS.findIndex(
       (r) => r.author === img.author && r.date === img.date,
     )
     if (matchIndex >= 0) {
-      goToIndex(matchIndex, matchIndex >= activeIndexRef.current ? 1 : -1)
+      setNextDelaySeconds(REVIEW_MANUAL_HOLD_DURATION)
+      triggerSpotlightFlash()
+      if (matchIndex !== activeIndexRef.current) {
+        goToIndex(matchIndex, matchIndex >= activeIndexRef.current ? 1 : -1)
+      }
     }
   }
 
-  const handlePrev = () => goToIndex(activeIndexRef.current - 1, -1)
-  const handleNext = () => goToIndex(activeIndexRef.current + 1, 1)
+  const handlePrev = () => {
+    setNextDelaySeconds(REVIEW_MANUAL_HOLD_DURATION)
+    goToIndex(activeIndexRef.current - 1, -1)
+  }
+  const handleNext = () => {
+    setNextDelaySeconds(REVIEW_MANUAL_HOLD_DURATION)
+    goToIndex(activeIndexRef.current + 1, 1)
+  }
 
   return (
     <section
       ref={sectionRef}
       id="avis-clients"
-      className="relative z-20 py-24 sm:py-32 px-6 sm:px-12 bg-[#12100e] text-white border-t border-stone-800 overflow-hidden [contain:layout_style]"
+      className="relative z-20 py-16 sm:py-24 lg:py-32 px-4 sm:px-12 bg-[#12100e] text-white border-t border-stone-800 overflow-hidden [contain:layout_style]"
     >
       {/* Voile d'ambiance et motif de points subtils */}
       <div
@@ -320,23 +353,23 @@ export function ClientReviewsSection() {
 
       <div className="max-w-7xl mx-auto relative z-10">
         {/* En-tête de section */}
-        <div className="text-center max-w-3xl mx-auto mb-16 sm:mb-20">
-          <h2 className="text-3xl sm:text-5xl font-serif text-white font-normal tracking-tight mb-4">
+        <div className="text-center max-w-3xl mx-auto mb-8 sm:mb-14 lg:mb-20">
+          <h2 className="text-3xl sm:text-5xl font-serif text-white font-normal tracking-tight mb-3 sm:mb-4">
             L’Expérience Vécue par nos Hôtes
           </h2>
           <p className="text-stone-300 text-sm sm:text-base font-normal max-w-[58ch] mx-auto leading-relaxed">
             Découvrez les avis authentiques publiés par nos voyageurs sur Google
-            Maps. Faites pivoter la sphère 3D ou parcourez les profils
-            ci-contre.
+            Maps. Faites pivoter la sphère 3D ou touchez un profil pour afficher
+            son avis directement ci-contre.
           </p>
         </div>
 
-        {/* Grille : Colonne Avis Sélectionné (Gauche) + Sphère 3D (Droite) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
-          {/* Colonne Gauche : Note Google Maps + Card de l'avis sélectionné */}
-          <div className="lg:col-span-5 flex flex-col justify-between space-y-6">
+        {/* Grille : Colonne Avis Sélectionné + Sphère 3D (restent visibles ensemble sur mobile & desktop) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-center">
+          {/* Colonne Gauche : Note Google Maps + Bloc d'avis sélectionné */}
+          <div className="lg:col-span-5 flex flex-col justify-between space-y-4 sm:space-y-6">
             {/* Résumé réel Google Maps */}
-            <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-stone-900/80 border border-stone-800 rounded-none">
+            <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 bg-stone-900/80 border border-stone-800 rounded-none">
               <div className="flex items-center gap-5">
                 <div>
                   <div className="text-3xl font-sans tabular-nums text-white font-semibold tracking-tight">
@@ -425,10 +458,15 @@ export function ClientReviewsSection() {
                   syncPauseState()
                 }
               }}
-              className="bg-[#181513] border border-amber-500/30 p-7 sm:p-8 rounded-none shadow-[0_20px_60px_rgba(0,0,0,0.5)] relative overflow-hidden"
+              className={cn(
+                'bg-[#181513] border p-5 sm:p-8 rounded-none shadow-[0_20px_60px_rgba(0,0,0,0.5)] relative overflow-hidden transition-[border-color,box-shadow] duration-300',
+                spotlightFlash
+                  ? 'border-amber-400 shadow-[0_0_28px_rgba(245,158,11,0.22)]'
+                  : 'border-amber-500/30',
+              )}
             >
               {/* Scène de transition croisée GSAP (hauteur stable, zéro saut vertical) */}
-              <div className="relative min-h-[265px] sm:min-h-[280px] flex flex-col">
+              <div className="relative min-h-[205px] sm:min-h-[280px] flex flex-col">
                 {outgoingReview && (
                   <div
                     ref={outgoingRef}
@@ -487,7 +525,7 @@ export function ClientReviewsSection() {
             </div>
 
             {cta.homeReviews.enabled && (
-              <div className="pt-2">
+              <div className="hidden lg:block pt-2">
                 <VitrineCtaLink
                   href={cta.homeReviews.href}
                   whatsappPhone={hotel.whatsappPhone}
@@ -502,7 +540,7 @@ export function ClientReviewsSection() {
           </div>
 
           {/* Colonne Droite : La Sphère 3D Interactive (spin auto + précession 3D + respiration radiale + lévitation GSAP) */}
-          <div className="lg:col-span-7 flex justify-center items-center overflow-visible">
+          <div className="lg:col-span-7 flex flex-col items-center justify-center overflow-visible">
             <SphereImageGrid
               images={GOOGLE_SPHERE_REVIEWS}
               containerSize={560}
@@ -512,8 +550,23 @@ export function ClientReviewsSection() {
               dragSensitivity={0.7}
               activeAuthor={spotlightReview.author}
               activeDate={spotlightReview.date}
+              enableModal={false}
               onSelectReview={handleSelectFromSphere}
             />
+
+            {cta.homeReviews.enabled && (
+              <div className="mt-6 flex w-full justify-center lg:hidden">
+                <VitrineCtaLink
+                  href={cta.homeReviews.href}
+                  whatsappPhone={hotel.whatsappPhone}
+                  whatsappMessage={cta.floatingWhatsApp.message}
+                  className="group inline-flex min-h-12 w-full max-w-xs items-center justify-center gap-2 rounded-none bg-[#b45309] px-5 py-3 text-center font-sans text-xs font-medium uppercase tracking-[0.12em] text-white transition-colors hover:bg-[#92400e]"
+                >
+                  <span>{cta.homeReviews.label}</span>
+                  <ArrowUpRight className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </VitrineCtaLink>
+              </div>
+            )}
           </div>
         </div>
       </div>

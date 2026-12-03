@@ -299,7 +299,7 @@ export function Step1StayAndRoom({
 
       {/* 1. HÉBERGEMENT SÉLECTIONNÉ (surface sable épurée, sans double cadre noir) */}
       {!hasSelectedRoom ? (
-        <div className="border border-stone-200 bg-[#faf8f5] px-6 py-10 text-center">
+        <div className="border border-stone-200 bg-[#faf8f5] px-4 py-8 text-center sm:px-6 sm:py-10">
           <BedDouble className="mx-auto h-7 w-7 text-[#b45309]" />
           <h3 className="mt-4 font-serif text-2xl font-normal text-[#181513]">
             Choisissez d’abord votre chambre
@@ -308,11 +308,15 @@ export function Step1StayAndRoom({
             Parcourez nos bungalows en terre cuite, suites et chambres de charme
             puis sélectionnez l’hébergement souhaité pour finaliser votre séjour.
           </p>
-          <div className="mt-6">
-            <Button asChild variant="terracotta">
+          <div className="mt-6 flex justify-center">
+            <Button
+              asChild
+              className="h-auto min-h-11 w-full max-w-full whitespace-normal px-4 py-3 text-center leading-snug sm:w-auto sm:whitespace-nowrap sm:px-6"
+              variant="terracotta"
+            >
               <Link search={chambresSearch} to="/chambres">
                 <span>Explorer nos chambres &amp; suites</span>
-                <ArrowRight className="ml-2 h-4 w-4" />
+                <ArrowRight className="ml-2 h-4 w-4 shrink-0" />
               </Link>
             </Button>
           </div>
@@ -433,13 +437,13 @@ export function Step1StayAndRoom({
               </div>
               <Button
                 asChild
-                className="shrink-0"
+                className="h-auto min-h-9 w-full max-w-full whitespace-normal px-4 py-2 text-center leading-snug sm:w-auto sm:shrink-0 sm:whitespace-nowrap"
                 size="sm"
                 variant="terracotta"
               >
                 <Link search={chambresSearch} to="/chambres">
                   <span>Voir d’autres chambres</span>
-                  <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                  <ArrowRight className="ml-1.5 h-3.5 w-3.5 shrink-0" />
                 </Link>
               </Button>
             </div>
@@ -935,7 +939,7 @@ export function Step1StayAndRoom({
               : 'Ajustez vos dates pour continuer'}
           </span>
           <Button
-            className="h-12 px-7"
+            className="h-auto min-h-12 w-full max-w-full whitespace-normal px-5 py-3 text-center sm:w-auto sm:whitespace-nowrap sm:px-7"
             disabled={
               !datesAreValid ||
               isCheckingConvex ||
@@ -946,7 +950,7 @@ export function Step1StayAndRoom({
             variant="terracotta"
           >
             <span>Coordonnées &amp; règlement</span>
-            <ArrowRight className="ml-2 h-4 w-4" />
+            <ArrowRight className="ml-2 h-4 w-4 shrink-0" />
           </Button>
         </div>
       )}

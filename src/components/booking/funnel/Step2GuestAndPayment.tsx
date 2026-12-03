@@ -378,23 +378,23 @@ export function Step2GuestAndPayment({
       {/* Actions */}
       <div className="flex flex-col gap-3 border-t border-stone-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
         <Button
-          className="h-12"
+          className="h-auto min-h-12 w-full max-w-full whitespace-normal px-5 py-3 text-center sm:w-auto sm:whitespace-nowrap"
           disabled={isSubmitting}
           onClick={onBack}
           type="button"
           variant="outline"
         >
-          <ArrowLeft className="mr-2 h-4 w-4" />
+          <ArrowLeft className="mr-2 h-4 w-4 shrink-0" />
           <span>Séjour &amp; chambre</span>
         </Button>
 
         <Button
-          className="h-12 px-7"
+          className="h-auto min-h-12 w-full max-w-full whitespace-normal px-5 py-3 text-center sm:w-auto sm:whitespace-nowrap sm:px-7"
           disabled={isSubmitting}
           type="submit"
           variant="terracotta"
         >
-          <Lock className="mr-2 h-4 w-4" />
+          <Lock className="mr-2 h-4 w-4 shrink-0" />
           <span>
             {isSubmitting
               ? 'Verrouillage de la chambre...'

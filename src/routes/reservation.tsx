@@ -546,7 +546,7 @@ function ReservationPage() {
         <FunnelStepIndicator currentStep={step} onJumpToStep={goToStep} />
 
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-          <div className="border border-stone-200 bg-white p-5 sm:p-8 lg:col-span-8">
+          <div className="min-w-0 border border-stone-200 bg-white p-4 sm:p-8 lg:col-span-8">
             {step === 1 && (
               <Step1StayAndRoom
                 hasSelectedRoom={hasSelectedRoom}
@@ -578,7 +578,7 @@ function ReservationPage() {
             )}
           </div>
 
-          <div className="lg:col-span-4">
+          <div className="min-w-0 lg:col-span-4">
             <BookingRecapSidebar
               currentStep={step}
               hasSelectedRoom={hasSelectedRoom}
